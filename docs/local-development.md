@@ -1,0 +1,63 @@
+# Local development on a new Windows PC
+
+## 1. Install prerequisites
+
+- Git
+- Node.js 24+
+- Docker Desktop using Linux containers
+- Android Studio, including Android SDK Platform 35+, Platform Tools, Emulator, and an x86_64 Google APIs system image
+- JDK 17 or 21 (Android Studio's bundled JBR is sufficient)
+
+Enable hardware virtualization in BIOS/UEFI and enable Windows Hypervisor Platform if the Android emulator requests it. iOS and Apple TV builds require a Mac with current Xcode and are not part of the Windows setup.
+
+## 2. Clone and install
+
+```powershell
+git clone <repository-url>
+Set-Location crystal-stream-platform
+corepack enable
+corepack prepare pnpm@11.9.0 --activate
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env
+```
+
+Never copy a production `.env`, database dump, keystore, or IPTV credential into the repository.
+
+## 3. Run only the UI previews
+
+```powershell
+pnpm --filter @iptv/web dev
+```
+
+Open `http://localhost:3000` and `http://localhost:3000/mobile-preview`. Docker is not required for these previews.
+
+## 4. Run Supabase and all JavaScript services
+
+Open Docker Desktop and wait until it reports that the engine is running, then:
+
+```powershell
+pnpm supabase start
+pnpm supabase db reset
+pnpm supabase status
+pnpm dev
+```
+
+If Supabase reports that `dockerDesktopLinuxEngine` cannot be found, Docker Desktop is closed or still starting. Start it, confirm Linux containers are enabled, wait for the engine, and rerun the command.
+
+Never expose the local Supabase stack to the internet. Its development credentials are not production secrets or a hardened deployment.
+
+## 5. Validate without Docker
+
+```powershell
+pnpm db:verify
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+`db:verify` applies all migrations and seed data to an ephemeral PostgreSQL-compatible database, checks the schema, and confirms forced RLS.
+
+## 6. Environment variables
+
+Use values from `pnpm supabase status` for local Supabase. Generate independent random values for `IPTV_ENCRYPTION_KEY` and `IPTV_FINGERPRINT_KEY`; never reuse one key for both purposes. Payment, WhatsApp, and email providers remain disabled until their server-side integrations are implemented.

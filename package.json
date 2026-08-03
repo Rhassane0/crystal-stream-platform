@@ -1,0 +1,25 @@
+{
+  "name": "iptv-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "db:verify": "node scripts/verify-database.mjs",
+    "supabase": "supabase"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.4",
+    "prettier": "3.9.6",
+    "supabase": "2.111.0",
+    "turbo": "2.10.8"
+  }
+}

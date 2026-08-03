@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRYSTAL STREAM - APP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.iconify.design/3/3.1.0/iconify.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config={theme:{extend:{colors:{'cs-bg':'#070E1A','cs-deep':'#0A1628','cs-card':'#0D1D33','cs-card-h':'#112640','cs-bdr':'#1A3050','cs-bdr-l':'#243D5C','cs-gold':'#C5A059','cs-gold-l':'#E8C97A','cs-gold-d':'#9A7B3E','cs-blue':'#2A5082','cs-txt':'#E2E8F0','cs-mut':'#7B93B0','cs-mut-d':'#4A6380'},fontFamily:{'taj':['Tajawal','sans-serif'],'inter':['Inter','sans-serif']}}}}
+    </script>
+    <style>
+        body{font-family:'Tajawal',sans-serif;background:#050a13 !important;color:#E2E8F0;overflow:hidden}
+        .cr-wrap{display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
+        @media (min-width: 768px){ .cr-wrap{padding:20px} }
+        
+        /* PHONE FRAME */
+        .phone-frame{width:100%;max-width:420px;height:100vh;background:#070E1A;position:relative;overflow:hidden;box-shadow:0 0 50px rgba(0,0,0,.8)}
+        @media (min-width: 768px){ .phone-frame{height:880px;border-radius:40px;border:8px solid #0F172A;border-top-width:12px;border-bottom-width:12px} }
+        
+        /* SCREENS SYSTEM */
+        .app-screen{position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transition:opacity .3s ease;background-color:#070E1A !important;background-image:radial-gradient(circle at 15% 20%,rgba(42,80,130,0.15),transparent 40%),radial-gradient(circle at 85% 80%,rgba(197,160,89,0.08),transparent 40%),linear-gradient(to bottom right,#070E1A,#0A1628);background-size:200% 200%;animation:bgShift 20s ease infinite}
+        @keyframes bgShift{0%{background-position:0% 0%}50%{background-position:100% 100%}100%{background-position:0% 0%}}
+        .app-screen.active{opacity:1;visibility:visible;z-index:20}
+        
+        /* SPLASH SCREEN */
+        #splash-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+        .splash-logo{animation:logoIn 5s ease-out forwards;border-radius:12px}
+        @keyframes logoIn{0%,50%{transform:rotateY(90deg) scale(.4);opacity:0;filter:brightness(3)}65%{transform:rotateY(-8deg) scale(1.1);opacity:1;filter:brightness(1.5)}78%{transform:rotateY(4deg) scale(1);opacity:1;filter:brightness(1)}85%,100%{transform:rotateY(0) scale(1);opacity:1;filter:brightness(1)}}
+        .splash-line{animation:goldLine 5s ease-out forwards;transform-origin:center;opacity:0}
+        @keyframes goldLine{0%,65%{transform:scaleX(0);opacity:0}80%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:1}}
+        .splash-text{animation:textIn 5s ease-out forwards;opacity:0}
+        @keyframes textIn{0%,60%{opacity:0;transform:translateY(12px);letter-spacing:.5em}80%{opacity:1;transform:translateY(0);letter-spacing:.3em}100%{opacity:1;transform:translateY(0);letter-spacing:.3em}}
+        
+        /* STATUS BAR */
+        .status-bar{height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:12px;font-weight:600;color:white;position:relative;z-index:50}
+        @media (min-width: 768px){ .status-bar{padding-top:10px} }
+        
+        /* APP CONTENT SCROLL */
+        .app-content{height:calc(100% - 110px);overflow-y:auto;padding-bottom:20px}
+        .app-content::-webkit-scrollbar{display:none}.app-content{-ms-overflow-style:none;scrollbar-width:none}
+        
+        /* HERO IMG */
+        .app-hero{height:420px;position:relative;overflow:hidden}
+        .app-hero-img{width:100%;height:100%;object-fit:cover;object-position:center top;filter:brightness(0.9)}
+        .app-hero-gr{background:linear-gradient(to top,#070E1A 5%,transparent 60%,rgba(7,14,26,.8) 100%)}
+        
+        /* CARDS */
+        .row-card{width:130px;height:200px;border-radius:8px;overflow:hidden;position:relative;flex-shrink:0;border:1px solid #1A3050;transition:transform .2s}
+        .row-card:active{transform:scale(0.95)}
+        .row-card img{width:100%;height:100%;object-fit:cover}
+        
+        /* BOTTOM NAV */
+        .bot-nav{position:absolute;bottom:0;left:0;right:0;height:75px;background:rgba(7,14,26,.95);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(26,48,80,.5);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;z-index:40}
+        .bot-nav-item{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:all .2s;padding:5px 10px;border-radius:8px}
+        .bot-nav-item span{color:#7B93B0;font-size:10px;font-weight:500}
+        .bot-nav-item .iconify{color:#7B93B0}
+        .bot-nav-item.active span, .bot-nav-item.active .iconify{color:#C5A059}
+        
+        /* GLASS */
+        .glass-btn{background:rgba(13,29,51,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1)}
+        
+        @keyframes gShim{0%{background-position:-200% center}100%{background-position:200% center}}
+        .gshim{background:linear-gradient(90deg,#C5A059 0%,#F0DCA0 30%,#C5A059 50%,#F0DCA0 70%,#C5A059 100%);background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:gShim 5s linear infinite}
+        
+        /* HIDE SCROLLBAR */
+        .row-scroll::-webkit-scrollbar{display:none}.row-scroll{-ms-overflow-style:none;scrollbar-width:none}
+        
+        /* INPUTS */
+        .input-iptv{transition:all 0.3s ease;background:rgba(7,14,26,.6);border:1px solid #1A3050;}
+        .input-iptv:focus{border-color:#C5A059;box-shadow:0 0 0 4px rgba(197,160,89,.1);background:rgba(7,14,26,.9);}
+        
+        /* PLAYER OVERLAY */
+        .player-overlay{position:absolute;inset:0;background:#000;z-index:90;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .3s}
+        .player-overlay.active{opacity:1;visibility:visible}
+    </style>
+</head>
+<body>
+
+<div class="cr-wrap">
+    <div class="phone-frame">
+        
+        <!-- ===== SPLASH SCREEN ===== -->
+        <div id="splash-screen" class="app-screen active flex flex-col items-center justify-center">
+            <div class="absolute w-[300px] h-[300px] rounded-full" style="background:radial-gradient(circle,rgba(197,160,89,.12) 0%,transparent 70%);filter:blur(40px)"></div>
+            <img src="brand-logo.png" alt="Logo" class="splash-logo w-28 h-28 object-contain">
+            <div class="splash-line w-32 h-[2px] bg-gradient-to-l from-transparent via-cs-gold to-transparent mt-5 mb-4"></div>
+            <div class="splash-text font-inter font-bold text-xl text-cs-gold tracking-[.3em] uppercase">Crystal Stream</div>
+        </div>
+
+        <!-- ===== LOGIN SCREEN ===== -->
+        <div id="login-screen" class="app-screen flex flex-col p-6 pt-10 overflow-y-auto">
+            <div class="flex justify-center mb-8">
+                <div class="flex flex-col items-center">
+                    <img src="brand-logo.png" alt="Logo" class="w-20 h-20 object-contain rounded-xl mb-3">
+                    <h1 class="font-inter font-bold text-xl text-white tracking-wide">CRYSTAL <span class="text-cs-gold">STREAM</span></h1>
+                    <p class="text-cs-mut text-xs mt-1">أدخل بياناتك للمتابعة</p>
+                </div>
+            </div>
+
+            <!-- Tabs (3 Options) -->
+            <div class="grid grid-cols-3 gap-2 mb-6 bg-cs-deep/50 p-2 rounded-xl">
+                <button id="login-tab-xtream" onclick="switchLoginTab('xtream')" class="py-2 text-[10px] sm:text-xs font-bold rounded-lg bg-cs-gold/10 text-cs-gold transition-all">Xtream</button>
+                <button id="login-tab-m3u" onclick="switchLoginTab('m3u')" class="py-2 text-[10px] sm:text-xs font-bold rounded-lg text-cs-mut transition-all">M3U</button>
+                <button id="login-tab-mac" onclick="switchLoginTab('mac')" class="py-2 text-[10px] sm:text-xs font-bold rounded-lg text-cs-mut transition-all">رفع من الموقع</button>
+            </div>
+
+            <!-- Xtream Form -->
+            <div id="xtream-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs text-cs-mut mb-2">إسم المستخدم</label>
+                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username">
+                </div>
+                <div>
+                    <label class="block text-xs text-cs-mut mb-2">كلمة المرور</label>
+                    <input type="password" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="••••••••">
+                </div>
+                <div>
+                    <label class="block text-xs text-cs-mut mb-2">رابط الخادم</label>
+                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://...">
+                </div>
+            </div>
+
+            <!-- M3U Form -->
+            <div id="m3u-form" class="hidden space-y-4">
+                <div>
+                    <label class="block text-xs text-cs-mut mb-2">رابط M3U</label>
+                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://.../playlist.m3u">
+                </div>
+                <div class="dropzone rounded-xl p-4 text-center cursor-pointer border-dashed border border-cs-bdr mt-2">
+                    <span class="iconify text-cs-gold mx-auto mb-1" data-icon="solar:upload-bold-duotone" data-width="32"></span>
+                    <p class="text-cs-txt text-xs font-medium">رفع ملف M3U من الجهاز</p>
+                </div>
+            </div>
+
+            <!-- MAC / Website Form -->
+            <div id="mac-form" class="hidden space-y-4">
+                <div class="glass-btn rounded-xl p-4 text-center">
+                    <div class="flex items-center justify-center gap-2 mb-3">
+                        <span class="iconify text-cs-gold" data-icon="solar:cloud-upload-bold" data-width="24"></span>
+                        <h3 class="text-white font-bold text-sm">رفع قائمة من الموقع</h3>
+                    </div>
+                    <p class="text-cs-mut text-[10px] mb-4 leading-relaxed">احصل على رمز جهازك (MAC/Key) وقم بإدخاله في موقعنا لرفع قائمتك بسهولة لهذا الجهاز.</p>
+                    
+                    <div class="bg-cs-deep/60 p-3 rounded-lg border border-cs-bdr">
+                        <div class="flex justify-between items-center mb-3 pb-3 border-b border-cs-bdr">
+                            <span class="text-[10px] text-cs-mut">MAC Address</span>
+                            <span class="text-cs-gold font-mono text-sm font-bold tracking-wider">00:1A:2B:3C:4D:5E</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] text-cs-mut">Device Key</span>
+                            <span class="text-cs-gold font-mono text-sm font-bold tracking-wider">CS-49F2-9A8B</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-cs-deep/40 p-4 rounded-xl border border-cs-bdr">
+                    <h4 class="text-cs-gold text-xs font-bold mb-3 flex items-center gap-1.5">
+                        <span class="iconify" data-icon="solar:info-circle-bold" data-width="14"></span>
+                        خطوات رفع القائمة من الموقع:
+                    </h4>
+                    <ul class="text-cs-mut text-[10px] space-y-2">
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10"></span> ادخل إلى موقعنا: crystalstream.com</li>
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10"></span> اختر قسم "رفع قائمة (Upload)"</li>
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10"></span> أدخل الرمز أعلاه وارفع ملف M3U</li>
+                    </ul>
+                </div>
+            </div>
+
+            <button onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
+                <span class="iconify" data-icon="solar:login-3-bold" data-width="18"></span>تسجيل الدخول
+            </button>
+
+            <p class="text-center text-cs-mut-d text-[10px] mt-8">Crystal Stream © 2024</p>
+        </div>
+
+        <!-- ===== HOME APP SCREEN ===== -->
+        <div id="home-screen" class="app-screen">
+            <!-- Status Bar -->
+            <div class="status-bar">
+                <span>9:41</span>
+                <div class="flex items-center gap-1.5">
+                    <span class="iconify" data-icon="mdi:wifi" data-width="16"></span>
+                    <span class="iconify" data-icon="mdi:signal" data-width="16"></span>
+                    <span class="iconify" data-icon="mdi:battery-80" data-width="18"></span>
+                </div>
+            </div>
+
+            <!-- App Header -->
+            <header class="absolute top-[30px] left-0 right-0 z-30 flex items-center justify-between px-5 py-4">
+                <div class="flex items-center gap-2">
+                    <img src="brand-logo.png" alt="Logo" class="w-8 h-8 object-contain rounded">
+                    <span class="font-inter font-bold text-sm text-white tracking-wide">CRYSTAL <span class="text-cs-gold">STREAM</span></span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openSearch()" class="glass-btn p-2 rounded-full"><span class="iconify text-white" data-icon="solar:magnifer-linear" data-width="20"></span></button>
+                    <div onclick="logout()" class="glass-btn p-2 rounded-full cursor-pointer"><span class="iconify text-white" data-icon="solar:logout-3-linear" data-width="20"></span></div>
+                </div>
+            </header>
+
+            <!-- App Content -->
+            <div class="app-content">
+                <!-- HERO FEATURED -->
+                <div class="app-hero mt-0">
+                    <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/ryuWPWA3sZ1eoKHaZLxAvNoxCnV.jpg" alt="Featured" class="app-hero-img">
+                    <div class="absolute inset-0 app-hero-gr"></div>
+                    
+                    <div class="absolute bottom-4 left-0 right-0 px-5 z-20 text-center">
+                        <div class="flex justify-center gap-2 mb-3">
+                            <span class="px-2 py-0.5 bg-cs-gold/20 text-cs-gold border border-cs-gold/40 text-[9px] font-bold rounded">4K</span>
+                            <span class="px-2 py-0.5 bg-black/40 text-white border border-white/20 text-[9px] font-bold rounded">HDR 10+</span>
+                        </div>
+                        <h1 class="text-3xl font-bold text-white mb-3" style="text-shadow: 0 2px 10px rgba(0,0,0,.8)">ظلال المدينة</h1>
+                        <div class="flex items-center justify-center gap-2 text-[10px] text-cs-mut mb-4">
+                            <span class="text-green-400 font-bold">97% Match</span>
+                            <span>•</span><span>2024</span><span>•</span><span>3 مواسم</span>
+                        </div>
+                        <div class="flex items-center justify-center gap-2">
+                            <button onclick="playVideo()" class="bg-cs-gold text-cs-bg px-8 py-3 rounded-lg font-bold text-sm flex items-center gap-1.5 shadow-lg shadow-cs-gold/20">
+                                <span class="iconify" data-icon="solar:play-bold" data-width="18"></span>تشغيل
+                            </button>
+                            <button class="glass-btn text-white p-3 rounded-lg font-semibold" onclick="toggleFav(this)">
+                                <span class="iconify" data-icon="solar:add-circle-linear" data-width="20"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CATEGORY CHIPS -->
+                <div class="flex gap-2 px-5 mt-5 mb-6 overflow-x-auto row-scroll">
+                    <button onclick="selectChip(this)" class="bg-cs-gold text-cs-bg px-4 py-1.5 rounded-full text-xs font-bold flex-shrink-0">الكل</button>
+                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">أفلام</button>
+                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">مسلسلات</button>
+                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">قنوات</button>
+                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">إثارة</button>
+                </div>
+
+                <!-- ROW 1 -->
+                <div class="mb-8">
+                    <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
+                        <span>أضيف مؤخراً</span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
+                    </h2>
+                    <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="recent-row"></div>
+                </div>
+
+                <!-- ROW 2 -->
+                <div class="mb-8">
+                    <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
+                        <span>الأكثر رواجاً</span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
+                    </h2>
+                    <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="trending-row"></div>
+                </div>
+                
+                <!-- ROW 3 -->
+                <div class="mb-8">
+                    <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
+                        <span class="gshim">حصرياتنا</span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
+                    </h2>
+                    <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="exclusive-row"></div>
+                </div>
+            </div>
+
+            <!-- BOTTOM NAVIGATION -->
+            <nav class="bot-nav">
+                <div class="bot-nav-item active" onclick="switchNav(this, 'home')">
+                    <span class="iconify" data-icon="solar:home-2-bold" data-width="24"></span>
+                    <span>الرئيسية</span>
+                </div>
+                <div class="bot-nav-item" onclick="switchNav(this, 'movies')">
+                    <span class="iconify" data-icon="solar:video-frame-play-linear" data-width="24"></span>
+                    <span>أفلام</span>
+                </div>
+                <div class="bot-nav-item" onclick="switchNav(this, 'tv')">
+                    <span class="iconify" data-icon="solar:tv-linear" data-width="24"></span>
+                    <span>قنوات</span>
+                </div>
+                <div class="bot-nav-item" onclick="switchNav(this, 'list')">
+                    <span class="iconify" data-icon="solar:playlist-2-linear" data-width="24"></span>
+                    <span>قوائمي</span>
+                </div>
+                <div class="bot-nav-item" onclick="switchNav(this, 'settings')">
+                    <span class="iconify" data-icon="solar:settings-linear" data-width="24"></span>
+                    <span>إعدادات</span>
+                </div>
+            </nav>
+        </div>
+
+        <!-- ===== VIDEO PLAYER OVERLAY ===== -->
+        <div id="player-screen" class="player-overlay" onclick="closePlayer()">
+            <div class="text-center">
+                <div class="w-20 h-20 border-4 border-cs-gold border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                <h3 class="text-white font-bold text-lg">جاري تحميل الفيديو...</h3>
+                <p class="text-cs-mut text-sm mt-2">Crystal Stream Player</p>
+            </div>
+            <button class="absolute top-10 right-5 glass-btn p-3 rounded-full">
+                <span class="iconify text-white" data-icon="solar:close-circle-bold" data-width="28"></span>
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // 1. Splash Timeout -> Go to Login
+    setTimeout(() => {
+        document.getElementById('splash-screen').classList.remove('active');
+        document.getElementById('login-screen').classList.add('active');
+    }, 4500);
+
+    // 2. Login Tab Switcher (3 Tabs)
+    function switchLoginTab(type) {
+        const tabs = ['xtream', 'm3u', 'mac'];
+        tabs.forEach(t => {
+            const btn = document.getElementById(`login-tab-${t}`);
+            const form = document.getElementById(`${t}-form`);
+            if (t === type) {
+                btn.classList.add('bg-cs-gold/10', 'text-cs-gold');
+                btn.classList.remove('text-cs-mut');
+                form.classList.remove('hidden');
+            } else {
+                btn.classList.remove('bg-cs-gold/10', 'text-cs-gold');
+                btn.classList.add('text-cs-mut');
+                form.classList.add('hidden');
+            }
+        });
+    }
+
+    // 3. Do Login -> Go to Home
+    function doLogin() {
+        document.getElementById('login-screen').classList.remove('active');
+        document.getElementById('home-screen').classList.add('active');
+    }
+
+    // 4. Logout -> Back to Login
+    function logout() {
+        document.getElementById('home-screen').classList.remove('active');
+        document.getElementById('login-screen').classList.add('active');
+    }
+
+    // 5. Bottom Nav Functionality
+    function switchNav(el, screen) {
+        document.querySelectorAll('.bot-nav-item').forEach(item => item.classList.remove('active'));
+        el.classList.add('active');
+        if(screen !== 'home') {
+            alert('الانتقال إلى: ' + screen);
+            el.classList.remove('active');
+            document.querySelector('.bot-nav-item:first-child').classList.add('active');
+        }
+    }
+
+    // 6. Video Player Overlay
+    function playVideo() {
+        document.getElementById('player-screen').classList.add('active');
+    }
+    function closePlayer() {
+        document.getElementById('player-screen').classList.remove('active');
+    }
+
+    // 7. Category Chips
+    function selectChip(el) {
+        document.querySelectorAll('.row-scroll button').forEach(btn => {
+            btn.classList.remove('bg-cs-gold', 'text-cs-bg');
+            btn.classList.add('glass-btn', 'text-white');
+        });
+        el.classList.add('bg-cs-gold', 'text-cs-bg');
+        el.classList.remove('glass-btn', 'text-white');
+    }
+
+    // 8. Favorite Toggle
+    function toggleFav(el) {
+        const icon = el.querySelector('span');
+        if(icon.dataset.icon === 'solar:add-circle-linear') {
+            icon.setAttribute('data-icon', 'solar:check-circle-bold');
+            el.classList.add('bg-cs-gold/20', 'text-cs-gold');
+            el.classList.remove('text-white');
+        } else {
+            icon.setAttribute('data-icon', 'solar:add-circle-linear');
+            el.classList.remove('bg-cs-gold/20', 'text-cs-gold');
+            el.classList.add('text-white');
+        }
+    }
+
+    function openSearch() {
+        alert('فتح البحث');
+    }
+
+    // 9. Generate Content Rows
+    const mockImages = [
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/5GjWHaN6XW9RbeUqqYbzfKSThqX.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/30MlKsvnIuZ3Zcu9KvsxhyHF7S9.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/39BWHFc5J2Pp7gHcykwOkm3tWTA.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/jMOf0SSthlNp5uXhEXz4e3tqDX5.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/y6HUdcc1cRLU0EuIhexsqZeZUOw.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/3BjLdTWRiHc1ISIZMFvToOmghOM.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/7wIBfBl2gejt6xHxNSK0reVIm7E.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/hjrgOWoruk9ea0tXaN8l2gtmkeH.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/2sDgNilJGVFpl1x4DMzYHjk0L0f.jpg",
+        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/4lbvwb2OGsfv3SNjLSDPZP4hNMY.jpg"
+    ];
+
+    function generateAppRow(rowId, count) {
+        const row = document.getElementById(rowId);
+        let html = '';
+        for(let i=0; i<count; i++) {
+            const img = mockImages[i % mockImages.length];
+            html += `
+                <div class="row-card" onclick="playVideo()">
+                    <img src="${img}" alt="Content">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2">
+                        <div class="text-white text-[11px] font-bold">عنوان ${i+1}</div>
+                    </div>
+                </div>
+            `;
+        }
+        row.innerHTML = html;
+    }
+    
+    generateAppRow('recent-row', 6);
+    generateAppRow('trending-row', 6);
+    generateAppRow('exclusive-row', 6);
+</script>
+</body>
+</html>

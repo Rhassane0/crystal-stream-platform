@@ -1,0 +1,92 @@
+# Crystal Stream Platform
+
+Arabic-first foundation for a licensed IPTV subscription platform and player. This repository contains the customer website, administration dashboard, backend API, Supabase/PostgreSQL schema, and Android Mobile/TV clients.
+
+> This codebase must only be used with content and distribution rights owned or licensed by the operator. No live IPTV credentials, payment keys, signing keys, or customer data belong in Git.
+
+## Repository layout
+
+| Path | Technology | Purpose |
+| --- | --- | --- |
+| `apps/web` | Next.js 16, React 19, TypeScript | Customer website and browser previews |
+| `apps/admin` | Next.js 16, React 19, TypeScript | Private operations dashboard foundation |
+| `apps/api` | NestJS 11, Fastify, TypeScript | Accounts, orders, inventory, device activation, and fulfillment |
+| `apps/android/app` | Kotlin, Android WebView, Compose modules | Android mobile player prototype |
+| `apps/android/tv` | Kotlin, Compose for TV, Media3 | Android TV foundation |
+| `supabase` | PostgreSQL migrations and local Supabase | Secure application data model |
+| `docs` | Markdown | Architecture, setup, distribution, and project status |
+
+## Quick UI preview (no Docker required)
+
+Install [Node.js 24 or newer](https://nodejs.org/) and enable pnpm, then run:
+
+```powershell
+corepack enable
+corepack prepare pnpm@11.9.0 --activate
+pnpm install --frozen-lockfile
+pnpm --filter @iptv/web dev
+```
+
+Open:
+
+- `http://localhost:3000` — Crystal Stream customer website
+- `http://localhost:3000/mobile-preview` — interactive mobile-player preview in the browser
+
+Stop the server with `Ctrl+C`.
+
+## Full local stack
+
+Docker Desktop must be open and its Linux engine must be running.
+
+```powershell
+Copy-Item .env.example .env
+pnpm supabase start
+pnpm supabase db reset
+pnpm dev
+```
+
+Local services:
+
+- Customer web: `http://localhost:3000`
+- Admin: `http://localhost:3001`
+- API and Swagger: `http://localhost:3002`
+- Supabase Studio: shown by `pnpm supabase status`
+
+The example environment file contains no usable secrets. Generate unique encryption and signing keys before testing credential fulfillment.
+
+## Android mobile preview
+
+Open `apps/android` in Android Studio, let Gradle sync, create a phone emulator with API 35 or newer, select the `app` configuration, and press Run. The first emulator boot can take several minutes while Google WebView initializes.
+
+Command-line build:
+
+```powershell
+Set-Location apps/android
+.\gradlew.bat testDebugUnitTest :app:assembleDebug :tv:assembleDebug
+```
+
+Detailed emulator and installation troubleshooting is in [apps/android/README.md](apps/android/README.md).
+
+## Verification
+
+```powershell
+pnpm db:verify
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+## Documentation
+
+- [Current project status](docs/current-status.md)
+- [Windows/new-PC setup](docs/local-development.md)
+- [Architecture and security boundaries](docs/architecture.md)
+- [Application distribution](docs/distribution.md)
+
+## Important limitations
+
+- Checkout, payment webhooks, WhatsApp/email delivery, and the real IPTV provider adapter are not connected yet.
+- The current Android mobile UI is a packaged WebView prototype; production playback will use the existing Media3 foundation and backend-issued short-lived access data.
+- iOS and Apple TV source projects still need to be created on macOS with Xcode.
+- The visual templates currently load some fonts/icons/posters from third-party CDNs. Production builds should self-host approved assets and compile Tailwind instead of using its browser CDN.
