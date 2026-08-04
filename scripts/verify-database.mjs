@@ -44,8 +44,8 @@ try {
     order by table_name
   `);
 
-  if (tables.rows.length < 15) {
-    throw new Error(`Expected at least 15 private tables, found ${tables.rows.length}`);
+  if (tables.rows.length < 17) {
+    throw new Error(`Expected at least 17 private tables, found ${tables.rows.length}`);
   }
 
   const unsecuredTables = await database.query(`
@@ -68,12 +68,28 @@ try {
   const plans = await database.query(
     `select code, duration_days, is_active from app_private.plans`,
   );
-  if (plans.rows.length !== 1 || plans.rows[0].code !== 'demo_30_days') {
+  if (!plans.rows.some((plan) => plan.code === 'demo_30_days')) {
     throw new Error('The local seed plan was not applied correctly');
   }
 
+  const fakeSubscription = await database.query(`
+    select s.status, c.status as credential_status, o.status as order_status
+      from app_private.subscriptions s
+      join app_private.iptv_credentials c on c.id = s.credential_id
+      join app_private.orders o on o.id = s.order_id
+     where s.id = '60000000-0000-4000-8000-000000000001'
+  `);
+  if (
+    fakeSubscription.rows.length !== 1 ||
+    fakeSubscription.rows[0].status !== 'active' ||
+    fakeSubscription.rows[0].credential_status !== 'assigned' ||
+    fakeSubscription.rows[0].order_status !== 'fulfilled'
+  ) {
+    throw new Error('The fake activation subscription is inconsistent');
+  }
+
   process.stdout.write(
-    `Verified ${migrationFiles.length} migration(s), ${tables.rows.length} private tables, forced RLS, and seed data.\n`,
+    `Verified ${migrationFiles.length} migration(s), ${tables.rows.length} private tables, forced RLS, fake subscription data, and seed data.\n`,
   );
 } finally {
   await database.close();

@@ -36,7 +36,10 @@ async function bootstrap() {
   );
   app.enableShutdownHooks();
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.ENABLE_SWAGGER === 'true'
+  ) {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('IPTV Platform API')
       .setDescription(

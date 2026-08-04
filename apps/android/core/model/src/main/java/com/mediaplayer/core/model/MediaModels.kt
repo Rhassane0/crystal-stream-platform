@@ -40,3 +40,34 @@ data class ActivationResult(
   @SerialName("expires_at") val expiresAt: String,
   val playlists: List<PlaylistSummary> = emptyList(),
 )
+
+@Serializable
+data class DeviceBootstrapRequest(
+  val installationId: String,
+  val platform: String,
+  val name: String,
+  val appVersion: String? = null,
+  val osVersion: String? = null,
+)
+
+@Serializable
+data class DeviceBootstrapResult(
+  val deviceId: String,
+  val virtualMac: String,
+  val deviceKey: String,
+)
+
+@Serializable
+data class DeviceSessionRequest(
+  val virtualMac: String,
+  val deviceKey: String,
+)
+
+@Serializable
+data class DeviceSessionResult(
+  val status: String,
+  val accessToken: String,
+  val expiresAt: String,
+  val subscriptionId: String,
+  val sourceType: String,
+)

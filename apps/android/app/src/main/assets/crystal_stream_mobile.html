@@ -106,19 +106,21 @@
                 <button id="login-tab-mac" onclick="switchLoginTab('mac')" class="py-2 text-[10px] sm:text-xs font-bold rounded-lg text-cs-mut transition-all">رفع من الموقع</button>
             </div>
 
+            <button onclick="fillDemoCredentials()" class="mb-5 text-[11px] text-cs-gold underline underline-offset-4">ملء حساب التجربة تلقائياً</button>
+
             <!-- Xtream Form -->
             <div id="xtream-form" class="space-y-4">
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">إسم المستخدم</label>
-                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username">
+                    <input id="xtream-username" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username" dir="ltr">
                 </div>
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">كلمة المرور</label>
-                    <input type="password" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="••••••••">
+                    <input id="xtream-password" type="password" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="••••••••" dir="ltr">
                 </div>
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">رابط الخادم</label>
-                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://...">
+                    <input id="xtream-host" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://..." dir="ltr">
                 </div>
             </div>
 
@@ -126,7 +128,7 @@
             <div id="m3u-form" class="hidden space-y-4">
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">رابط M3U</label>
-                    <input type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://.../playlist.m3u">
+                    <input id="m3u-url" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://.../playlist.m3u" dir="ltr">
                 </div>
                 <div class="dropzone rounded-xl p-4 text-center cursor-pointer border-dashed border border-cs-bdr mt-2">
                     <span class="iconify text-cs-gold mx-auto mb-1" data-icon="solar:upload-bold-duotone" data-width="32"></span>
@@ -146,13 +148,14 @@
                     <div class="bg-cs-deep/60 p-3 rounded-lg border border-cs-bdr">
                         <div class="flex justify-between items-center mb-3 pb-3 border-b border-cs-bdr">
                             <span class="text-[10px] text-cs-mut">MAC Address</span>
-                            <span class="text-cs-gold font-mono text-sm font-bold tracking-wider">00:1A:2B:3C:4D:5E</span>
+                            <span id="device-virtual-mac" class="text-cs-gold font-mono text-sm font-bold tracking-wider">--:--:--:--:--:--</span>
                         </div>
                         <div class="flex justify-between items-center">
                             <span class="text-[10px] text-cs-mut">Device Key</span>
-                            <span class="text-cs-gold font-mono text-sm font-bold tracking-wider">CS-49F2-9A8B</span>
+                            <span id="device-key" class="text-cs-gold font-mono text-sm font-bold tracking-wider">CS-----</span>
                         </div>
                     </div>
+                    <p id="device-activation-status" class="mt-3 text-[10px] text-cs-mut">جاري تسجيل الجهاز…</p>
                 </div>
 
                 <div class="bg-cs-deep/40 p-4 rounded-xl border border-cs-bdr">
@@ -168,6 +171,7 @@
                 </div>
             </div>
 
+            <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
             <button onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
                 <span class="iconify" data-icon="solar:login-3-bold" data-width="18"></span>تسجيل الدخول
             </button>
@@ -201,8 +205,13 @@
 
             <!-- App Content -->
             <div class="app-content">
+                <div id="section-intro" class="hidden px-5 pt-20 pb-3">
+                    <p id="section-eyebrow" class="text-cs-gold text-[10px] font-bold tracking-widest mb-2">CRYSTAL STREAM</p>
+                    <h1 id="section-title" class="text-white text-3xl font-black">القنوات المباشرة</h1>
+                    <p id="section-description" class="text-cs-mut text-xs mt-2">اختر التصنيف ثم ابدأ المشاهدة فوراً.</p>
+                </div>
                 <!-- HERO FEATURED -->
-                <div class="app-hero mt-0">
+                <div id="content-hero" class="app-hero mt-0">
                     <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/ryuWPWA3sZ1eoKHaZLxAvNoxCnV.jpg" alt="Featured" class="app-hero-img">
                     <div class="absolute inset-0 app-hero-gr"></div>
                     
@@ -228,18 +237,12 @@
                 </div>
 
                 <!-- CATEGORY CHIPS -->
-                <div class="flex gap-2 px-5 mt-5 mb-6 overflow-x-auto row-scroll">
-                    <button onclick="selectChip(this)" class="bg-cs-gold text-cs-bg px-4 py-1.5 rounded-full text-xs font-bold flex-shrink-0">الكل</button>
-                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">أفلام</button>
-                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">مسلسلات</button>
-                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">قنوات</button>
-                    <button onclick="selectChip(this)" class="glass-btn text-white px-4 py-1.5 rounded-full text-xs font-medium flex-shrink-0">إثارة</button>
-                </div>
+                <div id="category-chips" class="flex gap-2 px-5 mt-5 mb-6 overflow-x-auto row-scroll"></div>
 
                 <!-- ROW 1 -->
                 <div class="mb-8">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
-                        <span>أضيف مؤخراً</span>
+                        <span id="row-one-title">أضيف مؤخراً</span>
                         <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
                     </h2>
                     <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="recent-row"></div>
@@ -248,7 +251,7 @@
                 <!-- ROW 2 -->
                 <div class="mb-8">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
-                        <span>الأكثر رواجاً</span>
+                        <span id="row-two-title">الأكثر رواجاً</span>
                         <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
                     </h2>
                     <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="trending-row"></div>
@@ -270,17 +273,17 @@
                     <span class="iconify" data-icon="solar:home-2-bold" data-width="24"></span>
                     <span>الرئيسية</span>
                 </div>
+                <div class="bot-nav-item" onclick="switchNav(this, 'tv')">
+                    <span class="iconify" data-icon="solar:tv-linear" data-width="24"></span>
+                    <span>مباشر</span>
+                </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'movies')">
                     <span class="iconify" data-icon="solar:video-frame-play-linear" data-width="24"></span>
                     <span>أفلام</span>
                 </div>
-                <div class="bot-nav-item" onclick="switchNav(this, 'tv')">
-                    <span class="iconify" data-icon="solar:tv-linear" data-width="24"></span>
-                    <span>قنوات</span>
-                </div>
-                <div class="bot-nav-item" onclick="switchNav(this, 'list')">
+                <div class="bot-nav-item" onclick="switchNav(this, 'series')">
                     <span class="iconify" data-icon="solar:playlist-2-linear" data-width="24"></span>
-                    <span>قوائمي</span>
+                    <span>مسلسلات</span>
                 </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'settings')">
                     <span class="iconify" data-icon="solar:settings-linear" data-width="24"></span>
@@ -290,13 +293,22 @@
         </div>
 
         <!-- ===== VIDEO PLAYER OVERLAY ===== -->
-        <div id="player-screen" class="player-overlay" onclick="closePlayer()">
-            <div class="text-center">
-                <div class="w-20 h-20 border-4 border-cs-gold border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                <h3 class="text-white font-bold text-lg">جاري تحميل الفيديو...</h3>
-                <p class="text-cs-mut text-sm mt-2">Crystal Stream Player</p>
+        <div id="player-screen" class="player-overlay">
+            <img id="player-backdrop" src="" alt="" class="absolute inset-0 w-full h-full object-cover opacity-35">
+            <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/70"></div>
+            <div class="relative z-10 w-full px-6 text-center">
+                <div id="live-badge" class="inline-flex items-center gap-2 rounded-full bg-red-600/90 px-3 py-1 text-[10px] font-bold mb-4"><span class="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> مباشر</div>
+                <h3 id="player-title" class="text-white font-bold text-2xl">Crystal Sports 1</h3>
+                <p id="player-program" class="text-cs-mut text-sm mt-2">الاستوديو الرياضي — مباشر الآن</p>
+                <div class="mt-8 flex items-center justify-center gap-6" dir="ltr">
+                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-back-bold" data-width="24"></span></button>
+                    <button class="w-16 h-16 rounded-full bg-cs-gold text-cs-bg flex items-center justify-center"><span class="iconify" data-icon="solar:pause-bold" data-width="30"></span></button>
+                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-forward-bold" data-width="24"></span></button>
+                </div>
+                <div class="mt-8 h-1 rounded bg-white/20 overflow-hidden" dir="ltr"><div class="w-2/3 h-full bg-cs-gold"></div></div>
+                <div class="flex justify-between mt-2 text-[10px] text-cs-mut" dir="ltr"><span>20:42</span><span>21:30</span></div>
             </div>
-            <button class="absolute top-10 right-5 glass-btn p-3 rounded-full">
+            <button onclick="closePlayer()" class="absolute z-20 top-10 right-5 glass-btn p-3 rounded-full">
                 <span class="iconify text-white" data-icon="solar:close-circle-bold" data-width="28"></span>
             </button>
         </div>
@@ -305,6 +317,23 @@
 </div>
 
 <script>
+    function setDeviceIdentity(virtualMac, deviceKey) {
+        document.getElementById('device-virtual-mac').textContent = virtualMac;
+        document.getElementById('device-key').textContent = deviceKey;
+    }
+
+    function setActivationState(state) {
+        const status = document.getElementById('device-activation-status');
+        const states = {
+            waiting: ['text-cs-gold', 'الجهاز مسجل وينتظر التفعيل من الموقع.'],
+            active: ['text-emerald-400', 'تم تفعيل الجهاز والاشتراك جاهز للمشاهدة.'],
+            offline: ['text-cs-mut', 'تعذر الاتصال بالخادم حالياً؛ ستتم إعادة المحاولة تلقائياً.']
+        };
+        const current = states[state] || states.offline;
+        status.className = `mt-3 text-[10px] ${current[0]}`;
+        status.textContent = current[1];
+    }
+
     // 1. Splash Timeout -> Go to Login
     setTimeout(() => {
         document.getElementById('splash-screen').classList.remove('active');
@@ -330,7 +359,28 @@
     }
 
     // 3. Do Login -> Go to Home
+    function fillDemoCredentials() {
+        switchLoginTab('xtream');
+        document.getElementById('xtream-username').value = 'demo_user';
+        document.getElementById('xtream-password').value = 'Crystal2026!';
+        document.getElementById('xtream-host').value = 'http://demo.crystal.local:8080';
+        document.getElementById('login-error').classList.add('hidden');
+    }
+
     function doLogin() {
+        const activeTab = ['xtream', 'm3u', 'mac'].find(tab => !document.getElementById(`${tab}-form`).classList.contains('hidden'));
+        const validXtream = document.getElementById('xtream-username').value === 'demo_user'
+            && document.getElementById('xtream-password').value === 'Crystal2026!'
+            && document.getElementById('xtream-host').value.replace(/\/$/, '') === 'http://demo.crystal.local:8080';
+        const validM3u = document.getElementById('m3u-url').value === 'https://demo.crystal.local/playlist/demo_user.m3u8';
+        const validActivation = document.getElementById('device-activation-status').textContent.includes('تم تفعيل');
+        if ((activeTab === 'xtream' && !validXtream) || (activeTab === 'm3u' && !validM3u) || (activeTab === 'mac' && !validActivation)) {
+            const error = document.getElementById('login-error');
+            error.textContent = activeTab === 'mac' ? 'فعّل الجهاز من الموقع أولاً.' : 'بيانات الدخول غير صحيحة. استعمل حساب التجربة.';
+            error.classList.remove('hidden');
+            return;
+        }
+        document.getElementById('login-error').classList.add('hidden');
         document.getElementById('login-screen').classList.remove('active');
         document.getElementById('home-screen').classList.add('active');
     }
@@ -342,18 +392,67 @@
     }
 
     // 5. Bottom Nav Functionality
+    let currentSection = 'home';
+    const sectionContent = {
+        home: {
+            title: 'الرئيسية', description: 'كل محتواك في مكان واحد',
+            categories: ['الكل', 'مقترح لك', 'الأكثر مشاهدة', 'أضيف حديثاً'],
+            rows: ['أضيف مؤخراً', 'الأكثر رواجاً', 'حصريات Crystal Stream'],
+            names: ['ظلال المدينة', 'الرحلة الأخيرة', 'قصة وطن', 'ليالي الشرق', 'المهمة', 'خارج الزمن']
+        },
+        tv: {
+            title: 'القنوات المباشرة', description: 'بث مباشر منظم حسب البلد والتصنيف',
+            categories: ['الكل', 'المغرب', 'السعودية', 'مصر', 'رياضة', 'أخبار', 'أطفال'],
+            rows: ['القنوات الأكثر مشاهدة', 'الرياضة الآن', 'الأخبار والترفيه'],
+            names: ['Crystal Sports 1', 'المغربية HD', 'العربية', 'MBC 1', 'الأخبار 24', 'Kids Arabia']
+        },
+        movies: {
+            title: 'الأفلام', description: 'مكتبة أفلام عربية وعالمية بجودة عالية',
+            categories: ['الكل', 'عربي', 'أجنبي', 'أكشن', 'كوميديا', 'دراما', 'عائلي'],
+            rows: ['أفلام عربية', 'أفلام عالمية', 'الأكثر مشاهدة هذا الأسبوع'],
+            names: ['ليلة في الرباط', 'آخر مهمة', 'المدينة الصامتة', 'موعد مع القدر', 'طريق العودة', 'أبطال الغد']
+        },
+        series: {
+            title: 'المسلسلات', description: 'المواسم والحلقات مرتبة وسهلة المتابعة',
+            categories: ['الكل', 'عربي', 'تركي', 'أجنبي', 'رمضان', 'دراما', 'كوميديا'],
+            rows: ['مسلسلات عربية', 'أحدث الحلقات', 'أكمل المشاهدة'],
+            names: ['أيام المدينة', 'البيت الكبير', 'الوريث', 'أسرار قديمة', 'خط الرجعة', 'الحلقة الأخيرة']
+        },
+        settings: {
+            title: 'مكتبتي', description: 'المفضلة وما شاهدته مؤخراً',
+            categories: ['المفضلة', 'شوهد مؤخراً', 'التنزيلات'],
+            rows: ['قائمتي', 'أكمل المشاهدة', 'محفوظ للمشاهدة لاحقاً'],
+            names: ['المفضلة 1', 'المفضلة 2', 'آخر مشاهدة', 'محفوظ 1', 'محفوظ 2', 'محفوظ 3']
+        }
+    };
+
     function switchNav(el, screen) {
         document.querySelectorAll('.bot-nav-item').forEach(item => item.classList.remove('active'));
         el.classList.add('active');
-        if(screen !== 'home') {
-            alert('الانتقال إلى: ' + screen);
-            el.classList.remove('active');
-            document.querySelector('.bot-nav-item:first-child').classList.add('active');
-        }
+        currentSection = screen;
+        const content = sectionContent[screen];
+        document.getElementById('section-intro').classList.toggle('hidden', screen === 'home');
+        document.getElementById('section-title').textContent = content.title;
+        document.getElementById('section-description').textContent = content.description;
+        document.getElementById('row-one-title').textContent = content.rows[0];
+        document.getElementById('row-two-title').textContent = content.rows[1];
+        document.querySelector('.gshim').textContent = content.rows[2];
+        document.getElementById('content-hero').style.display = screen === 'home' ? 'block' : 'none';
+        renderCategories(content.categories);
+        generateAppRow('recent-row', content.names);
+        generateAppRow('trending-row', [...content.names].reverse());
+        generateAppRow('exclusive-row', content.names.slice(1).concat(content.names[0]));
+        document.querySelector('.app-content').scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // 6. Video Player Overlay
-    function playVideo() {
+    function playVideo(title = 'Crystal Sports 1') {
+        document.getElementById('player-title').textContent = title;
+        document.getElementById('player-backdrop').src = mockImages[0];
+        document.getElementById('live-badge').style.display = currentSection === 'tv' ? 'inline-flex' : 'none';
+        document.getElementById('player-program').textContent = currentSection === 'tv'
+            ? 'البث المباشر — يعمل الآن'
+            : currentSection === 'series' ? 'الموسم 1 — الحلقة 4' : 'جاهز للمشاهدة بجودة عالية';
         document.getElementById('player-screen').classList.add('active');
     }
     function closePlayer() {
@@ -362,12 +461,18 @@
 
     // 7. Category Chips
     function selectChip(el) {
-        document.querySelectorAll('.row-scroll button').forEach(btn => {
+        document.querySelectorAll('#category-chips button').forEach(btn => {
             btn.classList.remove('bg-cs-gold', 'text-cs-bg');
             btn.classList.add('glass-btn', 'text-white');
         });
         el.classList.add('bg-cs-gold', 'text-cs-bg');
         el.classList.remove('glass-btn', 'text-white');
+    }
+
+    function renderCategories(categories) {
+        document.getElementById('category-chips').innerHTML = categories.map((category, index) =>
+            `<button onclick="selectChip(this)" class="${index === 0 ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0">${category}</button>`
+        ).join('');
     }
 
     // 8. Favorite Toggle
@@ -402,16 +507,16 @@
         "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/4lbvwb2OGsfv3SNjLSDPZP4hNMY.jpg"
     ];
 
-    function generateAppRow(rowId, count) {
+    function generateAppRow(rowId, names) {
         const row = document.getElementById(rowId);
         let html = '';
-        for(let i=0; i<count; i++) {
+        for(let i=0; i<names.length; i++) {
             const img = mockImages[i % mockImages.length];
             html += `
-                <div class="row-card" onclick="playVideo()">
+                <div class="row-card" onclick="playVideo('${names[i]}')">
                     <img src="${img}" alt="Content">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2">
-                        <div class="text-white text-[11px] font-bold">عنوان ${i+1}</div>
+                        <div><div class="text-white text-[11px] font-bold">${names[i]}</div><div class="text-cs-mut text-[8px] mt-0.5">HD • Crystal Stream</div></div>
                     </div>
                 </div>
             `;
@@ -419,9 +524,10 @@
         row.innerHTML = html;
     }
     
-    generateAppRow('recent-row', 6);
-    generateAppRow('trending-row', 6);
-    generateAppRow('exclusive-row', 6);
+    renderCategories(sectionContent.home.categories);
+    generateAppRow('recent-row', sectionContent.home.names);
+    generateAppRow('trending-row', [...sectionContent.home.names].reverse());
+    generateAppRow('exclusive-row', sectionContent.home.names.slice(1).concat(sectionContent.home.names[0]));
 </script>
 </body>
 </html>

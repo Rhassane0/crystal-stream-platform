@@ -2,6 +2,10 @@ package com.mediaplayer.core.network
 
 import com.mediaplayer.core.model.ActivationRequest
 import com.mediaplayer.core.model.ActivationResult
+import com.mediaplayer.core.model.DeviceBootstrapRequest
+import com.mediaplayer.core.model.DeviceBootstrapResult
+import com.mediaplayer.core.model.DeviceSessionRequest
+import com.mediaplayer.core.model.DeviceSessionResult
 import java.io.IOException
 import java.time.Duration
 import kotlinx.serialization.json.Json
@@ -38,6 +42,33 @@ class BackendApiClient(
       val bytes = responseBody.source().readByteArray(MAX_RESPONSE_BYTES + 1)
       if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("Activation response is too large")
       return json.decodeFromString(ActivationResult.serializer(), bytes.decodeToString())
+    }
+  }
+
+  fun bootstrapDevice(request: DeviceBootstrapRequest): DeviceBootstrapResult =
+    postJson("/v1/devices/bootstrap", DeviceBootstrapRequest.serializer(), request, DeviceBootstrapResult.serializer())
+
+  fun issueDeviceSession(request: DeviceSessionRequest): DeviceSessionResult =
+    postJson("/v1/device-sessions", DeviceSessionRequest.serializer(), request, DeviceSessionResult.serializer())
+
+  private fun <RequestType, ResponseType> postJson(
+    path: String,
+    requestSerializer: kotlinx.serialization.KSerializer<RequestType>,
+    request: RequestType,
+    responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
+  ): ResponseType {
+    val body = json.encodeToString(requestSerializer, request).toRequestBody(JSON_MEDIA_TYPE)
+    val httpRequest = Request.Builder()
+      .url(baseUri.resolve(path).toURL())
+      .post(body)
+      .header("Accept", "application/json")
+      .build()
+    client.newCall(httpRequest).execute().use { response ->
+      if (!response.isSuccessful) throw ApiException(response.code)
+      val responseBody = response.body ?: throw IOException("Empty API response")
+      val bytes = responseBody.source().readByteArray(MAX_RESPONSE_BYTES + 1)
+      if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("API response is too large")
+      return json.decodeFromString(responseSerializer, bytes.decodeToString())
     }
   }
 

@@ -16,6 +16,8 @@ const environmentSchema = z.object({
   SUPABASE_SECRET_KEY: z.string().optional(),
   IPTV_ENCRYPTION_KEY: z.string().optional(),
   IPTV_FINGERPRINT_KEY: z.string().optional(),
+  ALLOW_DEMO_AUTH: z.enum(['true', 'false']).default('false'),
+  ENABLE_SWAGGER: z.enum(['true', 'false']).default('false'),
 });
 
 export type Environment = z.infer<typeof environmentSchema>;

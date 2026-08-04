@@ -1,38 +1,99 @@
-# Current project status
+# Crystal Stream — current project status
 
-Last reviewed: 2026-08-03
+Last reviewed: 2026-08-04
+Branch: `codex/device-activation-foundation`
+Status: working prototype and backend foundation; not production-ready and not yet published to the stores.
 
-## Working now
+## What has been built
 
-- Crystal Stream customer web template at `/`.
-- Interactive browser preview of the mobile player at `/mobile-preview`.
-- Android mobile APK packages the same Arabic-first login/player prototype and runs on Android 15.
-- Login UI supports Xtream credentials, M3U, and direct URL/file input at the prototype level.
-- Android TV module and shared Media3, model, and network foundations compile.
-- NestJS API foundation includes health checks, environment validation, encrypted credential-vault services, inventory reservation, and fulfillment domain code.
-- Supabase migrations define private business tables, forced RLS, indexes, and seed fixtures.
-- Database verification, unit tests, linting, type checking, and monorepo builds are available from root scripts.
+### Web platform
 
-## Still to implement
+- Next.js web app in `apps/web`, with Arabic-first customer UI and English-ready page structure.
+- Main browser experience is the Crystal Stream branded template in `apps/web/public/crystal-stream.html`.
+- Current sections include home, downloads, Manage Playlist/device activation, support, legal/terms, contact, and subscription call-to-actions.
+- Manage Playlist now means device activation: the customer enters the Virtual MAC and Device Key shown by the app. The form calls `POST http://localhost:3002/v1/device-activations` in local development and displays success/error status.
+- `/mobile-preview` embeds `crystal-stream-mobile.html` so the mobile flow can be reviewed in a browser without building an APK.
+- Placeholder legal, support, contact, download, and payment content is intentionally temporary and must be reviewed before launch.
 
-- Real customer authentication and secure device session exchange.
-- Admin flows for importing, validating, reserving, revoking, and auditing IPTV credentials.
-- Production playlist/provider adapter and Media3 playback screens.
-- Checkout provider, idempotent payment webhook processing, refunds, and chargeback handling.
-- WhatsApp and email delivery through approved providers and message templates.
-- One-device activation enforcement using MAC/device key rules that match each store's privacy policies.
-- Arabic/English localization across functional screens and accessible TV focus/navigation.
-- Production observability, rate limiting, abuse controls, backups, disaster recovery, and load testing.
-- iOS and Apple TV projects, signing, store review preparation, and App Store distribution.
+### Android mobile and TV foundation
 
-## Product rules already represented in the design
+- Android project is under `apps/android`; modules are `app`, `tv`, `core:model`, `core:network`, and `core:player`.
+- The Android mobile prototype loads `apps/android/app/src/main/assets/crystal_stream_mobile.html` and injects the device identity into the page.
+- The prototype UI is Arabic-first and demonstrates login choices for Xtream (`username/password/host`), M3U, and direct URL, plus Live TV, Movies, Series, categories, and a player-style screen using fake content.
+- A “subscribe now”/website route is present conceptually so a user without a subscription can purchase on the web.
+- `DeviceIdentityProvider` derives a stable locally-administered virtual MAC and device key from the Android installation identifier. It is designed to remain stable for the same app installation and is covered by unit tests.
+- `MainActivity` bootstraps the device and polls the API for activation/session state. The Android app does not let the customer create or edit provider playlists.
+- Android 15 emulator testing was completed for the prototype UI; real IPTV playback is not implemented yet.
 
-- A paid subscription starts at payment confirmation even when the user has not opened the app.
-- One credential may be allocated only once; reservations and fulfillment must be transactional and idempotent.
-- Customers can watch assigned content but cannot create or edit provider playlists.
-- Sensitive IPTV payloads stay encrypted server-side and must never appear in logs, analytics, Git, or client-visible database tables.
-- The account API does not proxy video traffic. Playback goes directly to an authorized provider/CDN so API scaling is independent of concurrent viewers.
+### API and business logic
 
-## Before any public release
+- NestJS/Fastify API lives in `apps/api` and has health, environment, IPTV security, orders/fulfillment, and devices modules.
+- Device endpoints currently exposed:
+  - `POST /v1/devices/bootstrap` — register/resolve a device identity and find the paid subscription fixture.
+  - `POST /v1/device-activations` — activate a subscription for a Virtual MAC + Device Key.
+  - `POST /v1/device-sessions` — issue/poll a revocable player session.
+- Activation checks subscription/order status, expiry, matching device identity, and one-device policy. When a second device is activated, the previous session is revoked/rotated.
+- Subscription start/expiry is tied to payment/fulfillment, not first app use.
+- Order inventory reservation and fulfillment services model transactional, idempotent allocation of one IPTV credential per paid order.
+- `ALLOW_DEMO_AUTH=true` is supported only for local fake-data testing; the default is false.
 
-Confirm content rights, payment-provider approval, privacy terms, data-retention rules, store policies, final package IDs/domains, signing-key custody, and a completed external security review. Replace prototype CDN assets and placeholder legal/support content before submission.
+### Database and local test data
+
+- Supabase/Postgres migrations are in `supabase/migrations`.
+- The private `app_private` schema contains accounts, orders, IPTV credentials, subscriptions, device bindings/sessions, notifications, and audit-oriented data structures.
+- Private tables have RLS enabled and forced; indexes and foreign-key indexes were added for expected lookup paths.
+- `supabase/seed.sql` contains fake credentials and a fulfilled subscription for local tests only. It contains no real customer/provider data.
+- `scripts/verify-database.mjs` checks migrations, private-table protection, forced RLS, and seed consistency.
+
+### Security already implemented
+
+- Environment validation prevents starting with malformed required configuration.
+- IPTV payloads and notification destinations have an AES-256-GCM encryption foundation with purpose binding, key versioning, and separate deterministic fingerprints for duplicate detection.
+- Raw player bearer tokens are intended to be returned once; sessions are stored as hashes and can be revoked.
+- Credential inventory is reserved and fulfilled transactionally to avoid double-selling the same subscription.
+- Sensitive business tables are not exposed through the public schema; client apps must not receive the Supabase service key or database URL.
+- Android backup is disabled because device/session data is sensitive.
+- Fake credentials are clearly isolated to development fixtures; no real IPTV subscription has been added to Git.
+
+## Known limitations / not implemented yet
+
+- Customer authentication, account recovery, MFA, JWT/session exchange, and authorization guards are not production-complete.
+- Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
+- Xtream API integration (auth, live/VOD/series categories, streams, EPG), robust M3U/M3U8 parsing, direct-URL validation, and provider health checks are still pending.
+- Media3/ExoPlayer playback, buffering/error handling, subtitles, audio tracks, favorites/history, and real stream-session enforcement are pending.
+- The current mobile screens use static/fake catalog data; they are not yet connected to a real authenticated playlist response.
+- Web checkout, signed/idempotent payment webhooks, refunds, chargebacks, subscription fulfillment, and WhatsApp/email delivery are pending.
+- Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
+- Rate limiting, abuse detection, CSRF/CORS review, request validation hardening, audit logs, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending.
+- Arabic/English runtime i18n, accessibility, RTL QA, and Android TV remote-focus navigation need completion.
+- iOS/tvOS projects, signing, entitlements, App Store/Apple TV packaging, store review, and direct-download policy decisions are pending.
+- Copyright/licensing evidence, payment-provider approval, privacy policy, retention policy, and final legal/support copy must be completed before accepting real payments or content.
+
+## Exact next implementation sequence
+
+1. Replace demo auth with real customer authentication and a protected device-session exchange; connect the web activation form and Android app to authenticated API calls, while keeping the fake seed as a test environment.
+2. Implement provider adapters and a real catalog contract (Xtream first, then M3U/direct URL), add Media3 playback, and make the Live TV/Movies/Series UI consume the authenticated playlist instead of static fixtures.
+
+After those two steps, implement payments/webhooks and delivery, the admin inventory dashboard, production security/observability/load tests, and then iOS/tvOS/store distribution.
+
+## Local run and validation
+
+```powershell
+cd "C:\Users\Rhassane\Documents\media player"
+pnpm --filter @iptv/web dev
+# web: http://localhost:3000
+# mobile browser preview: http://localhost:3000/mobile-preview
+
+$env:ALLOW_DEMO_AUTH="true"
+pnpm --filter @iptv/api dev
+# API: http://localhost:3002
+
+# Android: open apps/android in Android Studio, start an Android 15 emulator,
+# then run the app module. The emulator reaches the host API at 10.0.2.2:3002.
+```
+
+Docker/Supabase is needed for database verification and backend integration, but not for the static web/mobile previews. Do not start the Docker Compose group from the IDE; use the documented Supabase commands and verify the Docker engine is running first.
+
+## Release gate
+
+Do not accept real payments, real IPTV credentials, or publish store builds until content rights are verified, the security review is complete, production auth/payments are enabled, legal documents are approved, package IDs/domains/signing keys are final, and a load test confirms the chosen architecture.

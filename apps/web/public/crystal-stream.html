@@ -253,51 +253,29 @@
         <div class="text-center mb-12">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-6"><span class="iconify text-cs-gold" data-icon="solar:playlist-2-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">إدارة القائمة</span></div>
             <h2 class="text-3xl md:text-4xl font-bold text-white mb-4">ربط حسابك بسهولة</h2>
-            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">أدخل بيانات الـ IPTV الخاصة بك أو ارفع رابط M3U لتبدأ المشاهدة على جميع أجهزتك.</p>
+            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">أدخل عنوان MAC الافتراضي ومفتاح الجهاز الظاهرين داخل تطبيق Crystal Stream لتفعيل اشتراكك على هذا الجهاز.</p>
         </div>
 
         <div class="iptv-box rounded-3xl p-8 md:p-12 relative overflow-hidden">
             <div class="absolute top-0 left-0 w-64 h-64 bg-cs-gold/5 rounded-full blur-3xl pointer-events-none"></div>
             
-            <div class="flex justify-center gap-3 mb-10 relative z-10">
-                <button id="tab-xtream" onclick="switchTab('xtream')" class="px-6 py-3 text-sm font-semibold rounded-xl bg-cs-gold/10 text-cs-gold border border-cs-gold/30 transition-all shadow-sm">Xtream Codes</button>
-                <button id="tab-m3u" onclick="switchTab('m3u')" class="px-6 py-3 text-sm font-semibold rounded-xl text-cs-mut border border-cs-bdr transition-all hover:bg-cs-card-h">رابط M3U</button>
-            </div>
-
-            <div id="xtream-form" class="space-y-6 relative z-10">
+            <form id="device-activation-form" class="space-y-6 relative z-10">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
-                        <label class="block text-xs text-cs-gold mb-2 font-medium">إسم المستخدم (Username)</label>
-                        <input type="text" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none" placeholder="أدخل إسم المستخدم">
+                        <label for="activation-mac" class="block text-xs text-cs-gold mb-2 font-medium">Virtual MAC</label>
+                        <input id="activation-mac" name="virtualMac" type="text" autocomplete="off" required maxlength="17" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none font-mono" placeholder="02:AB:CD:EF:12:34" dir="ltr">
                     </div>
                     <div>
-                        <label class="block text-xs text-cs-gold mb-2 font-medium">كلمة المرور (Password)</label>
-                        <input type="password" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none" placeholder="••••••••">
+                        <label for="activation-key" class="block text-xs text-cs-gold mb-2 font-medium">Device Key</label>
+                        <input id="activation-key" name="deviceKey" type="text" autocomplete="off" required maxlength="22" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none font-mono uppercase" placeholder="CS-1234-ABCD-5678-EF90" dir="ltr">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs text-cs-gold mb-2 font-medium">رابط الخادم (Host URL)</label>
-                    <input type="text" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none" placeholder="http://example.com:8080">
-                </div>
-                <button class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2 mt-2">
-                    <span class="iconify" data-icon="solar:link-bold" data-width="18"></span>ربط القائمة
+                <p class="text-cs-mut-d text-xs leading-6">ستجد هذه البيانات في صفحة التفعيل داخل التطبيق. تفعيل جهاز جديد يفصل الجهاز السابق تلقائياً.</p>
+                <button id="activation-submit" type="submit" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2 mt-2">
+                    <span class="iconify" data-icon="solar:link-bold" data-width="18"></span><span>تفعيل الجهاز</span>
                 </button>
-            </div>
-
-            <div id="m3u-form" class="hidden space-y-6 relative z-10">
-                <div>
-                    <label class="block text-xs text-cs-gold mb-2 font-medium">رابط M3U (M3U URL)</label>
-                    <input type="text" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none" placeholder="http://example.com/playlist.m3u">
-                </div>
-                <div class="dropzone rounded-2xl p-10 text-center cursor-pointer">
-                    <span class="iconify text-cs-gold mx-auto mb-3" data-icon="solar:upload-bold-duotone" data-width="48"></span>
-                    <p class="text-cs-txt text-sm font-medium mb-1">أو قم برفع ملف M3U من جهازك</p>
-                    <p class="text-cs-mut-d text-xs">صيغة M3U أو M3U8</p>
-                </div>
-                <button class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2 mt-2">
-                    <span class="iconify" data-icon="solar:upload-bold" data-width="18"></span>رفع وتحميل القائمة
-                </button>
-            </div>
+                <p id="activation-status" class="hidden rounded-xl border px-4 py-3 text-sm text-center" role="status" aria-live="polite"></p>
+            </form>
         </div>
     </div>
 </section>
@@ -779,33 +757,44 @@
         }, 300);
     }
 
-    // Tabs Logic for Playlist
-    function switchTab(type) {
-        const xtreamTab = document.getElementById('tab-xtream');
-        const m3uTab = document.getElementById('tab-m3u');
-        const xtreamForm = document.getElementById('xtream-form');
-        const m3uForm = document.getElementById('m3u-form');
+    const activationForm = document.getElementById('device-activation-form');
+    activationForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const status = document.getElementById('activation-status');
+        const button = document.getElementById('activation-submit');
+        const virtualMac = document.getElementById('activation-mac').value.trim().toUpperCase().replaceAll('-', ':');
+        const deviceKey = document.getElementById('activation-key').value.trim().toUpperCase();
 
-        if(type === 'xtream') {
-            xtreamTab.classList.add('bg-cs-gold/10', 'text-cs-gold', 'border-cs-gold/30');
-            xtreamTab.classList.remove('text-cs-mut', 'border-cs-bdr');
-            
-            m3uTab.classList.remove('bg-cs-gold/10', 'text-cs-gold', 'border-cs-gold/30');
-            m3uTab.classList.add('text-cs-mut', 'border-cs-bdr');
+        status.className = 'rounded-xl border border-cs-gold/30 bg-cs-gold/5 px-4 py-3 text-sm text-center text-cs-gold';
+        status.textContent = 'جاري التحقق من الاشتراك وتفعيل الجهاز…';
+        button.disabled = true;
+        button.classList.add('opacity-60', 'cursor-wait');
 
-            xtreamForm.classList.remove('hidden');
-            m3uForm.classList.add('hidden');
-        } else {
-            m3uTab.classList.add('bg-cs-gold/10', 'text-cs-gold', 'border-cs-gold/30');
-            m3uTab.classList.remove('text-cs-mut', 'border-cs-bdr');
-
-            xtreamTab.classList.remove('bg-cs-gold/10', 'text-cs-gold', 'border-cs-gold/30');
-            xtreamTab.classList.add('text-cs-mut', 'border-cs-bdr');
-
-            m3uForm.classList.remove('hidden');
-            xtreamForm.classList.add('hidden');
+        try {
+            const response = await fetch('http://localhost:3002/v1/device-activations', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-demo-user-id': '10000000-0000-4000-8000-000000000001'
+                },
+                body: JSON.stringify({ virtualMac, deviceKey })
+            });
+            if (!response.ok) throw new Error(String(response.status));
+            const result = await response.json();
+            status.className = 'rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-4 py-3 text-sm text-center text-emerald-300';
+            status.textContent = result.disconnectedDevices > 0
+                ? 'تم تفعيل الجهاز وفصل الجهاز السابق بنجاح.'
+                : 'تم تفعيل الجهاز بنجاح. افتح التطبيق لبدء المشاهدة.';
+        } catch (error) {
+            status.className = 'rounded-xl border border-red-400/30 bg-red-400/5 px-4 py-3 text-sm text-center text-red-300';
+            status.textContent = error.message === '404'
+                ? 'بيانات الجهاز غير مسجلة. افتح التطبيق أولاً ثم أعد المحاولة.'
+                : 'تعذر التفعيل. تحقق من البيانات ومن صلاحية اشتراكك ثم أعد المحاولة.';
+        } finally {
+            button.disabled = false;
+            button.classList.remove('opacity-60', 'cursor-wait');
         }
-    }
+    });
 </script>
 </body>
 </html>

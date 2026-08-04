@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { validateEnvironment } from './config/environment';
 import { DatabaseModule } from './database/database.module';
+import { DevicesModule } from './devices/devices.module';
 import { HealthModule } from './health/health.module';
 import { IptvModule } from './iptv/iptv.module';
 import { OrdersModule } from './orders/orders.module';
@@ -16,6 +17,7 @@ import { OrdersModule } from './orders/orders.module';
       validate: validateEnvironment,
     }),
     DatabaseModule,
+    DevicesModule,
     HealthModule,
     IptvModule,
     OrdersModule,
