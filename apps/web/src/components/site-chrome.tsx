@@ -12,6 +12,7 @@ const navigation = {
     ["الاشتراكات", "/subscriptions"],
     ["تحميل التطبيقات", "/downloads"],
     ["إدارة الجهاز", "/manage-playlist"],
+    ["حسابي", "/dashboard"],
     ["الدعم", "/support"],
     ["تواصل معنا", "/contact"],
   ],
@@ -20,6 +21,7 @@ const navigation = {
     ["Subscriptions", "/subscriptions"],
     ["Downloads", "/downloads"],
     ["Manage Playlist", "/manage-playlist"],
+    ["My account", "/dashboard"],
     ["Support", "/support"],
     ["Contact", "/contact"],
   ],
@@ -59,8 +61,8 @@ export function SiteHeader({ language, setLanguage }: { language: Language; setL
           <button className={language === "ar" ? "selected" : ""} onClick={() => setLanguage("ar")}>ع</button>
           <button className={language === "en" ? "selected" : ""} onClick={() => setLanguage("en")}>EN</button>
         </div>
-        <Link className="gold-button header-cta" href="/manage-playlist">
-          {language === "ar" ? "إدارة الجهاز" : "Manage Playlist"}
+        <Link className="gold-button header-cta" href="/dashboard">
+          {language === "ar" ? "حسابي" : "My account"}
         </Link>
       </div>
     </header>

@@ -10,9 +10,12 @@ export class DatabaseService implements OnModuleDestroy {
     const isProduction = config.get<string>('NODE_ENV') === 'production';
     this.pool = new Pool({
       connectionString: config.getOrThrow<string>('DATABASE_URL'),
-      max: 20,
+      max: config.get<number>('DB_POOL_MAX') ?? 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
+      query_timeout: config.get<number>('DB_QUERY_TIMEOUT_MS') ?? 15_000,
+      statement_timeout: config.get<number>('DB_QUERY_TIMEOUT_MS') ?? 15_000,
+      options: `-c lock_timeout=${config.get<number>('DB_LOCK_TIMEOUT_MS') ?? 5_000}`,
       ssl: isProduction ? { rejectUnauthorized: true } : false,
       application_name: 'iptv-platform-api',
     });

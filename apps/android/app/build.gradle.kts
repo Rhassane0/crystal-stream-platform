@@ -14,6 +14,10 @@ android {
         versionCode = 1
         versionName = "1.0"
         manifestPlaceholders["usesCleartextTraffic"] = false
+        val supabaseUrl = providers.gradleProperty("CRYSTAL_SUPABASE_URL").orElse("").get()
+        val supabasePublishableKey = providers.gradleProperty("CRYSTAL_SUPABASE_PUBLISHABLE_KEY").orElse("").get()
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     buildTypes {
@@ -33,7 +37,7 @@ android {
     buildFeatures {
       compose = true
       aidl = false
-      buildConfig = false
+      buildConfig = true
       shaders = false
     }
 
@@ -71,6 +75,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
   implementation(libs.media3.ui.compose.material3)
+  implementation(libs.media3.ui)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

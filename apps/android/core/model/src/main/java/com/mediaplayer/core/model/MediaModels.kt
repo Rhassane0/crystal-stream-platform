@@ -28,6 +28,60 @@ data class Channel(
 )
 
 @Serializable
+data class CatalogCategory(
+  val id: String,
+  val name: String,
+  val kind: String,
+)
+
+@Serializable
+data class CatalogItem(
+  val id: String,
+  val title: String,
+  val kind: String,
+  @SerialName("categoryId") val categoryId: String? = null,
+  @SerialName("streamUrl") val streamUrl: String? = null,
+  @SerialName("logoUrl") val logoUrl: String? = null,
+  val description: String? = null,
+  val year: String? = null,
+)
+
+@Serializable
+data class CatalogSnapshot(
+  val provider: String,
+  val fetchedAt: String,
+  val categories: List<CatalogCategory> = emptyList(),
+  val items: List<CatalogItem> = emptyList(),
+)
+
+@Serializable
+data class CatalogEpisode(
+  val id: String,
+  val seriesId: String,
+  val title: String,
+  val season: Int,
+  val episode: Int,
+  val streamUrl: String,
+  val containerExtension: String? = null,
+  val description: String? = null,
+  val durationSeconds: Int? = null,
+)
+
+@Serializable
+data class SeriesDetail(
+  val seriesId: String,
+  val episodes: List<CatalogEpisode> = emptyList(),
+)
+
+@Serializable
+data class PlayerHeartbeatResult(
+  val status: String,
+  val expiresAt: String,
+  val expiresInSeconds: Int,
+  val nextHeartbeatInSeconds: Int,
+)
+
+@Serializable
 data class ActivationRequest(
   val code: String,
   @SerialName("device_id") val deviceId: String,
@@ -70,4 +124,12 @@ data class DeviceSessionResult(
   val expiresAt: String,
   val subscriptionId: String,
   val sourceType: String,
+)
+
+@Serializable
+data class SupabaseSession(
+  @SerialName("access_token") val accessToken: String,
+  @SerialName("refresh_token") val refreshToken: String,
+  @SerialName("expires_in") val expiresIn: Long,
+  @SerialName("token_type") val tokenType: String,
 )

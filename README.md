@@ -40,6 +40,7 @@ Docker Desktop must be open and its Linux engine must be running.
 
 ```powershell
 Copy-Item .env.example .env
+# Fill local-only Stripe/Resend/provider values in `.env`; it is ignored by Git.
 pnpm supabase start
 pnpm supabase db reset
 pnpm dev
@@ -52,7 +53,7 @@ Local services:
 - API and Swagger: `http://localhost:3002`
 - Supabase Studio: shown by `pnpm supabase status`
 
-The example environment file contains no usable secrets. Generate unique encryption and signing keys before testing credential fulfillment.
+The example environment file contains no usable secrets. Generate unique encryption and signing keys before testing credential fulfillment. For Stripe local webhooks, run `stripe listen --forward-to localhost:3002/v1/payments/webhook` and put its `whsec_...` value in `.env` as `STRIPE_WEBHOOK_SECRET`. Supabase local Auth captures signup-confirmation and password-reset mail in its local mail viewer; Resend SMTP/API is used for external delivery.
 
 ## Android mobile preview
 
@@ -86,7 +87,7 @@ pnpm build
 
 ## Important limitations
 
-- Checkout, payment webhooks, WhatsApp/email delivery, and the real IPTV provider adapter are not connected yet.
-- The current Android mobile UI is a packaged WebView prototype; production playback will use the existing Media3 foundation and backend-issued short-lived access data.
+- Stripe webhook verification, idempotent payment recording, fulfillment-worker handoff, Resend subscription notices, Xtream/M3U adapters, catalog caching, and native playback foundations are connected. Sandbox payment and live-provider validation still require provider-specific test conditions.
+- Large real-world catalogs may exceed the Android client's current 2 MiB response bound; catalog pagination/segmentation is still required before accepting very large provider subscriptions.
 - iOS and Apple TV source projects still need to be created on macOS with Xcode.
 - The visual templates currently load some fonts/icons/posters from third-party CDNs. Production builds should self-host approved assets and compile Tailwind instead of using its browser CDN.

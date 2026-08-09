@@ -3,10 +3,14 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { DatabaseService } from '../database/database.service';
 import { DevicesService } from './devices.service';
+import { PlayerSessionStore } from '../sessions/player-session-store.service';
+import { ConfigService } from '@nestjs/config';
+import { CatalogQueueService } from '../iptv/catalog-queue.service';
 
 jest.setTimeout(30_000);
 
 describe('DevicesService', () => {
+  const userId = '10000000-0000-4000-8000-000000000001';
   let database: PGlite;
   let service: DevicesService;
 
@@ -56,7 +60,13 @@ describe('DevicesService', () => {
         }
       },
     } as unknown as DatabaseService;
-    service = new DevicesService(adapter);
+    service = new DevicesService(
+      adapter,
+      new PlayerSessionStore(
+        new ConfigService({ PLAYER_SESSION_TTL_SECONDS: 120 }),
+      ),
+      { enqueue: jest.fn() } as unknown as CatalogQueueService,
+    );
   });
 
   afterAll(async () => {
@@ -71,12 +81,9 @@ describe('DevicesService', () => {
       appVersion: '0.1.0',
       osVersion: '15',
     });
-    const firstActivation = await service.activateForUser(
-      '10000000-0000-4000-8000-000000000001',
-      first,
-    );
+    const firstActivation = await service.activateForUser(userId, first);
     expect(firstActivation.status).toBe('active');
-    const firstSession = await service.issueSession(first);
+    const firstSession = await service.issueSession(userId, first);
     expect(firstSession.accessToken).toHaveLength(43);
 
     const second = await service.bootstrap({
@@ -86,18 +93,18 @@ describe('DevicesService', () => {
       appVersion: '0.1.0',
       osVersion: '15',
     });
-    const secondActivation = await service.activateForUser(
-      '10000000-0000-4000-8000-000000000001',
-      second,
-    );
+    const secondActivation = await service.activateForUser(userId, second);
     expect(secondActivation.disconnectedDevices).toBe(1);
-    await expect(service.issueSession(first)).rejects.toThrow(
+    await expect(service.issueSession(userId, first)).rejects.toThrow(
       'Device is not activated',
     );
-    await expect(service.issueSession(second)).resolves.toMatchObject({
+    await expect(service.issueSession(userId, second)).resolves.toMatchObject({
       status: 'active',
       sourceType: 'xtream',
     });
+    await expect(
+      service.issueSession('20000000-0000-4000-8000-000000000001', second),
+    ).rejects.toThrow('Device is not activated');
 
     const activeBindings = await database.query<{ device_id: string }>(`
       select device_id from app_private.subscription_devices where revoked_at is null

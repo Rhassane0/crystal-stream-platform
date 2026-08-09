@@ -1,0 +1,43 @@
+export type CatalogItemKind = 'live' | 'vod' | 'series';
+
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  kind: CatalogItemKind;
+}
+
+export interface CatalogItem {
+  id: string;
+  title: string;
+  kind: CatalogItemKind;
+  categoryId?: string;
+  streamUrl?: string;
+  logoUrl?: string;
+  description?: string;
+  year?: string;
+}
+
+export interface CatalogSnapshot {
+  provider: 'xtream' | 'm3u';
+  fetchedAt: Date;
+  categories: CatalogCategory[];
+  items: CatalogItem[];
+  stale?: boolean;
+}
+
+export interface CatalogEpisode {
+  id: string;
+  seriesId: string;
+  title: string;
+  season: number;
+  episode: number;
+  streamUrl: string;
+  containerExtension?: string;
+  description?: string;
+  durationSeconds?: number;
+}
+
+export interface SeriesDetail {
+  seriesId: string;
+  episodes: CatalogEpisode[];
+}

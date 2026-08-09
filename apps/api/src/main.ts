@@ -12,7 +12,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({ trustProxy: true }),
-    { bufferLogs: true },
+    { rawBody: true },
   );
 
   await app.register(helmet, {
@@ -20,6 +20,20 @@ async function bootstrap() {
   });
 
   app.setGlobalPrefix('v1');
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook(
+      'onRequest',
+      (
+        request: { id: string },
+        reply: { header: (name: string, value: string) => void },
+        done: () => void,
+      ) => {
+        reply.header('x-request-id', request.id);
+        done();
+      },
+    );
   app.enableCors({
     credentials: true,
     origin: [

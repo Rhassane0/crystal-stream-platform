@@ -1,12 +1,17 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
-  Headers,
+  HttpException,
+  HttpStatus,
   Post,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { isUUID } from 'class-validator';
+import { CustomerAuthGuard } from '../auth/customer-auth.guard';
+import type { AuthenticatedRequest } from '../auth/customer-auth.guard';
+import { PlayerSessionGuard } from '../sessions/player-session.guard';
+import type { PlayerAuthenticatedRequest } from '../sessions/player-session.guard';
+import { PlayerSessionStore } from '../sessions/player-session-store.service';
 import {
   ActivateDeviceDto,
   BootstrapDeviceDto,
@@ -18,7 +23,7 @@ import { DevicesService } from './devices.service';
 export class DevicesController {
   constructor(
     private readonly devices: DevicesService,
-    private readonly config: ConfigService,
+    private readonly playerSessions: PlayerSessionStore,
   ) {}
 
   @Post('devices/bootstrap')
@@ -27,28 +32,39 @@ export class DevicesController {
   }
 
   @Post('device-activations')
+  @UseGuards(CustomerAuthGuard)
   activate(
-    @Headers('x-demo-user-id') demoUserId: string | undefined,
+    @Req() request: AuthenticatedRequest,
     @Body() input: ActivateDeviceDto,
   ) {
-    return this.devices.activateForUser(
-      this.requireDemoUser(demoUserId),
-      input,
-    );
+    return this.devices.activateForUser(request.authenticatedUser!.id, input);
   }
 
   @Post('device-sessions')
-  issueSession(@Body() input: DeviceCredentialsDto) {
-    return this.devices.issueSession(input);
+  issueSession(
+    @Body() input: DeviceCredentialsDto,
+  ) {
+    return this.devices.issueSession(undefined, input);
   }
 
-  private requireDemoUser(value: string | undefined): string {
-    const isProduction = this.config.get<string>('NODE_ENV') === 'production';
-    const demoAuthEnabled =
-      this.config.get<string>('ALLOW_DEMO_AUTH') === 'true';
-    if (isProduction || !demoAuthEnabled || !value || !isUUID(value)) {
-      throw new ForbiddenException('Demo authentication is disabled');
-    }
-    return value;
+  @Post('device-sessions/heartbeat')
+  @UseGuards(PlayerSessionGuard)
+  heartbeat(@Req() request: PlayerAuthenticatedRequest) {
+    return this.playerSessions
+      .consumeRateLimit('heartbeat', request.playerSession!.accountId, 60, 60)
+      .then((allowed) => {
+        if (!allowed) {
+          throw new HttpException(
+            'Heartbeat rate limit exceeded',
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        return {
+          status: 'active' as const,
+          expiresAt: request.playerSession!.expiresAt,
+          expiresInSeconds: request.playerSession!.expiresInSeconds,
+          nextHeartbeatInSeconds: 30,
+        };
+      });
   }
 }

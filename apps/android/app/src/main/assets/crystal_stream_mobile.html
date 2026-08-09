@@ -106,13 +106,13 @@
                 <button id="login-tab-mac" onclick="switchLoginTab('mac')" class="py-2 text-[10px] sm:text-xs font-bold rounded-lg text-cs-mut transition-all">رفع من الموقع</button>
             </div>
 
-            <button onclick="fillDemoCredentials()" class="mb-5 text-[11px] text-cs-gold underline underline-offset-4">ملء حساب التجربة تلقائياً</button>
+            <button onclick="fillDemoCredentials()" class="hidden mb-5 text-[11px] text-cs-gold underline underline-offset-4">ملء حساب التجربة تلقائياً</button>
 
             <!-- Xtream Form -->
             <div id="xtream-form" class="space-y-4">
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">إسم المستخدم</label>
-                    <input id="xtream-username" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username" dir="ltr">
+                    <input id="xtream-username" type="email" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="email@example.com" dir="ltr">
                 </div>
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">كلمة المرور</label>
@@ -172,6 +172,9 @@
             </div>
 
             <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
+            <button onclick="window.CrystalPlayer && window.CrystalPlayer.previewIptv()" class="w-full py-4 border border-cs-gold text-cs-gold rounded-xl font-bold text-sm mt-6 active:scale-95 flex items-center justify-center gap-2">
+                Preview test IPTV playlist
+            </button>
             <button onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
                 <span class="iconify" data-icon="solar:login-3-bold" data-width="18"></span>تسجيل الدخول
             </button>
@@ -212,7 +215,7 @@
                 </div>
                 <!-- HERO FEATURED -->
                 <div id="content-hero" class="app-hero mt-0">
-                    <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/ryuWPWA3sZ1eoKHaZLxAvNoxCnV.jpg" alt="Featured" class="app-hero-img">
+                    <img id="hero-image" src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/ryuWPWA3sZ1eoKHaZLxAvNoxCnV.jpg" alt="Featured" class="app-hero-img">
                     <div class="absolute inset-0 app-hero-gr"></div>
                     
                     <div class="absolute bottom-4 left-0 right-0 px-5 z-20 text-center">
@@ -220,13 +223,13 @@
                             <span class="px-2 py-0.5 bg-cs-gold/20 text-cs-gold border border-cs-gold/40 text-[9px] font-bold rounded">4K</span>
                             <span class="px-2 py-0.5 bg-black/40 text-white border border-white/20 text-[9px] font-bold rounded">HDR 10+</span>
                         </div>
-                        <h1 class="text-3xl font-bold text-white mb-3" style="text-shadow: 0 2px 10px rgba(0,0,0,.8)">ظلال المدينة</h1>
+                        <h1 id="hero-title" class="text-3xl font-bold text-white mb-3" style="text-shadow: 0 2px 10px rgba(0,0,0,.8)">ظلال المدينة</h1>
                         <div class="flex items-center justify-center gap-2 text-[10px] text-cs-mut mb-4">
                             <span class="text-green-400 font-bold">97% Match</span>
                             <span>•</span><span>2024</span><span>•</span><span>3 مواسم</span>
                         </div>
                         <div class="flex items-center justify-center gap-2">
-                            <button onclick="playVideo()" class="bg-cs-gold text-cs-bg px-8 py-3 rounded-lg font-bold text-sm flex items-center gap-1.5 shadow-lg shadow-cs-gold/20">
+                            <button id="hero-play" onclick="playVideo()" class="bg-cs-gold text-cs-bg px-8 py-3 rounded-lg font-bold text-sm flex items-center gap-1.5 shadow-lg shadow-cs-gold/20">
                                 <span class="iconify" data-icon="solar:play-bold" data-width="18"></span>تشغيل
                             </button>
                             <button class="glass-btn text-white p-3 rounded-lg font-semibold" onclick="toggleFav(this)">
@@ -324,6 +327,7 @@
 
     function setActivationState(state) {
         const status = document.getElementById('device-activation-status');
+        status.dataset.state = state;
         const states = {
             waiting: ['text-cs-gold', 'الجهاز مسجل وينتظر التفعيل من الموقع.'],
             active: ['text-emerald-400', 'تم تفعيل الجهاز والاشتراك جاهز للمشاهدة.'],
@@ -334,10 +338,31 @@
         status.textContent = current[1];
     }
 
+    function setAuthenticationState(state) {
+        const error = document.getElementById('login-error');
+        if (state === 'signed_in') {
+            error.textContent = 'تم تسجيل الدخول. يجري التحقق من تفعيل الجهاز.';
+            error.className = 'mt-4 text-center text-xs text-cs-gold';
+        } else {
+            error.textContent = 'تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.';
+            error.className = 'mt-4 text-center text-xs text-red-300';
+        }
+    }
+
+    function onSessionActive() {
+        document.getElementById('login-error').classList.add('hidden');
+        document.getElementById('splash-screen').classList.remove('active');
+        document.getElementById('login-screen').classList.remove('active');
+        document.getElementById('home-screen').classList.add('active');
+    }
+
     // 1. Splash Timeout -> Go to Login
     setTimeout(() => {
         document.getElementById('splash-screen').classList.remove('active');
-        document.getElementById('login-screen').classList.add('active');
+        if (!document.getElementById('home-screen').classList.contains('active')) {
+            document.getElementById('login-screen').classList.add('active');
+            switchLoginTab('mac');
+        }
     }, 4500);
 
     // 2. Login Tab Switcher (3 Tabs)
@@ -369,11 +394,30 @@
 
     function doLogin() {
         const activeTab = ['xtream', 'm3u', 'mac'].find(tab => !document.getElementById(`${tab}-form`).classList.contains('hidden'));
-        const validXtream = document.getElementById('xtream-username').value === 'demo_user'
-            && document.getElementById('xtream-password').value === 'Crystal2026!'
-            && document.getElementById('xtream-host').value.replace(/\/$/, '') === 'http://demo.crystal.local:8080';
-        const validM3u = document.getElementById('m3u-url').value === 'https://demo.crystal.local/playlist/demo_user.m3u8';
-        const validActivation = document.getElementById('device-activation-status').textContent.includes('تم تفعيل');
+        if (activeTab === 'mac') {
+            const error = document.getElementById('login-error');
+            error.textContent = 'Waiting for activation. Keep the app open after activating this MAC and Device Key on the website.';
+            error.classList.remove('hidden');
+            return;
+        }
+        const email = document.getElementById('xtream-username').value.trim();
+        const password = document.getElementById('xtream-password').value;
+        if (false && window.CrystalAuth && typeof window.CrystalAuth.signIn === 'function') {
+            if (!email || !password) {
+                const error = document.getElementById('login-error');
+                error.textContent = 'أدخل البريد الإلكتروني وكلمة المرور.';
+                error.classList.remove('hidden');
+                return;
+            }
+            window.CrystalAuth.signIn(email, password);
+            setAuthenticationState('signed_in');
+            return;
+        }
+        const validXtream = document.getElementById('xtream-username').value.trim().length > 0
+            && document.getElementById('xtream-password').value.length > 0
+            && document.getElementById('xtream-host').value.trim().length > 0;
+        const validM3u = document.getElementById('m3u-url').value.trim().length > 0;
+        const validActivation = document.getElementById('device-activation-status').dataset.state === 'active';
         if ((activeTab === 'xtream' && !validXtream) || (activeTab === 'm3u' && !validM3u) || (activeTab === 'mac' && !validActivation)) {
             const error = document.getElementById('login-error');
             error.textContent = activeTab === 'mac' ? 'فعّل الجهاز من الموقع أولاً.' : 'بيانات الدخول غير صحيحة. استعمل حساب التجربة.';
@@ -393,6 +437,9 @@
 
     // 5. Bottom Nav Functionality
     let currentSection = 'home';
+    let providerCatalog = null;
+    let selectedCatalogCategory = null;
+    let featuredCatalogItem = null;
     const sectionContent = {
         home: {
             title: 'الرئيسية', description: 'كل محتواك في مكان واحد',
@@ -426,6 +473,131 @@
         }
     };
 
+    window.onCatalogLoaded = function(catalog) {
+        providerCatalog = catalog && Array.isArray(catalog.items) ? catalog : null;
+        selectedCatalogCategory = null;
+        updateHomeHero(catalogItemsForSection('home'));
+        renderCurrentSection();
+    };
+
+    window.onSeriesLoaded = function(seriesId, episodes) {
+        const items = (episodes || []).map(episode => ({
+            id: episode.id,
+            title: episode.title,
+            kind: 'episode',
+            logoUrl: null,
+            year: `S${episode.season} E${episode.episode}`,
+        }));
+        selectedCatalogCategory = null;
+        renderCategories(['Episodes']);
+        generateCatalogRow('recent-row', items.slice(0, 20));
+        generateCatalogRow('trending-row', items.slice(20, 40));
+        generateCatalogRow('exclusive-row', items.slice(40, 60));
+        document.getElementById('row-one-title').textContent = 'Episodes';
+        document.getElementById('row-two-title').textContent = 'More episodes';
+    };
+
+    window.onSeriesLoadFailed = function() {
+        alert('Unable to load series episodes. Please try again.');
+    };
+
+    function catalogKindForSection(screen) {
+        return screen === 'tv' ? 'live' : screen === 'movies' ? 'vod' : screen === 'series' ? 'series' : null;
+    }
+
+    function catalogItemsForSection(screen) {
+        if (!providerCatalog) return [];
+        if (screen === 'home') {
+            return providerCatalog.items.filter(item => item.kind === 'vod' || item.kind === 'series');
+        }
+        const kind = catalogKindForSection(screen);
+        return providerCatalog.items.filter(item => !kind || item.kind === kind);
+    }
+
+    function updateHomeHero(items) {
+        const first = items && items[0];
+        featuredCatalogItem = first || null;
+        if (!first) return;
+        const image = document.getElementById('hero-image');
+        const title = document.getElementById('hero-title');
+        if (image) image.src = first.logoUrl || mockImages[0];
+        if (title) title.textContent = first.title;
+    }
+
+    function renderCurrentSection() {
+        const content = sectionContent[currentSection];
+        const catalogItems = catalogItemsForSection(currentSection);
+        if (catalogItems.length === 0 || currentSection === 'settings') {
+            renderCategories(content.categories);
+            generateAppRow('recent-row', content.names);
+            generateAppRow('trending-row', [...content.names].reverse());
+            generateAppRow('exclusive-row', content.names.slice(1).concat(content.names[0]));
+            return;
+        }
+        const kind = catalogKindForSection(currentSection);
+        const categories = providerCatalog.categories.filter(category => !kind || category.kind === kind);
+        renderCatalogCategories(categories);
+        renderCatalogRows(catalogItems);
+    }
+
+    function renderCatalogCategories(categories) {
+        const container = document.getElementById('category-chips');
+        container.innerHTML = '';
+        [{ id: null, name: 'All' }, ...categories].forEach((category, index) => {
+            const button = document.createElement('button');
+            button.textContent = category.name;
+            button.className = `${index === 0 ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0`;
+            button.addEventListener('click', () => {
+                selectedCatalogCategory = category.id;
+                selectChip(button);
+                renderCatalogRows(catalogItemsForSection(currentSection));
+            });
+            container.appendChild(button);
+        });
+    }
+
+    function renderCatalogRows(items) {
+        const filtered = selectedCatalogCategory
+            ? items.filter(item => item.categoryId === selectedCatalogCategory)
+            : items;
+        const visible = filtered.slice(0, 60);
+        generateCatalogRow('recent-row', visible.slice(0, 20));
+        generateCatalogRow('trending-row', visible.slice(20, 40).length ? visible.slice(20, 40) : visible.slice(0, 20));
+        generateCatalogRow('exclusive-row', visible.slice(40, 60).length ? visible.slice(40, 60) : visible.slice(0, 20));
+    }
+
+    function generateCatalogRow(rowId, items) {
+        const row = document.getElementById(rowId);
+        row.innerHTML = '';
+        items.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'row-card';
+            card.addEventListener('click', () => {
+                if (item.kind === 'series' && window.CrystalPlayer && typeof window.CrystalPlayer.openSeries === 'function') {
+                    window.CrystalPlayer.openSeries(item.id);
+                } else if (window.CrystalPlayer && typeof window.CrystalPlayer.play === 'function') {
+                    window.CrystalPlayer.play(item.id);
+                }
+            });
+            const image = document.createElement('img');
+            image.src = item.logoUrl || mockImages[index % mockImages.length];
+            image.alt = item.title;
+            const overlay = document.createElement('div');
+            overlay.className = 'absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2';
+            const text = document.createElement('div');
+            const title = document.createElement('div');
+            title.className = 'text-white text-[11px] font-bold';
+            title.textContent = item.title;
+            const meta = document.createElement('div');
+            meta.className = 'text-cs-mut text-[8px] mt-0.5';
+            meta.textContent = `${item.year || 'HD'} • ${item.kind.toUpperCase()}`;
+            text.append(title, meta);
+            overlay.appendChild(text);
+            card.append(image, overlay);
+            row.appendChild(card);
+        });
+    }
+
     function switchNav(el, screen) {
         document.querySelectorAll('.bot-nav-item').forEach(item => item.classList.remove('active'));
         el.classList.add('active');
@@ -438,15 +610,21 @@
         document.getElementById('row-two-title').textContent = content.rows[1];
         document.querySelector('.gshim').textContent = content.rows[2];
         document.getElementById('content-hero').style.display = screen === 'home' ? 'block' : 'none';
-        renderCategories(content.categories);
-        generateAppRow('recent-row', content.names);
-        generateAppRow('trending-row', [...content.names].reverse());
-        generateAppRow('exclusive-row', content.names.slice(1).concat(content.names[0]));
+        selectedCatalogCategory = null;
+        renderCurrentSection();
         document.querySelector('.app-content').scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // 6. Video Player Overlay
     function playVideo(title = 'Crystal Sports 1') {
+        if (featuredCatalogItem && currentSection === 'home' && window.CrystalPlayer) {
+            if (featuredCatalogItem.kind === 'series' && typeof window.CrystalPlayer.openSeries === 'function') {
+                window.CrystalPlayer.openSeries(featuredCatalogItem.id);
+            } else if (typeof window.CrystalPlayer.play === 'function') {
+                window.CrystalPlayer.play(featuredCatalogItem.id);
+            }
+            return;
+        }
         document.getElementById('player-title').textContent = title;
         document.getElementById('player-backdrop').src = mockImages[0];
         document.getElementById('live-badge').style.display = currentSection === 'tv' ? 'inline-flex' : 'none';

@@ -1,11 +1,15 @@
 import {
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
+import { PlayerSessionStore } from '../sessions/player-session-store.service';
+import { CatalogQueueService } from '../iptv/catalog-queue.service';
 import {
   deriveDeviceIdentity,
   generateSessionToken,
@@ -34,13 +38,18 @@ interface BindingRow {
   id: string;
   subscription_id: string;
   device_id: string;
+  user_id: string;
   ends_at: Date;
   source_type: 'xtream' | 'm3u' | 'direct_url';
 }
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly playerSessions: PlayerSessionStore,
+    private readonly catalogQueue: CatalogQueueService,
+  ) {}
 
   async bootstrap(input: BootstrapDeviceDto) {
     const identity = deriveDeviceIdentity(input.installationId);
@@ -78,8 +87,22 @@ export class DevicesService {
     };
   }
 
-  activateForUser(userId: string, input: ActivateDeviceDto) {
-    return this.database.withTransaction(async (client) => {
+  async activateForUser(userId: string, input: ActivateDeviceDto) {
+    if (
+      !(await this.playerSessions.consumeRateLimit(
+        'activation',
+        userId,
+        10,
+        60,
+      ))
+    ) {
+      throw new HttpException(
+        'Too many device activation attempts',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const activation = await this.database.withTransaction(async (client) => {
+      await this.ensureProfile(client, userId);
       const device = await this.lockDevice(client, input);
       const subscriptions = await client.query<SubscriptionRow>(
         `select s.id, s.ends_at, c.source_type
@@ -160,18 +183,34 @@ export class DevicesService {
         sourceType: subscription.source_type,
       };
     });
+    await this.playerSessions.revokeAccount(userId, 'device_replaced');
+    return activation;
   }
 
-  issueSession(input: DeviceCredentialsDto) {
-    return this.database.withTransaction(async (client) => {
+  async issueSession(userId: string | undefined, input: DeviceCredentialsDto) {
+    if (
+      !(await this.playerSessions.consumeRateLimit(
+        'issue-session',
+        userId ?? input.virtualMac,
+        10,
+        60,
+      ))
+    ) {
+      throw new HttpException(
+        'Too many player session attempts',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const issued = await this.database.withTransaction(async (client) => {
       const device = await this.lockDevice(client, input);
       const bindingResult = await client.query<BindingRow>(
-        `select sd.id, sd.subscription_id, sd.device_id, s.ends_at, c.source_type
+        `select sd.id, sd.subscription_id, sd.device_id, s.user_id, s.ends_at, c.source_type
            from app_private.subscription_devices sd
            join app_private.subscriptions s on s.id = sd.subscription_id
            join app_private.orders o on o.id = s.order_id
            join app_private.iptv_credentials c on c.id = s.credential_id
           where sd.device_id = $1
+            and ($2::uuid is null or s.user_id = $2)
             and sd.revoked_at is null
             and s.status = 'active'
             and s.starts_at <= now()
@@ -180,11 +219,11 @@ export class DevicesService {
             and c.status in ('assigned', 'active')
             and (c.provider_expires_at is null or c.provider_expires_at > now())
           for update of sd, s, c`,
-        [device.id],
+        [device.id, userId],
       );
       const binding = bindingResult.rows[0];
       if (!binding) {
-        throw new UnauthorizedException('Device is not activated');
+        throw new ConflictException('Device is not activated');
       }
 
       await client.query(
@@ -210,10 +249,35 @@ export class DevicesService {
         status: 'active' as const,
         accessToken: token.raw,
         expiresAt: session.rows[0].expires_at,
+        accountId: binding.user_id,
         subscriptionId: binding.subscription_id,
+        deviceId: binding.device_id,
         sourceType: binding.source_type,
       };
     });
+    await this.playerSessions.activate(issued.accessToken, {
+      accountId: issued.accountId,
+      deviceId: issued.deviceId,
+      subscriptionId: issued.subscriptionId,
+      expiresAt: issued.expiresAt,
+    });
+    await this.catalogQueue.enqueue({
+      accountId: issued.accountId,
+      deviceId: issued.deviceId,
+      subscriptionId: issued.subscriptionId,
+      expiresAt: issued.expiresAt,
+    });
+    const { deviceId: _deviceId, ...response } = issued;
+    return response;
+  }
+
+  private ensureProfile(client: PoolClient, userId: string): Promise<unknown> {
+    return client.query(
+      `insert into app_private.profiles (id)
+       values ($1)
+       on conflict (id) do nothing`,
+      [userId],
+    );
   }
 
   private async lockDevice(
