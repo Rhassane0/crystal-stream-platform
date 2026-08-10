@@ -30,7 +30,9 @@ export class M3uProviderAdapter {
   async fetchCatalog(
     credential: Extract<IptvCredential, { type: 'm3u' }>,
   ): Promise<CatalogSnapshot> {
-    return this.circuitBreaker.execute('m3u', () => this.fetchCatalogUnsafe(credential));
+    return this.circuitBreaker.execute('m3u', () =>
+      this.fetchCatalogUnsafe(credential),
+    );
   }
 
   private async fetchCatalogUnsafe(
@@ -39,19 +41,27 @@ export class M3uProviderAdapter {
     const text = await this.download(credential.url);
     const items = this.parse(text, credential.url);
     const groups = new Map<string, CatalogCategory>();
+    const groupCounts = new Map<string, number>();
     for (const item of items) {
-      if (item.categoryId && !groups.has(item.categoryId)) {
-        groups.set(item.categoryId, {
-          id: item.categoryId,
-          name: item.categoryId,
-          kind: item.kind,
-        });
+      if (item.categoryId) {
+        const key = `${item.kind}:${item.categoryId}`;
+        groupCounts.set(key, (groupCounts.get(key) ?? 0) + 1);
+        if (!groups.has(key)) {
+          groups.set(key, {
+            id: item.categoryId,
+            name: item.categoryId,
+            kind: item.kind,
+          });
+        }
       }
     }
     return {
       provider: 'm3u',
       fetchedAt: new Date(),
-      categories: [...groups.values()],
+      categories: [...groups.values()].map((category) => ({
+        ...category,
+        itemCount: groupCounts.get(`${category.kind}:${category.id}`) ?? 0,
+      })),
       items,
     };
   }

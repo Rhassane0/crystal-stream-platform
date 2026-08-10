@@ -1,0 +1,69 @@
+import { Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+
+export class DebugIptvPreviewDto {
+  @IsIn(['xtream', 'm3u'])
+  type!: 'xtream' | 'm3u';
+
+  @ValidateIf((input: DebugIptvPreviewDto) => input.type === 'xtream')
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  host?: string;
+
+  @ValidateIf((input: DebugIptvPreviewDto) => input.type === 'xtream')
+  @IsString()
+  @Length(1, 256)
+  username?: string;
+
+  @ValidateIf((input: DebugIptvPreviewDto) => input.type === 'xtream')
+  @IsString()
+  @Length(1, 512)
+  password?: string;
+
+  @ValidateIf((input: DebugIptvPreviewDto) => input.type === 'm3u')
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  url?: string;
+}
+
+export class IptvCatalogQueryDto {
+  @IsOptional()
+  @IsIn(['live', 'vod', 'series'])
+  kind?: 'live' | 'vod' | 'series';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  categoryId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  offset = 0;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(300)
+  limit = 300;
+}

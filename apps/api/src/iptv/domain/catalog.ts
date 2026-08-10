@@ -4,6 +4,7 @@ export interface CatalogCategory {
   id: string;
   name: string;
   kind: CatalogItemKind;
+  itemCount?: number;
 }
 
 export interface CatalogItem {
@@ -23,6 +24,10 @@ export interface CatalogSnapshot {
   categories: CatalogCategory[];
   items: CatalogItem[];
   stale?: boolean;
+  offset?: number;
+  limit?: number;
+  total?: number;
+  hasMore?: boolean;
 }
 
 export interface CatalogEpisode {

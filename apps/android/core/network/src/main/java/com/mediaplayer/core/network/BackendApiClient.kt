@@ -7,16 +7,24 @@ import com.mediaplayer.core.model.DeviceBootstrapResult
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.DeviceSessionResult
 import com.mediaplayer.core.model.CatalogSnapshot
+import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PlayerHeartbeatResult
 import com.mediaplayer.core.model.SeriesDetail
 import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.Buffer
 
+@OptIn(ExperimentalSerializationApi::class)
 class BackendApiClient(
   baseUrl: String,
   allowLocalHttp: Boolean = false,
@@ -40,10 +48,8 @@ class BackendApiClient(
 
     client.newCall(httpRequest).execute().use { response ->
       if (!response.isSuccessful) throw ApiException(response.code)
-      val responseBody = response.body ?: throw IOException("Empty activation response")
-      if (responseBody.contentLength() > MAX_RESPONSE_BYTES) throw IOException("Activation response is too large")
-      val bytes = responseBody.source().readByteArray(MAX_RESPONSE_BYTES + 1)
-      if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("Activation response is too large")
+      val responseBody = response.body
+      val bytes = readBounded(responseBody, "Activation response")
       return json.decodeFromString(ActivationResult.serializer(), bytes.decodeToString())
     }
   }
@@ -54,11 +60,84 @@ class BackendApiClient(
   fun issueDeviceSession(request: DeviceSessionRequest, accessToken: String? = null): DeviceSessionResult =
     postJson("/v1/device-sessions", DeviceSessionRequest.serializer(), request, DeviceSessionResult.serializer(), accessToken)
 
-  fun getCatalog(playerSessionToken: String): CatalogSnapshot =
-    getJson("/v1/device-sessions/catalog", CatalogSnapshot.serializer(), playerSessionToken)
+  fun getCatalog(
+    playerSessionToken: String,
+    kind: String? = null,
+    offset: Int = 0,
+    limit: Int = 300,
+    categoryId: String? = null,
+  ): CatalogSnapshot =
+    getJson(
+      catalogPath(kind, offset, limit, categoryId),
+      CatalogSnapshot.serializer(),
+      playerSessionToken,
+      CATALOG_TIMEOUT_SECONDS,
+    )
 
-  fun getDebugIptvPreview(): CatalogSnapshot =
-    getJsonWithoutAuth("/v1/device-sessions/debug/iptv-preview", CatalogSnapshot.serializer())
+  fun getConfiguredDebugIptvPreview(): CatalogSnapshot =
+    getJsonWithoutAuth(
+      "/v1/device-sessions/debug/iptv-preview",
+      CatalogSnapshot.serializer(),
+      CATALOG_TIMEOUT_SECONDS,
+    )
+
+  fun previewIptv(request: IptvPreviewRequest): CatalogSnapshot =
+    postJson(
+      "/v1/device-sessions/debug/iptv-preview",
+      IptvPreviewRequest.serializer(),
+      request,
+      CatalogSnapshot.serializer(),
+      requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+    )
+
+  fun previewIptvPage(
+    request: IptvPreviewRequest,
+    kind: String,
+    categoryId: String,
+    offset: Int,
+    limit: Int = 300,
+  ): CatalogSnapshot =
+    postJson(
+      "/v1/device-sessions/debug/iptv-preview/page?kind=${encodeQueryValue(kind)}" +
+        "&categoryId=${encodeQueryValue(categoryId)}&offset=$offset&limit=$limit",
+      IptvPreviewRequest.serializer(),
+      request,
+      CatalogSnapshot.serializer(),
+      requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+    )
+
+  fun getConfiguredDebugIptvPage(
+    kind: String,
+    categoryId: String,
+    offset: Int,
+    limit: Int = 300,
+  ): CatalogSnapshot =
+    getJsonWithoutAuth(
+      "/v1/device-sessions/debug/iptv-preview/page?kind=${encodeQueryValue(kind)}" +
+        "&categoryId=${encodeQueryValue(categoryId)}&offset=$offset&limit=$limit",
+      CatalogSnapshot.serializer(),
+      CATALOG_TIMEOUT_SECONDS,
+    )
+
+  fun getConfiguredDebugSeriesDetail(seriesId: String): SeriesDetail {
+    require(seriesId.matches(Regex("^[0-9]+$"))) { "Invalid series identifier" }
+    return getJsonWithoutAuth(
+      "/v1/device-sessions/debug/iptv-preview/series/$seriesId",
+      SeriesDetail.serializer(),
+      CATALOG_TIMEOUT_SECONDS,
+    )
+  }
+
+  fun getDebugSeriesDetail(seriesId: String, request: IptvPreviewRequest): SeriesDetail {
+    require(seriesId.matches(Regex("^[0-9]+$"))) { "Invalid series identifier" }
+    return postJson(
+      "/v1/device-sessions/debug/iptv-preview/series/$seriesId",
+      IptvPreviewRequest.serializer(),
+      request,
+      SeriesDetail.serializer(),
+      requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+    )
+  }
 
   fun getSeriesDetail(seriesId: String, playerSessionToken: String): SeriesDetail {
     require(seriesId.matches(Regex("^[0-9]+$"))) { "Invalid series identifier" }
@@ -78,6 +157,7 @@ class BackendApiClient(
     request: RequestType,
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
     accessToken: String? = null,
+    requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
   ): ResponseType {
     val body = json.encodeToString(requestSerializer, request).toRequestBody(JSON_MEDIA_TYPE)
     val requestBuilder = Request.Builder()
@@ -86,11 +166,12 @@ class BackendApiClient(
       .header("Accept", "application/json")
     if (accessToken != null) requestBuilder.header("Authorization", "Bearer $accessToken")
     val httpRequest = requestBuilder.build()
-    client.newCall(httpRequest).execute().use { response ->
+    val call = client.newCall(httpRequest)
+    call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
+    call.execute().use { response ->
       if (!response.isSuccessful) throw ApiException(response.code)
-      val responseBody = response.body ?: throw IOException("Empty API response")
-      val bytes = responseBody.source().readByteArray(MAX_RESPONSE_BYTES + 1)
-      if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("API response is too large")
+      val responseBody = response.body
+      val bytes = readBounded(responseBody, "API response")
       return json.decodeFromString(responseSerializer, bytes.decodeToString())
     }
   }
@@ -99,6 +180,7 @@ class BackendApiClient(
     path: String,
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
     accessToken: String,
+    requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
   ): ResponseType {
     val request = Request.Builder()
       .url(baseUri.resolve(path).toURL())
@@ -106,19 +188,20 @@ class BackendApiClient(
       .header("Accept", "application/json")
       .header("Authorization", "Bearer $accessToken")
       .build()
-    return executeJson(request, responseSerializer)
+    return executeJson(request, responseSerializer, requestTimeoutSeconds)
   }
 
   private fun <ResponseType> getJsonWithoutAuth(
     path: String,
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
+    requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
   ): ResponseType {
     val request = Request.Builder()
       .url(baseUri.resolve(path).toURL())
       .get()
       .header("Accept", "application/json")
       .build()
-    return executeJson(request, responseSerializer)
+    return executeJson(request, responseSerializer, requestTimeoutSeconds)
   }
 
   private fun <ResponseType> postEmpty(
@@ -138,18 +221,56 @@ class BackendApiClient(
   private fun <ResponseType> executeJson(
     request: Request,
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
+    requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
   ): ResponseType {
-    client.newCall(request).execute().use { response ->
+    val call = client.newCall(request)
+    call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
+    call.execute().use { response ->
       if (!response.isSuccessful) throw ApiException(response.code)
-      val responseBody = response.body ?: throw IOException("Empty API response")
-      val bytes = responseBody.source().readByteArray(MAX_RESPONSE_BYTES + 1)
-      if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("API response is too large")
+      val responseBody = response.body
+      val bytes = readBounded(responseBody, "API response")
       return json.decodeFromString(responseSerializer, bytes.decodeToString())
     }
   }
 
+  private fun readBounded(responseBody: ResponseBody, label: String): ByteArray {
+    val declaredLength = responseBody.contentLength()
+    if (declaredLength > MAX_RESPONSE_BYTES) throw IOException("$label is too large")
+    val source = responseBody.source()
+    val buffer = Buffer()
+    var total = 0L
+    while (true) {
+      val remaining = MAX_RESPONSE_BYTES + 1 - total
+      val read = source.read(buffer, minOf(8_192L, remaining))
+      if (read == -1L) break
+      total += read
+      if (total > MAX_RESPONSE_BYTES) throw IOException("$label is too large")
+    }
+    return buffer.readByteArray()
+  }
+
+  private fun catalogPath(
+    kind: String?,
+    offset: Int,
+    limit: Int,
+    categoryId: String?,
+  ): String {
+    val query = buildList {
+      if (kind != null) add("kind=${encodeQueryValue(kind)}")
+      add("offset=$offset")
+      add("limit=$limit")
+      if (categoryId != null) add("categoryId=${encodeQueryValue(categoryId)}")
+    }.joinToString("&")
+    return "/v1/device-sessions/catalog?$query"
+  }
+
+  private fun encodeQueryValue(value: String): String =
+    URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+
   companion object {
     private const val MAX_RESPONSE_BYTES = 2L * 1024L * 1024L
+    private const val DEFAULT_TIMEOUT_SECONDS = 30L
+    private const val CATALOG_TIMEOUT_SECONDS = 120L
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private fun defaultClient() = OkHttpClient.Builder()

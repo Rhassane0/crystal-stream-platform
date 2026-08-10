@@ -32,6 +32,7 @@ data class CatalogCategory(
   val id: String,
   val name: String,
   val kind: String,
+  val itemCount: Int? = null,
 )
 
 @Serializable
@@ -52,6 +53,19 @@ data class CatalogSnapshot(
   val fetchedAt: String,
   val categories: List<CatalogCategory> = emptyList(),
   val items: List<CatalogItem> = emptyList(),
+  val offset: Int = 0,
+  val limit: Int = 0,
+  val total: Int = 0,
+  val hasMore: Boolean = false,
+)
+
+@Serializable
+data class IptvPreviewRequest(
+  val type: String,
+  val host: String? = null,
+  val username: String? = null,
+  val password: String? = null,
+  val url: String? = null,
 )
 
 @Serializable

@@ -27,8 +27,8 @@ describe('M3uProviderAdapter', () => {
 
     expect(catalog.provider).toBe('m3u');
     expect(catalog.categories).toEqual([
-      { id: 'News', name: 'News', kind: 'live' },
-      { id: 'Movies', name: 'Movies', kind: 'live' },
+      { id: 'News', name: 'News', kind: 'live', itemCount: 1 },
+      { id: 'Movies', name: 'Movies', kind: 'live', itemCount: 1 },
     ]);
     expect(catalog.items).toEqual([
       expect.objectContaining({
@@ -42,6 +42,28 @@ describe('M3uProviderAdapter', () => {
         categoryId: 'Movies',
         streamUrl: 'https://provider.example/movie.mp4',
       }),
+    ]);
+  });
+
+  it('keeps the same provider group name separate across media kinds', async () => {
+    const playlist = [
+      '#EXTM3U',
+      '#EXTINF:-1 group-title="Premium",Premium Live',
+      'https://provider.example/live/demo/1.ts',
+      '#EXTINF:-1 group-title="Premium",Premium Movie',
+      'https://provider.example/movie/demo/2.mp4',
+    ].join('\n');
+    const fetcher = jest.fn(
+      async () => new Response(playlist, { status: 200 }),
+    );
+
+    const catalog = await new M3uProviderAdapter(fetcher).fetchCatalog(
+      credential,
+    );
+
+    expect(catalog.categories).toEqual([
+      { id: 'Premium', name: 'Premium', kind: 'live', itemCount: 1 },
+      { id: 'Premium', name: 'Premium', kind: 'vod', itemCount: 1 },
     ]);
   });
 

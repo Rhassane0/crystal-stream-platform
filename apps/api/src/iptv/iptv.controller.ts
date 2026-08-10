@@ -1,28 +1,124 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   ForbiddenException,
   Get,
   Param,
+  Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { PlayerSessionGuard } from '../sessions/player-session.guard';
 import type { PlayerAuthenticatedRequest } from '../sessions/player-session.guard';
 import { CatalogService } from './catalog.service';
+import type { CatalogSnapshot } from './domain/catalog';
+import {
+  canonicalizeCredential,
+  IptvCredential,
+  xtreamCredentialFromM3u,
+} from './domain/credential';
+import { DebugIptvPreviewDto, IptvCatalogQueryDto } from './iptv.dto';
+import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
+import { createHash } from 'node:crypto';
 
 @Controller('device-sessions')
 export class IptvController {
+  private readonly previewCache = new Map<
+    string,
+    { expiresAt: number; snapshot: CatalogSnapshot }
+  >();
+
   constructor(
     private readonly catalog: CatalogService,
     private readonly xtream: XtreamProviderAdapter,
+    private readonly m3u: M3uProviderAdapter,
   ) {}
 
   @Get('debug/iptv-preview')
   async getDebugPreview() {
-    if (process.env.NODE_ENV === 'production') {
-      throw new ForbiddenException('IPTV preview is disabled');
+    this.assertDebugPreviewEnabled();
+    const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
+    const username = process.env.TEST_IPTV_USERNAME;
+    const password = process.env.TEST_IPTV_PASSWORD;
+    if (!host || !username || !password) {
+      throw new ForbiddenException('Test IPTV configuration is unavailable');
+    }
+    return this.fetchBoundedXtreamPreview({
+      type: 'xtream',
+      host,
+      username,
+      password,
+    });
+  }
+
+  @Post('debug/iptv-preview')
+  async previewManualPlaylist(@Body() input: DebugIptvPreviewDto) {
+    this.assertDebugPreviewEnabled();
+    if (input.type === 'xtream') {
+      return this.fetchBoundedXtreamPreview({
+        type: 'xtream',
+        host: input.host!,
+        username: input.username!,
+        password: input.password!,
+      });
+    }
+
+    const xtreamCredential = xtreamCredentialFromM3u({
+      type: 'm3u',
+      url: input.url!,
+    });
+    if (xtreamCredential) {
+      return this.fetchBoundedXtreamPreview(xtreamCredential);
+    }
+    return this.boundSnapshot(
+      await this.m3u.fetchCatalog({ type: 'm3u', url: input.url! }),
+    );
+  }
+
+  @Post('debug/iptv-preview/page')
+  async previewManualPlaylistPage(
+    @Query() query: IptvCatalogQueryDto,
+    @Body() input: DebugIptvPreviewDto,
+  ) {
+    this.assertDebugPreviewEnabled();
+    if (!query.kind || !query.categoryId) {
+      throw new BadRequestException(
+        'Preview paging requires a media kind and provider category',
+      );
+    }
+    const credential =
+      input.type === 'xtream'
+        ? {
+            type: 'xtream' as const,
+            host: input.host!,
+            username: input.username!,
+            password: input.password!,
+          }
+        : xtreamCredentialFromM3u({ type: 'm3u', url: input.url! });
+    if (!credential) {
+      throw new BadRequestException(
+        'Preview paging requires Xtream credentials or a standard get.php M3U URL',
+      );
+    }
+    return this.xtream.fetchCatalogPage(
+      credential,
+      query.kind,
+      query.categoryId,
+      query.offset,
+      query.limit,
+    );
+  }
+
+  @Get('debug/iptv-preview/page')
+  async getConfiguredDebugPreviewPage(@Query() query: IptvCatalogQueryDto) {
+    this.assertDebugPreviewEnabled();
+    if (!query.kind || !query.categoryId) {
+      throw new BadRequestException(
+        'Preview paging requires a media kind and provider category',
+      );
     }
     const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
     const username = process.env.TEST_IPTV_USERNAME;
@@ -30,46 +126,91 @@ export class IptvController {
     if (!host || !username || !password) {
       throw new ForbiddenException('Test IPTV configuration is unavailable');
     }
-    // This provider currently returns a non-standard error for get.php while
-    // its Xtream API authenticates successfully. Both represent the same
-    // subscription catalog, so the local preview uses Xtream normalization.
-    const snapshot = await this.xtream.fetchPreviewCatalog({
-      type: 'xtream',
-      host,
-      username,
-      password,
-    }, 150);
-    const items = (['live', 'vod', 'series'] as const).flatMap((kind) =>
-      snapshot.items.filter((item) => item.kind === kind).slice(0, 150),
+    return this.xtream.fetchCatalogPage(
+      { type: 'xtream', host, username, password },
+      query.kind,
+      query.categoryId,
+      query.offset,
+      query.limit,
     );
-    const categoryIds = new Set(
-      items.map((item) => item.categoryId).filter((id): id is string => !!id),
+  }
+
+  @Get('debug/iptv-preview/series/:seriesId')
+  async getConfiguredDebugSeries(@Param('seriesId') seriesId: string) {
+    this.assertDebugPreviewEnabled();
+    this.assertSeriesId(seriesId);
+    const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
+    const username = process.env.TEST_IPTV_USERNAME;
+    const password = process.env.TEST_IPTV_PASSWORD;
+    if (!host || !username || !password) {
+      throw new ForbiddenException('Test IPTV configuration is unavailable');
+    }
+    return this.xtream.fetchSeriesDetail(
+      { type: 'xtream', host, username, password },
+      seriesId,
     );
-    return {
-      ...snapshot,
-      categories: snapshot.categories.filter((category) =>
-        categoryIds.has(category.id),
-      ),
-      items,
-    };
+  }
+
+  @Post('debug/iptv-preview/series/:seriesId')
+  async getManualDebugSeries(
+    @Param('seriesId') seriesId: string,
+    @Body() input: DebugIptvPreviewDto,
+  ) {
+    this.assertDebugPreviewEnabled();
+    this.assertSeriesId(seriesId);
+    const credential =
+      input.type === 'xtream'
+        ? {
+            type: 'xtream' as const,
+            host: input.host!,
+            username: input.username!,
+            password: input.password!,
+          }
+        : xtreamCredentialFromM3u({ type: 'm3u', url: input.url! });
+    if (!credential) {
+      throw new BadRequestException(
+        'Series details require Xtream credentials or a standard get.php M3U URL',
+      );
+    }
+    return this.xtream.fetchSeriesDetail(credential, seriesId);
   }
 
   @Get('catalog')
   @UseGuards(PlayerSessionGuard)
-  async getCatalog(@Req() request: PlayerAuthenticatedRequest) {
+  async getCatalog(
+    @Req() request: PlayerAuthenticatedRequest,
+    @Query() query: IptvCatalogQueryDto,
+  ) {
     const catalog = await this.catalog.getCatalog(request.playerSession!);
-    const items = (['live', 'vod', 'series'] as const).flatMap((kind) =>
-      catalog.items.filter((item) => item.kind === kind).slice(0, 300),
-    );
-    const categoryIds = new Set(
-      items.map((item) => item.categoryId).filter((id): id is string => !!id),
-    );
+    const kinds = query.kind
+      ? [query.kind]
+      : (['live', 'vod', 'series'] as const);
+    const itemsByKind = kinds.map((kind) => {
+      const matching = catalog.items.filter(
+        (item) =>
+          item.kind === kind &&
+          (!query.categoryId || item.categoryId === query.categoryId),
+      );
+      return {
+        total: matching.length,
+        items: matching.slice(query.offset, query.offset + query.limit),
+      };
+    });
+    const items = itemsByKind.flatMap((page) => page.items);
     return {
       ...catalog,
-      categories: catalog.categories.filter((category) =>
-        categoryIds.has(category.id),
+      categories: catalog.categories.filter(
+        (category) =>
+          kinds.includes(category.kind) &&
+          (!query.categoryId || category.id === query.categoryId),
       ),
       items,
+      offset: query.offset,
+      limit: query.limit,
+      total: itemsByKind.reduce((sum, page) => sum + page.total, 0),
+      hasMore: itemsByKind.some(
+        (page) => query.offset + query.limit < page.total,
+      ),
     };
   }
 
@@ -83,5 +224,52 @@ export class IptvController {
       throw new BadRequestException('Invalid series identifier');
     }
     return this.catalog.getSeriesDetail(request.playerSession!, seriesId);
+  }
+
+  private assertDebugPreviewEnabled() {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException('IPTV preview is disabled');
+    }
+  }
+
+  private async fetchBoundedXtreamPreview(
+    credential: Extract<IptvCredential, { type: 'xtream' }>,
+  ) {
+    const cacheKey = createHash('sha256')
+      .update(canonicalizeCredential(credential))
+      .digest('hex');
+    const cached = this.previewCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.snapshot;
+    const snapshot = this.boundSnapshot(
+      await this.xtream.fetchPreviewCatalog(credential, 150),
+    );
+    if (this.previewCache.size >= 20) this.previewCache.clear();
+    this.previewCache.set(cacheKey, {
+      expiresAt: Date.now() + 5 * 60_000,
+      snapshot,
+    });
+    return snapshot;
+  }
+
+  private boundSnapshot(snapshot: CatalogSnapshot): CatalogSnapshot {
+    const items = (['live', 'vod', 'series'] as const).flatMap((kind) =>
+      snapshot.items.filter((item) => item.kind === kind).slice(0, 150),
+    );
+    return {
+      ...snapshot,
+      items,
+      offset: 0,
+      limit: 150,
+      total: items.length,
+      hasMore: (['live', 'vod', 'series'] as const).some(
+        (kind) => items.filter((item) => item.kind === kind).length === 150,
+      ),
+    };
+  }
+
+  private assertSeriesId(seriesId: string): void {
+    if (!/^\d+$/.test(seriesId)) {
+      throw new BadRequestException('Invalid series identifier');
+    }
   }
 }

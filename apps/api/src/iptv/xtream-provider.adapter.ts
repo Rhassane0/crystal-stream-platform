@@ -30,6 +30,7 @@ interface XtreamStream {
   plot?: string;
   releaseDate?: string;
   year?: string | number;
+  container_extension?: string;
 }
 
 interface XtreamSeries extends XtreamStream {
@@ -63,7 +64,9 @@ export class XtreamProviderAdapter {
   async fetchCatalog(
     credential: Extract<IptvCredential, { type: 'xtream' }>,
   ): Promise<CatalogSnapshot> {
-    return this.circuitBreaker.execute('xtream', () => this.fetchCatalogUnsafe(credential));
+    return this.circuitBreaker.execute('xtream', () =>
+      this.fetchCatalogUnsafe(credential),
+    );
   }
 
   async fetchPreviewCatalog(
@@ -72,36 +75,38 @@ export class XtreamProviderAdapter {
   ): Promise<CatalogSnapshot> {
     const [auth, liveCategories, vodCategories, seriesCategories] =
       await Promise.all([
-      this.request<Record<string, unknown>>(credential, ''),
-      this.request<XtreamCategory[]>(credential, 'get_live_categories'),
-      this.request<XtreamCategory[]>(credential, 'get_vod_categories'),
-      this.request<XtreamCategory[]>(credential, 'get_series_categories'),
-    ]);
+        this.request<Record<string, unknown>>(credential, ''),
+        this.request<XtreamCategory[]>(credential, 'get_live_categories'),
+        this.request<XtreamCategory[]>(credential, 'get_vod_categories'),
+        this.request<XtreamCategory[]>(credential, 'get_series_categories'),
+      ]);
     const userInfo = auth.user_info as
-      | { auth?: number; status?: string }
-      | undefined;
+      { auth?: number; status?: string } | undefined;
     if (userInfo?.auth === 0 || userInfo?.status === 'Disabled') {
       throw new ServiceUnavailableException('Xtream credential is inactive');
     }
-    const liveCategory = liveCategories[0];
-    const vodCategory = vodCategories[0];
-    const seriesCategory = seriesCategories[0];
+    // A provider can expose hundreds of categories. Fetch a small set of
+    // categories in preview mode so the mobile UI shows real channel/movie/
+    // series groups rather than only the provider's first category.
     const [live, vod, series] = await Promise.all([
-      liveCategory
-        ? this.request<XtreamStream[]>(credential, 'get_live_streams', {
-            category_id: String(liveCategory.category_id),
-          })
-        : Promise.resolve([]),
-      vodCategory
-        ? this.request<XtreamStream[]>(credential, 'get_vod_streams', {
-            category_id: String(vodCategory.category_id),
-          })
-        : Promise.resolve([]),
-      seriesCategory
-        ? this.request<XtreamSeries[]>(credential, 'get_series', {
-            category_id: String(seriesCategory.category_id),
-          })
-        : Promise.resolve([]),
+      this.fetchCategoryPreview(
+        credential,
+        'get_live_streams',
+        liveCategories,
+        limitPerKind,
+      ),
+      this.fetchCategoryPreview(
+        credential,
+        'get_vod_streams',
+        vodCategories,
+        limitPerKind,
+      ),
+      this.fetchCategoryPreview(
+        credential,
+        'get_series',
+        seriesCategories,
+        limitPerKind,
+      ),
     ]);
     return {
       provider: 'xtream',
@@ -112,11 +117,96 @@ export class XtreamProviderAdapter {
         ...this.mapCategories(seriesCategories, 'series'),
       ],
       items: [
-        ...live.slice(0, limitPerKind).map((item) => this.mapItem(item, 'live', credential)),
-        ...vod.slice(0, limitPerKind).map((item) => this.mapItem(item, 'vod', credential)),
-        ...series.slice(0, limitPerKind).map((item) => this.mapItem(item, 'series', credential)),
+        ...live
+          .slice(0, limitPerKind)
+          .map((item) => this.mapItem(item, 'live', credential)),
+        ...vod
+          .slice(0, limitPerKind)
+          .map((item) => this.mapItem(item, 'vod', credential)),
+        ...series
+          .slice(0, limitPerKind)
+          .map((item) => this.mapItem(item, 'series', credential)),
       ],
     };
+  }
+
+  async fetchCatalogPage(
+    credential: Extract<IptvCredential, { type: 'xtream' }>,
+    kind: CatalogItem['kind'],
+    categoryId: string,
+    offset: number,
+    limit: number,
+  ): Promise<CatalogSnapshot> {
+    return this.circuitBreaker.execute('xtream', async () => {
+      const categoryAction =
+        kind === 'live'
+          ? 'get_live_categories'
+          : kind === 'vod'
+            ? 'get_vod_categories'
+            : 'get_series_categories';
+      const itemAction =
+        kind === 'live'
+          ? 'get_live_streams'
+          : kind === 'vod'
+            ? 'get_vod_streams'
+            : 'get_series';
+      const [auth, categories, values] = await Promise.all([
+        this.request<Record<string, unknown>>(credential, ''),
+        this.request<XtreamCategory[]>(credential, categoryAction),
+        this.request<XtreamStream[]>(credential, itemAction, {
+          category_id: categoryId,
+        }),
+      ]);
+      const userInfo = auth.user_info as
+        { auth?: number; status?: string } | undefined;
+      if (userInfo?.auth === 0 || userInfo?.status === 'Disabled') {
+        throw new ServiceUnavailableException('Xtream credential is inactive');
+      }
+      const matchingCategory = categories.filter(
+        (category) => String(category.category_id) === categoryId,
+      );
+      const page = values.slice(offset, offset + limit);
+      return {
+        provider: 'xtream',
+        fetchedAt: new Date(),
+        categories: this.mapCategories(matchingCategory, kind).map(
+          (category) => ({ ...category, itemCount: values.length }),
+        ),
+        items: page.map((item) => this.mapItem(item, kind, credential)),
+        offset,
+        limit,
+        total: values.length,
+        hasMore: offset + limit < values.length,
+      };
+    });
+  }
+
+  private async fetchCategoryPreview<T extends XtreamStream>(
+    credential: Extract<IptvCredential, { type: 'xtream' }>,
+    action: 'get_live_streams' | 'get_vod_streams' | 'get_series',
+    categories: XtreamCategory[],
+    limit: number,
+  ): Promise<T[]> {
+    const selected = (Array.isArray(categories) ? categories : [])
+      .filter((category) => category.category_id != null)
+      .slice(0, 4);
+    const responses = await Promise.allSettled(
+      selected.map((category) =>
+        this.request<T[]>(credential, action, {
+          category_id: String(category.category_id),
+        }),
+      ),
+    );
+    const seen = new Set<string>();
+    return responses
+      .flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
+      .filter((item) => {
+        const id = String(item.stream_id ?? item.series_id ?? '');
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .slice(0, limit);
   }
 
   private async fetchCatalogUnsafe(
@@ -130,15 +220,23 @@ export class XtreamProviderAdapter {
       }
     }
 
-    const [liveCategories, vodCategories, seriesCategories] = await Promise.all([
+    const [liveCategories, vodCategories, seriesCategories] = await Promise.all(
+      [
         this.request<XtreamCategory[]>(credential, 'get_live_categories'),
         this.request<XtreamCategory[]>(credential, 'get_vod_categories'),
         this.request<XtreamCategory[]>(credential, 'get_series_categories'),
-      ]);
+      ],
+    );
     // Large provider responses are intentionally fetched sequentially to bound
     // per-sync memory and upstream concurrency.
-    const live = await this.request<XtreamStream[]>(credential, 'get_live_streams');
-    const vod = await this.request<XtreamStream[]>(credential, 'get_vod_streams');
+    const live = await this.request<XtreamStream[]>(
+      credential,
+      'get_live_streams',
+    );
+    const vod = await this.request<XtreamStream[]>(
+      credential,
+      'get_vod_streams',
+    );
     const series = await this.request<XtreamSeries[]>(credential, 'get_series');
 
     const categories: CatalogCategory[] = [
@@ -152,7 +250,12 @@ export class XtreamProviderAdapter {
       ...series.map((item) => this.mapItem(item, 'series', credential)),
     ];
 
-    return { provider: 'xtream', fetchedAt: new Date(), categories, items };
+    return {
+      provider: 'xtream',
+      fetchedAt: new Date(),
+      categories: this.withItemCounts(categories, items),
+      items,
+    };
   }
 
   async validateCredential(
@@ -175,7 +278,9 @@ export class XtreamProviderAdapter {
     credential: Extract<IptvCredential, { type: 'xtream' }>,
     seriesId: string,
   ): Promise<SeriesDetail> {
-    return this.circuitBreaker.execute('xtream', () => this.fetchSeriesDetailUnsafe(credential, seriesId));
+    return this.circuitBreaker.execute('xtream', () =>
+      this.fetchSeriesDetailUnsafe(credential, seriesId),
+    );
   }
 
   private async fetchSeriesDetailUnsafe(
@@ -278,6 +383,22 @@ export class XtreamProviderAdapter {
       }));
   }
 
+  private withItemCounts(
+    categories: CatalogCategory[],
+    items: CatalogItem[],
+  ): CatalogCategory[] {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      if (!item.categoryId) continue;
+      const key = `${item.kind}:${item.categoryId}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return categories.map((category) => ({
+      ...category,
+      itemCount: counts.get(`${category.kind}:${category.id}`) ?? 0,
+    }));
+  }
+
   private mapItem(
     value: XtreamStream,
     kind: CatalogItem['kind'],
@@ -286,13 +407,18 @@ export class XtreamProviderAdapter {
     const id = String(value.stream_id ?? value.series_id ?? '');
     const path =
       kind === 'live' ? 'live' : kind === 'vod' ? 'movie' : undefined;
+    const extension =
+      this.safeExtension(value.container_extension) ||
+      (kind === 'live' ? 'ts' : '');
     return {
       id,
       title: value.name?.trim() || `Untitled ${kind} ${id}`,
       kind,
       categoryId:
         value.category_id == null ? undefined : String(value.category_id),
-      streamUrl: path ? this.streamUrl(credential, path, id) : undefined,
+      streamUrl: path
+        ? this.streamUrl(credential, path, id, extension)
+        : undefined,
       logoUrl: value.stream_icon || undefined,
       description: value.plot || undefined,
       year: value.year == null ? value.releaseDate : String(value.year),

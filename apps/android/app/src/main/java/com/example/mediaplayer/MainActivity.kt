@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -33,12 +34,14 @@ import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
+import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,9 +59,12 @@ class MainActivity : ComponentActivity() {
   private val networkExecutor = Executors.newSingleThreadExecutor()
   private val sessionGeneration = AtomicInteger(0)
   @Volatile private var playerSessionToken: String? = null
+  @Volatile private var debugPreviewRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
-  private val api by lazy { BackendApiClient("http://10.0.2.2:3002", allowLocalHttp = true) }
+  private val api by lazy {
+    BackendApiClient(BuildConfig.API_URL, allowLocalHttp = BuildConfig.DEBUG)
+  }
   private val auth by lazy {
     SupabaseAuthClient(
       BuildConfig.SUPABASE_URL,
@@ -70,11 +76,21 @@ class MainActivity : ComponentActivity() {
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
     val deviceIdentity = DeviceIdentityProvider.fromContext(this)
     sessionStore = SecureAuthSessionStore(this)
     mediaPlayer = MediaPlayerEngine(this)
     mediaPlayer.player.addListener(object : Player.Listener {
+      override fun onPlaybackStateChanged(playbackState: Int) {
+        Log.d(LOG_TAG, "Playback state=${playbackStateLabel(playbackState)} bufferedMs=${mediaPlayer.player.bufferedPosition}")
+      }
+
+      override fun onIsPlayingChanged(isPlaying: Boolean) {
+        Log.d(LOG_TAG, "Playback isPlaying=$isPlaying positionMs=${mediaPlayer.player.currentPosition}")
+      }
+
       override fun onPlayerError(error: PlaybackException) {
+        Log.e(LOG_TAG, "Playback error code=${error.errorCodeName}", error)
         mainHandler.post {
           Toast.makeText(
             this@MainActivity,
@@ -110,6 +126,10 @@ class MainActivity : ComponentActivity() {
           super.onPageFinished(view, url)
           view.evaluateJavascript(
             "window.setDeviceIdentity('${deviceIdentity.virtualMac}', '${deviceIdentity.deviceKey}')",
+            null,
+          )
+          view.evaluateJavascript(
+            "window.setNativeCapabilities && window.setNativeCapabilities(${BuildConfig.DEBUG})",
             null,
           )
           // The managed session callback must run after the HTML functions exist.
@@ -223,18 +243,27 @@ class MainActivity : ComponentActivity() {
       playerSessionToken = playerSession.accessToken
       showActivationState("active")
       showSignedInControls(true)
-      mainHandler.post {
-        webView.evaluateJavascript("window.onSessionActive && window.onSessionActive()", null)
-      }
+      showPlaylistLoadState("loading", "Loading your activated playlist…")
       loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
     } catch (error: ApiException) {
       when (error.statusCode) {
-        401 -> refreshAndRetry(virtualMac, deviceKey, generation)
         409 -> {
           showActivationState("waiting")
           schedulePoll(virtualMac, deviceKey, generation, 30_000)
         }
-        else -> showActivationState("offline")
+        429 -> {
+          showActivationState("waiting")
+          schedulePoll(virtualMac, deviceKey, generation, 30_000)
+        }
+        401, 404 -> {
+          // Bootstrap and WebView startup can race on a fresh installation.
+          showActivationState("waiting")
+          schedulePoll(virtualMac, deviceKey, generation, 5_000)
+        }
+        else -> {
+          showActivationState("offline")
+          schedulePoll(virtualMac, deviceKey, generation, 10_000)
+        }
       }
     } catch (error: Exception) {
       if (error is IOException) {
@@ -251,6 +280,7 @@ class MainActivity : ComponentActivity() {
     virtualMac: String,
     deviceKey: String,
   ) {
+    if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
     val token = playerSessionToken ?: return
     try {
       val catalog = api.getCatalog(token)
@@ -260,16 +290,32 @@ class MainActivity : ComponentActivity() {
       if (error.statusCode == 401) {
         playerSessionToken = null
         showActivationState("waiting")
+        schedulePollForCurrentSession(generation, virtualMac, deviceKey, 1_000)
       } else {
-        showActivationState("offline")
+        showActivationState("active")
+        showPlaylistLoadState("error", "The playlist service is temporarily unavailable. Retrying…")
+        scheduleCatalogRetry(generation, virtualMac, deviceKey, 10_000)
       }
-      schedulePollForCurrentSession(generation, virtualMac, deviceKey, 10_000)
     } catch (_: IOException) {
-      // The device session is still valid when a large/slow catalog fetch fails.
-      // Keep the user inside the app and retry catalog/session health separately.
       showActivationState("active")
-      scheduleHeartbeat(generation, virtualMac, deviceKey, 10_000)
+      showPlaylistLoadState("error", "Could not load the playlist yet. Retrying…")
+      scheduleCatalogRetry(generation, virtualMac, deviceKey, 10_000)
     }
+  }
+
+  private fun scheduleCatalogRetry(
+    generation: Int,
+    virtualMac: String,
+    deviceKey: String,
+    delayMillis: Long,
+  ) {
+    mainHandler.postDelayed({
+      if (!networkExecutor.isShutdown && generation == sessionGeneration.get()) {
+        networkExecutor.execute {
+          loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
+        }
+      }
+    }, delayMillis)
   }
 
   private fun scheduleHeartbeat(
@@ -320,12 +366,22 @@ class MainActivity : ComponentActivity() {
 
   private fun showCatalogStatus(catalog: CatalogSnapshot) {
     catalogItems = catalog.items.associateBy(CatalogItem::id)
+    showCatalogStatusPayload(catalog, "onCatalogLoaded")
+  }
+
+  private fun showCatalogPageStatus(catalog: CatalogSnapshot) {
+    catalogItems = (catalogItems.values + catalog.items).associateBy(CatalogItem::id)
+    showCatalogStatusPayload(catalog, "onCatalogPageLoaded")
+  }
+
+  private fun showCatalogStatusPayload(catalog: CatalogSnapshot, callback: String) {
     val categories = JSONArray().apply {
       catalog.categories.forEach { category ->
         put(JSONObject().apply {
           put("id", category.id)
           put("name", category.name)
           put("kind", category.kind)
+          put("itemCount", category.itemCount ?: JSONObject.NULL)
         })
       }
     }
@@ -346,33 +402,77 @@ class MainActivity : ComponentActivity() {
       put("provider", catalog.provider)
       put("categories", categories)
       put("items", items)
+      put("offset", catalog.offset)
+      put("limit", catalog.limit)
+      put("total", catalog.total)
+      put("hasMore", catalog.hasMore)
     }.toString()
     mainHandler.post {
-      webView.evaluateJavascript("window.onCatalogLoaded && window.onCatalogLoaded($payload)", null)
+      webView.evaluateJavascript("window.$callback && window.$callback($payload)", null)
     }
   }
 
   private inner class NativePlaybackBridge {
     @JavascriptInterface
+    fun signOut() {
+      mainHandler.post { signOutDevice() }
+    }
+
+    @JavascriptInterface
     fun previewIptv() {
       if (!BuildConfig.DEBUG) return
+      loadDebugPreview(null)
+    }
+
+    @JavascriptInterface
+    fun previewXtream(host: String, username: String, password: String) {
+      if (!BuildConfig.DEBUG) return
+      loadDebugPreview(
+        IptvPreviewRequest(
+          type = "xtream",
+          host = host,
+          username = username,
+          password = password,
+        ),
+      )
+    }
+
+    @JavascriptInterface
+    fun previewM3u(url: String) {
+      if (!BuildConfig.DEBUG) return
+      loadDebugPreview(IptvPreviewRequest(type = "m3u", url = url))
+    }
+
+    @JavascriptInterface
+    fun loadCatalogPage(kind: String, categoryId: String?, offset: Int) {
+      if (kind !in setOf("live", "vod", "series") || offset < 0) return
+      val token = playerSessionToken
+      val previewRequest = debugPreviewRequest
+      if (token == null && categoryId == null) {
+        showPlaylistLoadState("error", "Choose a provider category to load more preview items.")
+        return
+      }
       networkExecutor.execute {
         try {
-          val catalog = api.getDebugIptvPreview()
-          showCatalogStatus(catalog)
+          val page = if (token != null) {
+            api.getCatalog(token, kind, offset, 300, categoryId)
+          } else if (previewRequest == null) {
+            api.getConfiguredDebugIptvPage(kind, categoryId!!, offset, 300)
+          } else {
+            api.previewIptvPage(previewRequest, kind, categoryId!!, offset, 300)
+          }
+          showCatalogPageStatus(page)
+        } catch (error: Exception) {
+          Log.w(
+            LOG_TAG,
+            "Catalog page failed (${error::class.java.simpleName}, status=" +
+              ((error as? ApiException)?.statusCode?.toString() ?: "none") + ")",
+          )
           mainHandler.post {
             webView.evaluateJavascript(
-              "window.onSessionActive && window.onSessionActive()",
+              "window.onCatalogPageFailed && window.onCatalogPageFailed(${JSONObject.quote(previewErrorMessage(error))})",
               null,
             )
-          }
-        } catch (_: Exception) {
-          mainHandler.post {
-            Toast.makeText(
-              this@MainActivity,
-              "Unable to load the test IPTV playlist.",
-              Toast.LENGTH_LONG,
-            ).show()
           }
         }
       }
@@ -391,10 +491,16 @@ class MainActivity : ComponentActivity() {
     @JavascriptInterface
     fun openSeries(seriesId: String) {
       if (!seriesId.matches(Regex("^[0-9]+$"))) return
-      val token = playerSessionToken ?: return
+      val token = playerSessionToken
+      if (token == null && !BuildConfig.DEBUG) return
       networkExecutor.execute {
         try {
-          val detail = api.getSeriesDetail(seriesId, token)
+          val detail = if (token != null) {
+            api.getSeriesDetail(seriesId, token)
+          } else {
+            debugPreviewRequest?.let { api.getDebugSeriesDetail(seriesId, it) }
+              ?: api.getConfiguredDebugSeriesDetail(seriesId)
+          }
           episodeStreams = detail.episodes.associate { it.id to it.streamUrl }
           val episodes = JSONArray().apply {
             detail.episodes.forEach { episode ->
@@ -422,11 +528,76 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun loadDebugPreview(request: IptvPreviewRequest?) {
+    debugPreviewRequest = request
+    showPlaylistLoadState("loading", "Checking the provider and loading a safe preview…")
+    networkExecutor.execute {
+      try {
+        val catalog = request?.let(api::previewIptv) ?: api.getConfiguredDebugIptvPreview()
+        if (catalog.items.isEmpty()) throw IOException("Empty catalog preview")
+        showCatalogStatus(catalog)
+      } catch (error: Exception) {
+        Log.w(
+          LOG_TAG,
+          "IPTV preview failed (${error::class.java.simpleName}, status=" +
+            ((error as? ApiException)?.statusCode?.toString() ?: "none") + ")",
+        )
+        showPlaylistLoadState("error", previewErrorMessage(error))
+      }
+    }
+  }
+
+  private fun previewErrorMessage(error: Exception): String = when (error) {
+    is ApiException -> when (error.statusCode) {
+      400 -> "Check the server URL, username, password, or M3U URL."
+      403 -> "The local IPTV preview is disabled on this API."
+      413 -> "This M3U playlist is too large for the safe preview. Try its Xtream login."
+      429 -> "Too many preview attempts. Wait a moment and try again."
+      503 -> "The IPTV provider rejected or timed out the request."
+      else -> "The local API could not load this playlist (HTTP ${error.statusCode})."
+    }
+    is SocketTimeoutException -> "The provider is responding slowly. Try again; repeated previews are cached."
+    is IOException -> "Cannot reach the local API. Start it on port 3002 and try again."
+    else -> "The playlist response could not be read."
+  }
+
+  private fun showPlaylistLoadState(state: String, message: String) {
+    mainHandler.post {
+      if (::webView.isInitialized) {
+        webView.evaluateJavascript(
+          "window.onPlaylistLoadState && window.onPlaylistLoadState(" +
+            "${JSONObject.quote(state)},${JSONObject.quote(message)})",
+          null,
+        )
+      }
+    }
+  }
+
+  private fun signOutDevice() {
+    sessionGeneration.incrementAndGet()
+    playerSessionToken = null
+    debugPreviewRequest = null
+    catalogItems = emptyMap()
+    episodeStreams = emptyMap()
+    if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
+      closeNativePlayer()
+    }
+    showActivationState("waiting")
+  }
+
   private fun closeNativePlayer() {
     mediaPlayer.stop()
     playerView.visibility = View.GONE
     playerCloseButton.visibility = View.GONE
     showSignedInControls(sessionStore.load() != null)
+  }
+
+  private fun playbackStateLabel(state: Int): String = when (state) {
+    Player.STATE_IDLE -> "IDLE"
+    Player.STATE_BUFFERING -> "BUFFERING"
+    Player.STATE_READY -> "READY"
+    Player.STATE_ENDED -> "ENDED"
+    else -> "UNKNOWN"
   }
 
   private fun schedulePoll(virtualMac: String, deviceKey: String, generation: Int, delayMillis: Long) {
@@ -477,8 +648,7 @@ class MainActivity : ComponentActivity() {
   private fun showActivationState(state: String) {
     mainHandler.post {
       if (::webView.isInitialized) webView.evaluateJavascript(
-        "window.setActivationState && window.setActivationState('$state');" +
-          if (state == "active") "window.onSessionActive && window.onSessionActive();" else "",
+        "window.setActivationState && window.setActivationState('$state')",
         null,
       )
     }
@@ -579,6 +749,7 @@ class MainActivity : ComponentActivity() {
   )
 
   companion object {
+    private const val LOG_TAG = "CrystalStream"
     private const val REFRESH_MARGIN_SECONDS = 60L
   }
 }

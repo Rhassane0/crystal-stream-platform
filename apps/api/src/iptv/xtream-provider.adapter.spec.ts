@@ -8,10 +8,19 @@ describe('XtreamProviderAdapter', () => {
     password: 'demo-password',
   };
 
+  const requestUrl = (input: RequestInfo | URL) =>
+    new URL(
+      input instanceof URL
+        ? input.href
+        : typeof input === 'string'
+          ? input
+          : input.url,
+    );
+
   it('normalizes Xtream categories and media into one catalog', async () => {
     const actions: string[] = [];
-    const fetcher = jest.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(input.toString());
+    const fetcher = jest.fn((input: RequestInfo | URL) => {
+      const url = requestUrl(input);
       const action = url.searchParams.get('action') ?? 'auth';
       actions.push(action);
       const responses: Record<string, unknown> = {
@@ -21,11 +30,20 @@ describe('XtreamProviderAdapter', () => {
           { stream_id: 10, name: 'Channel 10', category_id: 1 },
         ],
         get_vod_categories: [{ category_id: 2, category_name: 'Movies' }],
-        get_vod_streams: [{ stream_id: 20, name: 'Film 20', category_id: 2 }],
+        get_vod_streams: [
+          {
+            stream_id: 20,
+            name: 'Film 20',
+            category_id: 2,
+            container_extension: 'mp4',
+          },
+        ],
         get_series_categories: [{ category_id: 3, category_name: 'Drama' }],
         get_series: [{ series_id: 30, name: 'Series 30', category_id: 3 }],
       };
-      return new Response(JSON.stringify(responses[action]), { status: 200 });
+      return Promise.resolve(
+        new Response(JSON.stringify(responses[action]), { status: 200 }),
+      );
     });
 
     const catalog = await new XtreamProviderAdapter(fetcher).fetchCatalog(
@@ -44,6 +62,13 @@ describe('XtreamProviderAdapter', () => {
       ]),
     );
     expect(catalog.categories).toHaveLength(3);
+    expect(catalog.categories).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: '1', kind: 'live', itemCount: 1 }),
+        expect.objectContaining({ id: '2', kind: 'vod', itemCount: 1 }),
+        expect.objectContaining({ id: '3', kind: 'series', itemCount: 1 }),
+      ]),
+    );
     expect(catalog.items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -60,44 +85,92 @@ describe('XtreamProviderAdapter', () => {
         }),
       ]),
     );
-    expect(catalog.items.find((item) => item.id === '10')?.streamUrl).toContain(
-      '/live/demo-user/demo-password/10',
+    expect(catalog.items.find((item) => item.id === '10')?.streamUrl).toBe(
+      'https://provider.example/live/demo-user/demo-password/10.ts',
+    );
+    expect(catalog.items.find((item) => item.id === '20')?.streamUrl).toBe(
+      'https://provider.example/movie/demo-user/demo-password/20.mp4',
     );
   });
 
   it('does not expose a disabled credential as valid', async () => {
-    const fetcher = jest.fn(
-      async () =>
+    const fetcher = jest.fn(() =>
+      Promise.resolve(
         new Response(
           JSON.stringify({ user_info: { auth: 0, status: 'Disabled' } }),
           { status: 200 },
         ),
+      ),
     );
     await expect(
       new XtreamProviderAdapter(fetcher).validateCredential(credential),
     ).resolves.toBe(false);
   });
 
+  it('pages one provider category and reports its complete item count', async () => {
+    const fetcher = jest.fn((input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      const action = url.searchParams.get('action') ?? 'auth';
+      const responses: Record<string, unknown> = {
+        auth: { user_info: { auth: 1, status: 'Active' } },
+        get_vod_categories: [
+          { category_id: 22, category_name: 'Provider | Movies' },
+        ],
+        get_vod_streams: [
+          { stream_id: 201, name: 'Film 1', category_id: 22 },
+          { stream_id: 202, name: 'Film 2', category_id: 22 },
+          { stream_id: 203, name: 'Film 3', category_id: 22 },
+        ],
+      };
+      if (action === 'get_vod_streams') {
+        expect(url.searchParams.get('category_id')).toBe('22');
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(responses[action]), { status: 200 }),
+      );
+    });
+
+    const page = await new XtreamProviderAdapter(fetcher).fetchCatalogPage(
+      credential,
+      'vod',
+      '22',
+      1,
+      1,
+    );
+
+    expect(page.categories).toEqual([
+      expect.objectContaining({ id: '22', kind: 'vod', itemCount: 3 }),
+    ]);
+    expect(page.items).toEqual([
+      expect.objectContaining({ id: '202', title: 'Film 2' }),
+    ]);
+    expect(page).toEqual(
+      expect.objectContaining({ offset: 1, limit: 1, total: 3, hasMore: true }),
+    );
+  });
+
   it('normalizes series seasons into playable episodes', async () => {
-    const fetcher = jest.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(input.toString());
+    const fetcher = jest.fn((input: RequestInfo | URL) => {
+      const url = requestUrl(input);
       expect(url.searchParams.get('action')).toBe('get_series_info');
       expect(url.searchParams.get('series_id')).toBe('30');
-      return new Response(
-        JSON.stringify({
-          episodes: {
-            '1': [
-              {
-                id: 301,
-                episode_num: 1,
-                title: 'Pilot',
-                container_extension: 'mkv',
-                info: { plot: 'First episode', duration_secs: 2700 },
-              },
-            ],
-          },
-        }),
-        { status: 200 },
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            episodes: {
+              '1': [
+                {
+                  id: 301,
+                  episode_num: 1,
+                  title: 'Pilot',
+                  container_extension: 'mkv',
+                  info: { plot: 'First episode', duration_secs: 2700 },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        ),
       );
     });
 

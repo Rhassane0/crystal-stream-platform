@@ -20,7 +20,7 @@
         @media (min-width: 768px){ .phone-frame{height:880px;border-radius:40px;border:8px solid #0F172A;border-top-width:12px;border-bottom-width:12px} }
         
         /* SCREENS SYSTEM */
-        .app-screen{position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transition:opacity .3s ease;background-color:#070E1A !important;background-image:radial-gradient(circle at 15% 20%,rgba(42,80,130,0.15),transparent 40%),radial-gradient(circle at 85% 80%,rgba(197,160,89,0.08),transparent 40%),linear-gradient(to bottom right,#070E1A,#0A1628);background-size:200% 200%;animation:bgShift 20s ease infinite}
+        .app-screen{position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transition:opacity .18s ease;background-color:#070E1A !important;background-image:radial-gradient(circle at 15% 20%,rgba(42,80,130,0.15),transparent 40%),radial-gradient(circle at 85% 80%,rgba(197,160,89,0.08),transparent 40%),linear-gradient(to bottom right,#070E1A,#0A1628)}
         @keyframes bgShift{0%{background-position:0% 0%}50%{background-position:100% 100%}100%{background-position:0% 0%}}
         .app-screen.active{opacity:1;visibility:visible;z-index:20}
         
@@ -47,19 +47,45 @@
         .app-hero-gr{background:linear-gradient(to top,#070E1A 5%,transparent 60%,rgba(7,14,26,.8) 100%)}
         
         /* CARDS */
-        .row-card{width:130px;height:200px;border-radius:8px;overflow:hidden;position:relative;flex-shrink:0;border:1px solid #1A3050;transition:transform .2s}
+        .row-card{width:112px;height:172px;border-radius:8px;overflow:hidden;position:relative;flex-shrink:0;border:1px solid #1A3050;transition:transform .12s;contain:content}
         .row-card:active{transform:scale(0.95)}
         .row-card img{width:100%;height:100%;object-fit:cover}
         
         /* BOTTOM NAV */
-        .bot-nav{position:absolute;bottom:0;left:0;right:0;height:75px;background:rgba(7,14,26,.95);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid rgba(26,48,80,.5);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;z-index:40}
+        .bot-nav{position:absolute;bottom:0;left:0;right:0;height:75px;background:#091525;border-top:1px solid rgba(26,48,80,.7);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;z-index:40}
         .bot-nav-item{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:all .2s;padding:5px 10px;border-radius:8px}
         .bot-nav-item span{color:#7B93B0;font-size:10px;font-weight:500}
         .bot-nav-item .iconify{color:#7B93B0}
         .bot-nav-item.active span, .bot-nav-item.active .iconify{color:#C5A059}
         
         /* GLASS */
-        .glass-btn{background:rgba(13,29,51,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1)}
+        .glass-btn{background:rgba(13,29,51,.88);border:1px solid rgba(255,255,255,.1)}
+
+        .catalog-group{margin-bottom:28px}.catalog-group-title{display:flex;align-items:center;justify-content:space-between;padding:0 20px;margin-bottom:10px;font-size:15px;font-weight:800;color:#fff}.catalog-group-count{color:#7B93B0;font-size:10px;font-weight:500}.catalog-empty{margin:0 20px;padding:24px 16px;border:1px dashed #243D5C;border-radius:14px;color:#7B93B0;text-align:center;font-size:12px}
+
+        /* PROVIDER PACKAGE LIBRARY */
+        .library-toolbar{position:relative;margin:10px 20px 0;padding:15px;border:1px solid rgba(197,160,89,.28);border-radius:18px;background:linear-gradient(135deg,rgba(16,35,59,.96),rgba(9,21,37,.96));overflow:hidden}
+        .library-toolbar::before{content:"";position:absolute;width:120px;height:120px;top:-72px;left:-35px;border-radius:50%;background:rgba(197,160,89,.12);box-shadow:0 0 45px rgba(197,160,89,.14)}
+        .library-stat{min-width:72px;padding:8px 10px;border:1px solid rgba(36,61,92,.85);border-radius:11px;background:#091727;text-align:center}
+        .library-stat strong{display:block;color:#fff;font:800 16px/1 'Inter',sans-serif}.library-stat span{display:block;margin-top:5px;color:#7B93B0;font-size:8px;letter-spacing:.08em;text-transform:uppercase}
+        .library-open{position:relative;width:100%;margin-top:12px;padding:11px 13px;border:1px solid rgba(197,160,89,.5);border-radius:12px;background:linear-gradient(90deg,rgba(197,160,89,.17),rgba(42,80,130,.17));color:#E8C97A;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:space-between}
+        .package-browser{position:absolute;inset:0;z-index:85;display:flex;flex-direction:column;background:#070E1A;opacity:0;visibility:hidden;transform:translateY(18px);transition:opacity .18s ease,transform .18s ease,visibility .18s}
+        .package-browser.active{opacity:1;visibility:visible;transform:translateY(0)}
+        .package-browser-head{padding:42px 18px 14px;border-bottom:1px solid #1A3050;background:linear-gradient(180deg,#0D1D33,#091525)}
+        .package-search{display:flex;align-items:center;gap:9px;margin-top:15px;padding:11px 13px;border:1px solid #243D5C;border-radius:13px;background:#07111F}
+        .package-search:focus-within{border-color:#C5A059;box-shadow:0 0 0 3px rgba(197,160,89,.08)}
+        .package-search input{width:100%;background:transparent;color:#fff;font-size:12px;outline:none}
+        .package-sort{padding:7px 11px;border:1px solid #243D5C;border-radius:9px;color:#7B93B0;background:#091727;font-size:9px;font-weight:700}
+        .package-sort.active{border-color:rgba(197,160,89,.55);color:#E8C97A;background:rgba(197,160,89,.1)}
+        .package-list{flex:1;overflow-y:auto;padding:10px 14px 105px;scrollbar-width:none}.package-list::-webkit-scrollbar{display:none}
+        .package-row{width:100%;display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:11px;margin-bottom:8px;padding:11px;border:1px solid #172D49;border-radius:14px;background:linear-gradient(110deg,#0C1B2E,#091525);text-align:start;contain:content}
+        .package-row:active,.package-row.selected{border-color:rgba(197,160,89,.65);background:linear-gradient(110deg,rgba(197,160,89,.14),#0C1B2E)}
+        .package-index{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;border:1px solid #243D5C;background:#07111F;color:#C5A059;font:800 10px 'Inter',sans-serif}
+        .package-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E2E8F0;font-size:12px;font-weight:700;direction:auto}
+        .package-family{display:inline-flex;margin-top:4px;padding:2px 6px;border-radius:5px;background:rgba(42,80,130,.2);color:#7FA6D2;font:700 8px 'Inter',sans-serif;letter-spacing:.06em;text-transform:uppercase}
+        .package-count{white-space:nowrap;color:#7B93B0;font:600 9px 'Inter',sans-serif}
+        .package-browser-foot{position:absolute;bottom:0;left:0;right:0;padding:11px 16px 22px;border-top:1px solid #1A3050;background:#091525}
+        .package-more{width:100%;padding:11px;border:1px solid rgba(197,160,89,.45);border-radius:11px;color:#E8C97A;background:rgba(197,160,89,.09);font-size:10px;font-weight:800}
         
         @keyframes gShim{0%{background-position:-200% center}100%{background-position:200% center}}
         .gshim{background:linear-gradient(90deg,#C5A059 0%,#F0DCA0 30%,#C5A059 50%,#F0DCA0 70%,#C5A059 100%);background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:gShim 5s linear infinite}
@@ -112,7 +138,7 @@
             <div id="xtream-form" class="space-y-4">
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">إسم المستخدم</label>
-                    <input id="xtream-username" type="email" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="email@example.com" dir="ltr">
+                    <input id="xtream-username" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username" autocomplete="username" dir="ltr">
                 </div>
                 <div>
                     <label class="block text-xs text-cs-mut mb-2">كلمة المرور</label>
@@ -172,10 +198,10 @@
             </div>
 
             <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
-            <button onclick="window.CrystalPlayer && window.CrystalPlayer.previewIptv()" class="w-full py-4 border border-cs-gold text-cs-gold rounded-xl font-bold text-sm mt-6 active:scale-95 flex items-center justify-center gap-2">
+            <button id="configured-preview-button" onclick="previewConfiguredPlaylist()" class="hidden w-full py-4 border border-cs-gold text-cs-gold rounded-xl font-bold text-sm mt-6 active:scale-95 items-center justify-center gap-2">
                 Preview test IPTV playlist
             </button>
-            <button onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
+            <button id="playlist-login-button" onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
                 <span class="iconify" data-icon="solar:login-3-bold" data-width="18"></span>تسجيل الدخول
             </button>
 
@@ -212,6 +238,7 @@
                     <p id="section-eyebrow" class="text-cs-gold text-[10px] font-bold tracking-widest mb-2">CRYSTAL STREAM</p>
                     <h1 id="section-title" class="text-white text-3xl font-black">القنوات المباشرة</h1>
                     <p id="section-description" class="text-cs-mut text-xs mt-2">اختر التصنيف ثم ابدأ المشاهدة فوراً.</p>
+                    <p id="catalog-count" class="text-cs-gold text-[10px] mt-2"></p>
                 </div>
                 <!-- HERO FEATURED -->
                 <div id="content-hero" class="app-hero mt-0">
@@ -239,11 +266,34 @@
                     </div>
                 </div>
 
+                <!-- Lightweight summary + entry point to every provider category -->
+                <section id="package-toolbar" class="library-toolbar hidden">
+                    <div class="relative flex items-start justify-between gap-3">
+                        <div>
+                            <p id="package-kind-label" class="text-cs-gold text-[9px] font-bold tracking-[.18em] uppercase">Provider library</p>
+                            <h2 class="text-white text-sm font-black mt-1">All playlist packages</h2>
+                            <p class="text-cs-mut text-[9px] mt-1">Provider-native groups, without hidden limits</p>
+                        </div>
+                        <span class="iconify text-cs-gold" data-icon="solar:layers-minimalistic-bold-duotone" data-width="28"></span>
+                    </div>
+                    <div class="relative flex gap-2 mt-3">
+                        <div class="library-stat"><strong id="package-category-total">0</strong><span>packages</span></div>
+                        <div class="library-stat"><strong id="package-loaded-total">0</strong><span>loaded</span></div>
+                    </div>
+                    <button id="package-open-button" type="button" class="library-open" onclick="openPackageBrowser()">
+                        <span>Browse and search every package</span>
+                        <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span>
+                    </button>
+                </section>
+
                 <!-- CATEGORY CHIPS -->
                 <div id="category-chips" class="flex gap-2 px-5 mt-5 mb-6 overflow-x-auto row-scroll"></div>
 
+                <!-- PROVIDER CATALOG GROUPS: populated from the IPTV categories -->
+                <div id="catalog-groups" class="hidden"></div>
+
                 <!-- ROW 1 -->
-                <div class="mb-8">
+                <div id="fallback-row-one" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span id="row-one-title">أضيف مؤخراً</span>
                         <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
@@ -252,7 +302,7 @@
                 </div>
 
                 <!-- ROW 2 -->
-                <div class="mb-8">
+                <div id="fallback-row-two" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span id="row-two-title">الأكثر رواجاً</span>
                         <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
@@ -261,7 +311,7 @@
                 </div>
                 
                 <!-- ROW 3 -->
-                <div class="mb-8">
+                <div id="fallback-row-three" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span class="gshim">حصرياتنا</span>
                         <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12"></span></span>
@@ -295,6 +345,37 @@
             </nav>
         </div>
 
+        <!-- ===== ALL PROVIDER PACKAGES ===== -->
+        <div id="package-browser" class="package-browser" role="dialog" aria-modal="true" aria-labelledby="package-browser-title">
+            <div class="package-browser-head">
+                <div class="flex items-center justify-between gap-3">
+                    <button type="button" onclick="closePackageBrowser()" class="glass-btn w-10 h-10 rounded-xl flex items-center justify-center" aria-label="Back">
+                        <span class="iconify text-white" data-icon="solar:arrow-right-linear" data-width="20"></span>
+                    </button>
+                    <div class="flex-1">
+                        <p class="text-cs-gold text-[8px] font-bold tracking-[.2em] uppercase">CRYSTAL INDEX</p>
+                        <h2 id="package-browser-title" class="text-white text-lg font-black">All packages</h2>
+                    </div>
+                    <span id="package-browser-total" class="text-cs-gold font-inter text-xs font-bold">0</span>
+                </div>
+                <label class="package-search">
+                    <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="18"></span>
+                    <input id="package-search-input" type="search" placeholder="Search country, language or package" autocomplete="off" oninput="onPackageSearch(this.value)">
+                </label>
+                <div class="flex items-center justify-between gap-2 mt-3">
+                    <p id="package-result-summary" class="text-cs-mut text-[9px]">0 packages</p>
+                    <div class="flex gap-2" dir="ltr">
+                        <button id="package-sort-provider" class="package-sort active" type="button" onclick="setPackageSort('provider')">Provider order</button>
+                        <button id="package-sort-name" class="package-sort" type="button" onclick="setPackageSort('name')">A–Z</button>
+                    </div>
+                </div>
+            </div>
+            <div id="package-list" class="package-list"></div>
+            <div class="package-browser-foot">
+                <button id="package-more" type="button" class="package-more" onclick="showMorePackages()">Show more packages</button>
+            </div>
+        </div>
+
         <!-- ===== VIDEO PLAYER OVERLAY ===== -->
         <div id="player-screen" class="player-overlay">
             <img id="player-backdrop" src="" alt="" class="absolute inset-0 w-full h-full object-cover opacity-35">
@@ -323,6 +404,36 @@
     function setDeviceIdentity(virtualMac, deviceKey) {
         document.getElementById('device-virtual-mac').textContent = virtualMac;
         document.getElementById('device-key').textContent = deviceKey;
+    }
+
+    let nativeDebugPreviewEnabled = false;
+
+    function setNativeCapabilities(debugPreviewEnabled) {
+        nativeDebugPreviewEnabled = Boolean(debugPreviewEnabled);
+        const button = document.getElementById('configured-preview-button');
+        button.classList.toggle('hidden', !nativeDebugPreviewEnabled);
+        button.classList.toggle('flex', nativeDebugPreviewEnabled);
+    }
+
+    function onPlaylistLoadState(state, message) {
+        const status = document.getElementById('login-error');
+        const button = document.getElementById('playlist-login-button');
+        status.textContent = message || '';
+        status.className = `mt-4 text-center text-xs ${state === 'error' ? 'text-red-300' : state === 'success' ? 'text-emerald-400' : 'text-cs-gold'}`;
+        status.classList.toggle('hidden', !message);
+        button.disabled = state === 'loading';
+        button.classList.toggle('opacity-60', state === 'loading');
+    }
+
+    function setCatalogCount(count, kind) {
+        const target = document.getElementById('catalog-count');
+        if (!target) return;
+        if (!count) {
+            target.textContent = '';
+            return;
+        }
+        const label = kind === 'live' ? 'قناة' : kind === 'vod' ? 'فيلم' : kind === 'series' ? 'مسلسل' : 'عنصر';
+        target.textContent = `${count} ${label} متاحة في المعاينة`;
     }
 
     function setActivationState(state) {
@@ -355,6 +466,21 @@
         document.getElementById('login-screen').classList.remove('active');
         document.getElementById('home-screen').classList.add('active');
     }
+
+    window.onSignedOut = function() {
+        providerCatalog = null;
+        selectedCatalogCategory = null;
+        activeSeriesEpisodes = null;
+        activeSeriesTitle = '';
+        featuredCatalogItem = null;
+        loadingCatalogCategories.clear();
+        closePackageBrowser();
+        document.getElementById('package-toolbar').classList.add('hidden');
+        document.getElementById('catalog-groups').innerHTML = '';
+        document.getElementById('catalog-groups').classList.add('hidden');
+        document.querySelectorAll('.fallback-row').forEach(row => row.classList.remove('hidden'));
+        setCatalogCount(0);
+    };
 
     // 1. Splash Timeout -> Go to Login
     setTimeout(() => {
@@ -400,19 +526,6 @@
             error.classList.remove('hidden');
             return;
         }
-        const email = document.getElementById('xtream-username').value.trim();
-        const password = document.getElementById('xtream-password').value;
-        if (false && window.CrystalAuth && typeof window.CrystalAuth.signIn === 'function') {
-            if (!email || !password) {
-                const error = document.getElementById('login-error');
-                error.textContent = 'أدخل البريد الإلكتروني وكلمة المرور.';
-                error.classList.remove('hidden');
-                return;
-            }
-            window.CrystalAuth.signIn(email, password);
-            setAuthenticationState('signed_in');
-            return;
-        }
         const validXtream = document.getElementById('xtream-username').value.trim().length > 0
             && document.getElementById('xtream-password').value.length > 0
             && document.getElementById('xtream-host').value.trim().length > 0;
@@ -424,15 +537,46 @@
             error.classList.remove('hidden');
             return;
         }
-        document.getElementById('login-error').classList.add('hidden');
-        document.getElementById('login-screen').classList.remove('active');
-        document.getElementById('home-screen').classList.add('active');
+        if (!nativeDebugPreviewEnabled || !window.CrystalPlayer) {
+            onPlaylistLoadState('error', 'Manual playlist preview is available only in the Android debug build.');
+            return;
+        }
+        onPlaylistLoadState('loading', 'Checking the provider and loading a safe preview…');
+        try {
+            if (activeTab === 'xtream' && typeof window.CrystalPlayer.previewXtream === 'function') {
+                window.CrystalPlayer.previewXtream(
+                    document.getElementById('xtream-host').value.trim(),
+                    document.getElementById('xtream-username').value.trim(),
+                    document.getElementById('xtream-password').value
+                );
+            } else if (activeTab === 'm3u' && typeof window.CrystalPlayer.previewM3u === 'function') {
+                window.CrystalPlayer.previewM3u(document.getElementById('m3u-url').value.trim());
+            } else {
+                onPlaylistLoadState('error', 'This playlist mode is not connected in the current build.');
+            }
+        } catch (_) {
+            onPlaylistLoadState('error', 'The native playlist bridge could not start the request.');
+        }
+    }
+
+    function previewConfiguredPlaylist() {
+        if (!nativeDebugPreviewEnabled || !window.CrystalPlayer || typeof window.CrystalPlayer.previewIptv !== 'function') {
+            onPlaylistLoadState('error', 'The configured test preview is unavailable.');
+            return;
+        }
+        onPlaylistLoadState('loading', 'Loading the configured test playlist…');
+        window.CrystalPlayer.previewIptv();
     }
 
     // 4. Logout -> Back to Login
     function logout() {
+        if (window.CrystalPlayer && typeof window.CrystalPlayer.signOut === 'function') {
+            window.CrystalPlayer.signOut();
+        }
+        window.onSignedOut && window.onSignedOut();
         document.getElementById('home-screen').classList.remove('active');
         document.getElementById('login-screen').classList.add('active');
+        switchLoginTab('mac');
     }
 
     // 5. Bottom Nav Functionality
@@ -440,6 +584,14 @@
     let providerCatalog = null;
     let selectedCatalogCategory = null;
     let featuredCatalogItem = null;
+    let packageSearchQuery = '';
+    let packageSort = 'provider';
+    let packageBrowserLimit = 60;
+    let catalogItemLimit = 48;
+    let activeSeriesEpisodes = null;
+    let activeSeriesTitle = '';
+    const loadingCatalogCategories = new Set();
+    const packageCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sectionContent = {
         home: {
             title: 'الرئيسية', description: 'كل محتواك في مكان واحد',
@@ -474,31 +626,44 @@
     };
 
     window.onCatalogLoaded = function(catalog) {
-        providerCatalog = catalog && Array.isArray(catalog.items) ? catalog : null;
+        if (!catalog || !Array.isArray(catalog.items) || catalog.items.length === 0) {
+            providerCatalog = null;
+            onPlaylistLoadState('error', 'The provider returned an empty playlist.');
+            return;
+        }
+        providerCatalog = catalog;
         selectedCatalogCategory = null;
-        updateHomeHero(catalogItemsForSection('home'));
+        catalogItemLimit = 48;
+        activeSeriesEpisodes = null;
+        activeSeriesTitle = '';
+        updateHomeHero(catalog.items.filter(item => item.kind === 'vod' || item.kind === 'series'));
         renderCurrentSection();
+        setCatalogCount(catalog.items.length);
+        onPlaylistLoadState('success', `Loaded ${catalog.items.length} playlist items.`);
+        onSessionActive();
     };
 
     window.onSeriesLoaded = function(seriesId, episodes) {
+        const series = providerCatalog && providerCatalog.items.find(item => item.id === seriesId);
         const items = (episodes || []).map(episode => ({
             id: episode.id,
             title: episode.title,
             kind: 'episode',
             logoUrl: null,
             year: `S${episode.season} E${episode.episode}`,
+            season: episode.season,
+            episode: episode.episode,
         }));
+        activeSeriesEpisodes = items;
+        activeSeriesTitle = series ? series.title : 'Series episodes';
         selectedCatalogCategory = null;
-        renderCategories(['Episodes']);
-        generateCatalogRow('recent-row', items.slice(0, 20));
-        generateCatalogRow('trending-row', items.slice(20, 40));
-        generateCatalogRow('exclusive-row', items.slice(40, 60));
-        document.getElementById('row-one-title').textContent = 'Episodes';
-        document.getElementById('row-two-title').textContent = 'More episodes';
+        catalogItemLimit = 48;
+        renderSeriesEpisodes();
+        onPlaylistLoadState('success', `Loaded ${items.length.toLocaleString()} episodes.`);
     };
 
     window.onSeriesLoadFailed = function() {
-        alert('Unable to load series episodes. Please try again.');
+        onPlaylistLoadState('error', 'Unable to load series episodes. Please try again.');
     };
 
     function catalogKindForSection(screen) {
@@ -507,9 +672,7 @@
 
     function catalogItemsForSection(screen) {
         if (!providerCatalog) return [];
-        if (screen === 'home') {
-            return providerCatalog.items.filter(item => item.kind === 'vod' || item.kind === 'series');
-        }
+        if (screen === 'home') return providerCatalog.items;
         const kind = catalogKindForSection(screen);
         return providerCatalog.items.filter(item => !kind || item.kind === kind);
     }
@@ -520,22 +683,38 @@
         if (!first) return;
         const image = document.getElementById('hero-image');
         const title = document.getElementById('hero-title');
-        if (image) image.src = first.logoUrl || mockImages[0];
+        if (image) {
+            image.src = first.logoUrl || mockImages[0];
+            image.onerror = () => {
+                image.onerror = null;
+                image.src = 'brand-logo.png';
+            };
+        }
         if (title) title.textContent = first.title;
     }
 
     function renderCurrentSection() {
         const content = sectionContent[currentSection];
+        if (currentSection === 'series' && activeSeriesEpisodes) {
+            renderSeriesEpisodes();
+            return;
+        }
         const catalogItems = catalogItemsForSection(currentSection);
-        if (catalogItems.length === 0 || currentSection === 'settings') {
+        const kind = catalogKindForSection(currentSection);
+        const categories = providerCatalog && kind
+            ? (providerCatalog.categories || []).filter(category => category.kind === kind)
+            : [];
+        updatePackageToolbar(categories, catalogItems);
+        if (!providerCatalog || (catalogItems.length === 0 && categories.length === 0) || currentSection === 'settings') {
+            document.getElementById('catalog-groups').innerHTML = '';
+            document.getElementById('catalog-groups').classList.add('hidden');
+            document.querySelectorAll('.fallback-row').forEach(row => row.classList.remove('hidden'));
             renderCategories(content.categories);
             generateAppRow('recent-row', content.names);
             generateAppRow('trending-row', [...content.names].reverse());
             generateAppRow('exclusive-row', content.names.slice(1).concat(content.names[0]));
             return;
         }
-        const kind = catalogKindForSection(currentSection);
-        const categories = providerCatalog.categories.filter(category => !kind || category.kind === kind);
         renderCatalogCategories(categories);
         renderCatalogRows(catalogItems);
     }
@@ -543,37 +722,361 @@
     function renderCatalogCategories(categories) {
         const container = document.getElementById('category-chips');
         container.innerHTML = '';
-        [{ id: null, name: 'All' }, ...categories].forEach((category, index) => {
+        const visibleCategories = (categories || []).slice(0, 11);
+        if (selectedCatalogCategory && !visibleCategories.some(category => category.id === selectedCatalogCategory)) {
+            const selected = (categories || []).find(category => category.id === selectedCatalogCategory);
+            if (selected) visibleCategories.unshift(selected);
+        }
+        [{ id: null, name: 'All' }, ...visibleCategories].forEach((category) => {
             const button = document.createElement('button');
-            button.textContent = category.name;
-            button.className = `${index === 0 ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0`;
-            button.addEventListener('click', () => {
-                selectedCatalogCategory = category.id;
-                selectChip(button);
-                renderCatalogRows(catalogItemsForSection(currentSection));
-            });
+            const active = category.id === selectedCatalogCategory;
+            button.textContent = category.id ? packageDisplayName(category.name) : 'All';
+            button.className = `${active ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0`;
+            button.addEventListener('click', () => selectCatalogCategory(category.id ? category : null));
             container.appendChild(button);
         });
     }
 
+    function updatePackageToolbar(categories, items) {
+        const toolbar = document.getElementById('package-toolbar');
+        const kind = catalogKindForSection(currentSection);
+        const visible = Boolean(providerCatalog && kind && categories.length);
+        toolbar.classList.toggle('hidden', !visible);
+        if (!visible) return;
+        const labels = { live: 'LIVE TV INDEX', vod: 'MOVIE INDEX', series: 'SERIES INDEX' };
+        document.getElementById('package-kind-label').textContent = labels[kind] || 'PROVIDER INDEX';
+        document.getElementById('package-category-total').textContent = categories.length.toLocaleString();
+        document.getElementById('package-loaded-total').textContent = items.length.toLocaleString();
+        document.getElementById('package-open-button').firstElementChild.textContent = `Browse all ${categories.length.toLocaleString()} packages`;
+    }
+
+    function packageDisplayName(value) {
+        const original = String(value || '').trim();
+        const cleaned = original
+            .replace(/^\s*\d+\s*[-–—]\s*/, '')
+            .replace(/[✪★☆◆◇]+/g, ' ')
+            .replace(/\s*\|\s*/g, ' · ')
+            .replace(/^[·\s]+|[·\s]+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return cleaned || original || 'Unnamed package';
+    }
+
+    function packageFamily(category) {
+        const original = String(category && category.name || '')
+            .replace(/^\s*\d+\s*[-–—]\s*/, '')
+            .trim();
+        const parts = original.split('|')
+            .map(part => part.replace(/[✪★☆◆◇]/g, '').trim())
+            .filter(Boolean);
+        if (parts.length > 1 && parts[0].length <= 20) return parts[0];
+        return category.kind === 'live' ? 'LIVE' : category.kind === 'vod' ? 'VOD' : 'SERIES';
+    }
+
+    function providerPackageOrder(category, index) {
+        const match = String(category.name || '').match(/^\s*(\d+)\s*[-–—]/);
+        return match ? Number(match[1]) : index + 100000;
+    }
+
+    function packageCategoriesForCurrentSection() {
+        const kind = catalogKindForSection(currentSection);
+        if (!providerCatalog || !kind) return [];
+        return (providerCatalog.categories || []).filter(category => category.kind === kind);
+    }
+
+    function loadedItemsForCategory(category) {
+        if (!providerCatalog) return 0;
+        return providerCatalog.items.filter(item => item.kind === category.kind && item.categoryId === category.id).length;
+    }
+
+    function selectCatalogCategory(category) {
+        activeSeriesEpisodes = null;
+        activeSeriesTitle = '';
+        selectedCatalogCategory = category ? category.id : null;
+        catalogItemLimit = 48;
+        renderCatalogCategories(packageCategoriesForCurrentSection());
+        renderCatalogRows(catalogItemsForSection(currentSection));
+        closePackageBrowser();
+        if (!category) return;
+        const loadKey = `${category.kind}:${category.id}`;
+        const hasKnownTotal = category.itemCount !== null
+            && category.itemCount !== undefined
+            && Number.isFinite(Number(category.itemCount));
+        const loadedCount = loadedItemsForCategory(category);
+        const needsCategoryPage = (!hasKnownTotal || loadedCount < Number(category.itemCount))
+            && !loadingCatalogCategories.has(loadKey)
+            && window.CrystalPlayer
+            && typeof window.CrystalPlayer.loadCatalogPage === 'function';
+        if (needsCategoryPage) {
+            loadingCatalogCategories.add(loadKey);
+            onPlaylistLoadState('loading', `Loading ${packageDisplayName(category.name)}…`);
+            window.CrystalPlayer.loadCatalogPage(category.kind, category.id, 0);
+        }
+    }
+
+    function openPackageBrowser() {
+        if (!packageCategoriesForCurrentSection().length) return;
+        packageBrowserLimit = 60;
+        packageSearchQuery = '';
+        const input = document.getElementById('package-search-input');
+        input.value = '';
+        document.getElementById('package-browser-title').textContent = sectionContent[currentSection].title;
+        document.getElementById('package-browser').classList.add('active');
+        renderPackageBrowser();
+    }
+
+    function closePackageBrowser() {
+        document.getElementById('package-browser').classList.remove('active');
+    }
+
+    function onPackageSearch(value) {
+        packageSearchQuery = String(value || '').trim().toLocaleLowerCase();
+        packageBrowserLimit = 60;
+        renderPackageBrowser();
+    }
+
+    function setPackageSort(value) {
+        packageSort = value === 'name' ? 'name' : 'provider';
+        document.getElementById('package-sort-provider').classList.toggle('active', packageSort === 'provider');
+        document.getElementById('package-sort-name').classList.toggle('active', packageSort === 'name');
+        renderPackageBrowser();
+    }
+
+    function showMorePackages() {
+        packageBrowserLimit += 60;
+        renderPackageBrowser();
+    }
+
+    function renderPackageBrowser() {
+        const source = packageCategoriesForCurrentSection();
+        const indexed = source.map((category, index) => ({ category, index }));
+        const filtered = indexed.filter(({ category }) => {
+            if (!packageSearchQuery) return true;
+            return `${category.name} ${packageDisplayName(category.name)} ${packageFamily(category)}`
+                .toLocaleLowerCase()
+                .includes(packageSearchQuery);
+        });
+        filtered.sort((left, right) => packageSort === 'name'
+            ? packageCollator.compare(packageDisplayName(left.category.name), packageDisplayName(right.category.name))
+            : providerPackageOrder(left.category, left.index) - providerPackageOrder(right.category, right.index));
+
+        const list = document.getElementById('package-list');
+        list.innerHTML = '';
+        const visible = filtered.slice(0, packageBrowserLimit);
+        visible.forEach(({ category, index }) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = `package-row${selectedCatalogCategory === category.id ? ' selected' : ''}`;
+            row.addEventListener('click', () => selectCatalogCategory(category));
+
+            const sequence = document.createElement('span');
+            sequence.className = 'package-index';
+            const explicitOrder = String(category.name || '').match(/^\s*(\d+)\s*[-–—]/);
+            sequence.textContent = explicitOrder ? explicitOrder[1] : String(index + 1);
+
+            const copy = document.createElement('span');
+            copy.className = 'min-w-0';
+            const name = document.createElement('span');
+            name.className = 'package-name block';
+            name.textContent = packageDisplayName(category.name);
+            const family = document.createElement('span');
+            family.className = 'package-family';
+            family.textContent = packageFamily(category);
+            copy.append(name, family);
+
+            const count = document.createElement('span');
+            count.className = 'package-count';
+            const loaded = loadedItemsForCategory(category);
+            const hasTotal = category.itemCount !== null
+                && category.itemCount !== undefined
+                && Number.isFinite(Number(category.itemCount));
+            const total = Number(category.itemCount);
+            count.textContent = hasTotal ? `${total.toLocaleString()} items` : loaded ? `${loaded.toLocaleString()}+ loaded` : 'Load';
+            row.append(sequence, copy, count);
+            list.appendChild(row);
+        });
+        if (!visible.length) {
+            list.innerHTML = '<p class="catalog-empty mt-5">No provider package matches this search.</p>';
+        }
+        document.getElementById('package-browser-total').textContent = source.length.toLocaleString();
+        document.getElementById('package-result-summary').textContent = `${filtered.length.toLocaleString()} packages • showing ${visible.length.toLocaleString()}`;
+        const more = document.getElementById('package-more');
+        more.classList.toggle('hidden', visible.length >= filtered.length);
+        more.textContent = `Show next ${Math.min(60, filtered.length - visible.length).toLocaleString()} packages`;
+    }
+
+    function renderSeriesEpisodes() {
+        const episodes = activeSeriesEpisodes || [];
+        const groups = document.getElementById('catalog-groups');
+        groups.innerHTML = '';
+        groups.classList.remove('hidden');
+        document.querySelectorAll('.fallback-row').forEach(row => row.classList.add('hidden'));
+        document.getElementById('package-toolbar').classList.add('hidden');
+        document.getElementById('section-title').textContent = activeSeriesTitle || 'Series episodes';
+
+        const chips = document.getElementById('category-chips');
+        chips.innerHTML = '';
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'glass-btn text-white font-bold px-4 py-1.5 rounded-full text-xs flex-shrink-0';
+        back.textContent = '‹ Back to all series';
+        back.addEventListener('click', () => {
+            activeSeriesEpisodes = null;
+            activeSeriesTitle = '';
+            catalogItemLimit = 48;
+            document.getElementById('section-title').textContent = sectionContent.series.title;
+            document.getElementById('section-description').textContent = sectionContent.series.description;
+            renderCurrentSection();
+        });
+        chips.appendChild(back);
+
+        if (!episodes.length) {
+            groups.innerHTML = '<p class="catalog-empty">No episodes are available for this series.</p>';
+            setCatalogCount(0);
+            return;
+        }
+        const visible = episodes.slice(0, catalogItemLimit);
+        appendCatalogGroup(
+            groups,
+            activeSeriesTitle || 'Episodes',
+            visible,
+            'episode',
+            null,
+            episodes.length,
+            episodes.length > visible.length,
+            renderSeriesEpisodes,
+        );
+        setCatalogCount(episodes.length);
+    }
+
     function renderCatalogRows(items) {
+        const groups = document.getElementById('catalog-groups');
+        groups.innerHTML = '';
+        groups.classList.remove('hidden');
+        document.querySelectorAll('.fallback-row').forEach(row => row.classList.add('hidden'));
         const filtered = selectedCatalogCategory
             ? items.filter(item => item.categoryId === selectedCatalogCategory)
             : items;
-        const visible = filtered.slice(0, 60);
-        generateCatalogRow('recent-row', visible.slice(0, 20));
-        generateCatalogRow('trending-row', visible.slice(20, 40).length ? visible.slice(20, 40) : visible.slice(0, 20));
-        generateCatalogRow('exclusive-row', visible.slice(40, 60).length ? visible.slice(40, 60) : visible.slice(0, 20));
+        if (filtered.length === 0) {
+            groups.innerHTML = '<p class="catalog-empty">لا توجد عناصر في هذا التصنيف.</p>';
+            setCatalogCount(0);
+            return;
+        }
+
+        if (currentSection === 'home') {
+            const homeGroups = [
+                ['live', 'القنوات المباشرة'],
+                ['vod', 'أحدث الأفلام'],
+                ['series', 'المسلسلات'],
+            ];
+            homeGroups.forEach(([kind, title]) => {
+                const values = filtered.filter(item => item.kind === kind);
+                if (values.length) {
+                    const loadedForKind = providerCatalog.items.filter(item => item.kind === kind).length;
+                    appendCatalogGroup(groups, title, values.slice(0, 24), kind, null, loadedForKind);
+                }
+            });
+            setCatalogCount(filtered.length);
+            return;
+        }
+
+        const kind = catalogKindForSection(currentSection);
+        const categoryMap = new Map((providerCatalog.categories || [])
+            .filter(category => !kind || category.kind === kind)
+            .map(category => [category.id, category.name]));
+        const grouped = new Map();
+        filtered.forEach(item => {
+            const key = item.categoryId || 'uncategorized';
+            if (!grouped.has(key)) grouped.set(key, []);
+            grouped.get(key).push(item);
+        });
+        let renderedGroups = 0;
+        for (const [categoryId, values] of grouped) {
+            const title = categoryMap.get(categoryId) || (categoryId === 'uncategorized' ? 'بدون تصنيف' : 'أخرى');
+            const visibleValues = selectedCatalogCategory ? values.slice(0, catalogItemLimit) : values.slice(0, 24);
+            appendCatalogGroup(
+                groups,
+                title,
+                visibleValues,
+                kind,
+                categoryId === 'uncategorized' ? null : categoryId,
+                values.length,
+                Boolean(selectedCatalogCategory && values.length > visibleValues.length),
+            );
+            renderedGroups += 1;
+            if (renderedGroups >= 18) break;
+        }
+        setCatalogCount(filtered.length, kind);
+    }
+
+    function appendCatalogGroup(container, title, items, kind, categoryId, nextOffset, hasLocalMore = false, onLocalMore = null) {
+        const group = document.createElement('section');
+        group.className = 'catalog-group';
+        const heading = document.createElement('h2');
+        heading.className = 'catalog-group-title';
+        const label = document.createElement('span');
+        label.textContent = title;
+        const controls = document.createElement('span');
+        controls.className = 'catalog-group-count flex items-center gap-2';
+        const count = document.createElement('span');
+        count.textContent = `${nextOffset} عنصر`;
+        controls.appendChild(count);
+        if (hasLocalMore) {
+            const localMore = document.createElement('button');
+            localMore.type = 'button';
+            localMore.className = 'text-cs-gold underline underline-offset-2';
+            localMore.textContent = `عرض ${Math.min(48, nextOffset - items.length)} إضافية`;
+            localMore.addEventListener('click', () => {
+                catalogItemLimit += 48;
+                if (typeof onLocalMore === 'function') onLocalMore();
+                else renderCatalogRows(catalogItemsForSection(currentSection));
+            });
+            controls.appendChild(localMore);
+        }
+        const canPageGroup = kind !== 'episode'
+            && (categoryId || (providerCatalog && providerCatalog.total > providerCatalog.items.length));
+        if (providerCatalog && providerCatalog.hasMore && canPageGroup && window.CrystalPlayer && typeof window.CrystalPlayer.loadCatalogPage === 'function') {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'text-cs-gold underline underline-offset-2';
+            more.textContent = 'عرض المزيد';
+            more.addEventListener('click', () => {
+                more.disabled = true;
+                more.textContent = 'جار التحميل…';
+                window.CrystalPlayer.loadCatalogPage(kind, categoryId, nextOffset);
+            });
+            controls.appendChild(more);
+        }
+        heading.append(label, controls);
+        const row = document.createElement('div');
+        row.className = 'flex gap-3 px-5 overflow-x-auto row-scroll pb-2';
+        generateCatalogRowInto(row, items);
+        group.append(heading, row);
+        container.appendChild(group);
     }
 
     function generateCatalogRow(rowId, items) {
         const row = document.getElementById(rowId);
         row.innerHTML = '';
+        generateCatalogRowInto(row, items);
+    }
+
+    function catalogQuality(item) {
+        const text = String(item && item.title || '').normalize('NFKD').toUpperCase();
+        if (/(?:^|\W)(?:4K|UHD|2160P?|3840)(?:\W|$)/.test(text)) return '4K/UHD';
+        if (/(?:^|\W)(?:FHD|FULL\s*HD|1080P?)(?:\W|$)/.test(text)) return 'FHD';
+        if (/(?:^|\W)(?:HEVC|H\.?265)(?:\W|$)/.test(text)) return 'HEVC';
+        if (/(?:^|\W)(?:SD|576P?|480P?)(?:\W|$)/.test(text)) return 'SD';
+        return 'HD';
+    }
+
+    function generateCatalogRowInto(row, items) {
         items.forEach((item, index) => {
             const card = document.createElement('div');
             card.className = 'row-card';
             card.addEventListener('click', () => {
                 if (item.kind === 'series' && window.CrystalPlayer && typeof window.CrystalPlayer.openSeries === 'function') {
+                    onPlaylistLoadState('loading', `Loading episodes for ${item.title}…`);
                     window.CrystalPlayer.openSeries(item.id);
                 } else if (window.CrystalPlayer && typeof window.CrystalPlayer.play === 'function') {
                     window.CrystalPlayer.play(item.id);
@@ -582,6 +1085,12 @@
             const image = document.createElement('img');
             image.src = item.logoUrl || mockImages[index % mockImages.length];
             image.alt = item.title;
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.onerror = () => {
+                image.remove();
+                card.style.background = 'linear-gradient(145deg, #0D1D33, #1A3050)';
+            };
             const overlay = document.createElement('div');
             overlay.className = 'absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2';
             const text = document.createElement('div');
@@ -590,7 +1099,9 @@
             title.textContent = item.title;
             const meta = document.createElement('div');
             meta.className = 'text-cs-mut text-[8px] mt-0.5';
-            meta.textContent = `${item.year || 'HD'} • ${item.kind.toUpperCase()}`;
+            const quality = catalogQuality(item);
+            meta.textContent = [quality, item.year, item.kind.toUpperCase()].filter(Boolean).join(' • ');
+            if (quality === '4K/UHD') meta.style.color = '#E8C97A';
             text.append(title, meta);
             overlay.appendChild(text);
             card.append(image, overlay);
@@ -598,7 +1109,31 @@
         });
     }
 
+    window.onCatalogPageLoaded = function(page) {
+        if (!providerCatalog || !page || !Array.isArray(page.items)) return;
+        const existing = new Map(providerCatalog.items.map(item => [item.id, item]));
+        page.items.forEach(item => existing.set(item.id, item));
+        const categories = new Map((providerCatalog.categories || []).map(category => [`${category.kind}:${category.id}`, category]));
+        (page.categories || []).forEach(category => categories.set(`${category.kind}:${category.id}`, category));
+        (page.categories || []).forEach(category => loadingCatalogCategories.delete(`${category.kind}:${category.id}`));
+        providerCatalog = {
+            ...providerCatalog,
+            categories: [...categories.values()],
+            items: [...existing.values()],
+            hasMore: Boolean(page.hasMore),
+        };
+        renderCurrentSection();
+        if (document.getElementById('package-browser').classList.contains('active')) renderPackageBrowser();
+        onPlaylistLoadState('success', `Loaded ${providerCatalog.items.length} playlist items.`);
+    };
+
+    window.onCatalogPageFailed = function(message) {
+        loadingCatalogCategories.clear();
+        onPlaylistLoadState('error', message || 'Unable to load more provider items.');
+    };
+
     function switchNav(el, screen) {
+        closePackageBrowser();
         document.querySelectorAll('.bot-nav-item').forEach(item => item.classList.remove('active'));
         el.classList.add('active');
         currentSection = screen;
@@ -610,9 +1145,12 @@
         document.getElementById('row-two-title').textContent = content.rows[1];
         document.querySelector('.gshim').textContent = content.rows[2];
         document.getElementById('content-hero').style.display = screen === 'home' ? 'block' : 'none';
+        activeSeriesEpisodes = null;
+        activeSeriesTitle = '';
         selectedCatalogCategory = null;
+        catalogItemLimit = 48;
         renderCurrentSection();
-        document.querySelector('.app-content').scrollTo({ top: 0, behavior: 'smooth' });
+        document.querySelector('.app-content').scrollTo({ top: 0, behavior: 'auto' });
     }
 
     // 6. Video Player Overlay
@@ -668,7 +1206,12 @@
     }
 
     function openSearch() {
-        alert('فتح البحث');
+        if (providerCatalog && catalogKindForSection(currentSection)) {
+            openPackageBrowser();
+            setTimeout(() => document.getElementById('package-search-input').focus(), 180);
+            return;
+        }
+        alert('افتح أحد أقسام القنوات أو الأفلام أو المسلسلات للبحث في جميع الباقات.');
     }
 
     // 9. Generate Content Rows

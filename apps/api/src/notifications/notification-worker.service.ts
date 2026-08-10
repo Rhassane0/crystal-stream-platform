@@ -1,4 +1,9 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CredentialCryptoService } from '../iptv/security/credential-crypto.service';
 import { AuditLogService } from '../audit/audit-log.service';
@@ -21,8 +26,13 @@ interface NotificationRow {
 }
 
 @Injectable()
-export class NotificationWorkerService implements OnModuleInit, OnModuleDestroy {
+export class NotificationWorkerService
+  implements OnModuleInit, OnModuleDestroy
+{
   private timer?: NodeJS.Timeout;
+  private readonly logger = new Logger(NotificationWorkerService.name);
+  private stopped = false;
+  private consecutiveFailures = 0;
 
   constructor(
     private readonly database: DatabaseService,
@@ -33,12 +43,14 @@ export class NotificationWorkerService implements OnModuleInit, OnModuleDestroy 
 
   onModuleInit(): void {
     if (this.email.isConfigured()) {
-      this.timer = setInterval(() => void this.processOnce(), 1_000);
+      this.stopped = false;
+      this.schedule(0);
     }
   }
 
   onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
   }
 
   async processOnce(): Promise<boolean> {
@@ -84,7 +96,8 @@ export class NotificationWorkerService implements OnModuleInit, OnModuleDestroy 
         metadata: { channel: 'email', template: 'subscription_activated' },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Notification failed';
+      const message =
+        error instanceof Error ? error.message : 'Notification failed';
       await this.database.query(
         `update app_private.notification_outbox
             set status = 'failed', locked_at = null,
@@ -124,5 +137,40 @@ export class NotificationWorkerService implements OnModuleInit, OnModuleDestroy 
                  (select r.encryption_key_version from app_private.redemption_codes r join app_private.subscriptions s on s.id = r.subscription_id where s.order_id = n.order_id order by r.created_at desc limit 1) as code_key_version`,
     );
     return result.rows[0] ?? null;
+  }
+
+  private schedule(delayMs: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => void this.runScheduled(), delayMs);
+  }
+
+  private async runScheduled(): Promise<void> {
+    let nextDelay = 1_000;
+    try {
+      await this.processOnce();
+      this.consecutiveFailures = 0;
+    } catch (error) {
+      this.consecutiveFailures += 1;
+      nextDelay = Math.min(
+        30_000,
+        1_000 * 2 ** Math.min(this.consecutiveFailures - 1, 5),
+      );
+      if (
+        this.consecutiveFailures === 1 ||
+        this.consecutiveFailures % 5 === 0
+      ) {
+        this.logger.warn(
+          `Notification worker unavailable; retrying in ${nextDelay}ms (${this.errorKind(error)})`,
+        );
+      }
+    } finally {
+      this.schedule(nextDelay);
+    }
+  }
+
+  private errorKind(error: unknown): string {
+    if (!error || typeof error !== 'object') return 'unknown_error';
+    const code = 'code' in error ? String(error.code) : undefined;
+    return code?.replace(/[^A-Z0-9_-]/gi, '').slice(0, 40) || 'worker_error';
   }
 }

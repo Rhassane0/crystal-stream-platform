@@ -87,7 +87,9 @@ pnpm build
 
 ## Important limitations
 
-- Stripe webhook verification, idempotent payment recording, fulfillment-worker handoff, Resend subscription notices, Xtream/M3U adapters, catalog caching, and native playback foundations are connected. Sandbox payment and live-provider validation still require provider-specific test conditions.
-- Large real-world catalogs may exceed the Android client's current 2 MiB response bound; catalog pagination/segmentation is still required before accepting very large provider subscriptions.
+- Stripe webhook verification, idempotent payment recording, fulfillment-worker handoff, Resend subscription notices, Xtream/M3U adapters, catalog caching, native Media3 playback, provider-category paging, and the Live TV/Movies/Series catalog UI are connected. Managed device activation still requires a running Supabase/PostgreSQL stack and a fulfilled subscription.
+- Valid Xtream credentials and standard credential-bearing M3U URLs are normalized through the same provider-neutral catalog contract. Providers whose `get.php` endpoint returns a nonstandard error may still work through the Xtream fallback, but a raw standards-compliant M3U host is still required to validate the standalone M3U parser against a second format.
+- Large catalogs are paged by media kind/category and the mobile UI caps mounted cards to reduce redraw cost. Server-side search, capacity testing, provider network-policy/SSRF controls, and low-memory real-device validation remain release work.
+- Xtream's public API exposes playable categories, not private panel bouquet/entitlement mappings; recreating an operator's exact package panel requires a provider export or an explicit mapping import.
 - iOS and Apple TV source projects still need to be created on macOS with Xcode.
 - The visual templates currently load some fonts/icons/posters from third-party CDNs. Production builds should self-host approved assets and compile Tailwind instead of using its browser CDN.

@@ -108,13 +108,13 @@
 - Device activation endpoints:
   - `POST /v1/devices/bootstrap`
   - `POST /v1/device-activations` — requires `Authorization: Bearer <Supabase access token>`; local demo header is allowed only when `ALLOW_DEMO_AUTH=true` outside production.
-  - `POST /v1/device-sessions` — requires the same customer bearer token plus the device's Virtual MAC and Device Key; the subscription must belong to that customer.
+  - `POST /v1/device-sessions` — exchanges a previously bootstrapped and web-activated Virtual MAC/Device Key pair for a short-lived player session. The subscription ownership check occurs during the signed-in web activation; IPTV credentials are never sent to the device.
 - Customer account endpoint:
   - `GET /v1/me/dashboard` — requires `Authorization: Bearer <Supabase access token>` and returns only that customer's dashboard data; IPTV credentials and raw session tokens are never included.
 - Business rule: one active device per subscription; activating another device should disconnect the first.
 - Mobile app now renders normalized Xtream and M3U catalog metadata and uses Media3/ExoPlayer for live, VOD, and resolved series-episode playback. Demo data remains only as an offline/empty fallback.
-- Keep fake data for now; do not use real IPTV subscription data until the flow is validated.
-- Last verified: API typecheck, 42 API unit tests, 3 API HTTP end-to-end tests, and API build pass after durable queue-status persistence, the payment webhook inbox, audit logging, database timeouts, lock timeout, and request correlation. Android `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, `:core:network:test`, and `:core:player:test` remain passing; the mobile HTML scripts also pass a JavaScript parse check. No real IPTV subscription or payment provider was used.
+- Keep real provider credentials only in ignored local test configuration; committed seeds remain fake.
+- Last verified: root API/admin/web typecheck, 56 passing API unit tests (2 intentionally skipped), 3 API HTTP end-to-end tests, web production build, Android unit tests and debug APK assembly, mobile HTML JavaScript parsing, complete provider-category paging, and native Media3 live playback. Managed activation still needs the local Supabase/PostgreSQL stack running.
 
 ## Payment, email, and live-provider checkpoint (2026-08-09)
 - Added Stripe SDK configuration and raw-body signature verification at `POST /v1/payments/webhook`.
@@ -138,9 +138,83 @@
 
 ## Still needed after the local preview
 
-- The Android preview currently shows `can't load playlist` in some emulator runs and needs final UI/network diagnosis. Check emulator logs, the preview button request, and catalog rendering on the installed APK; the API endpoint itself returned the bounded catalog successfully during the latest validation.
-- The direct M3U path is not yet independently usable for this provider because its `get.php` endpoint returns non-standard HTTP responses. Keep the Xtream fallback for local validation and add a provider-specific M3U compatibility mode only after confirming the provider's expected request headers/endpoint behavior.
-- Xtream/M3U manual tabs currently validate input and enter the UI flow; they do not yet independently create a native provider session and load a catalog. Wire those tabs to an authenticated backend import/preview endpoint before treating them as complete login modes.
-- Add a proper production catalog pagination/segmentation API. The full live account contains roughly 81,000 normalized items and exceeds the Android client's 2 MiB response limit; the debug preview is intentionally bounded and is not a production solution.
+- The `can't load playlist` response-reader defect and manual-tab wiring are resolved. The remaining local connectivity requirement is operational: the emulator debug build needs the API running on host port 3002.
+- This provider's raw `get.php` response remains non-standard, but standard credential-bearing `get.php` URLs now use the equivalent working Xtream API automatically.
+- Catalog paging by kind/category is implemented. Production still needs load/capacity validation against the full roughly 81,000-item catalog, client paging polish, and server-side search before claiming complete large-provider browsing.
 - Add an explicit production/admin authorization boundary for provider diagnostics and remove all local-only preview configuration and test inventory before release.
-- Re-run the full API unit/e2e suite, Android unit tests, live-provider tests, payment webhook replay, email confirmation/reset tests, and a real emulator playback test after the preview UI issue is fixed.
+- API unit/e2e, Android unit/build, live-provider catalog, and emulator playback checks now pass. Payment webhook replay, email confirmation/reset, and managed web activation still need a running local Supabase/PostgreSQL stack.
+
+## Live preview and activation diagnosis (2026-08-10)
+
+- Re-tested the newly supplied Xtream account. The account is active through 2026-08-11 11:56 UTC; the Xtream API returned live, VOD, and series metadata successfully. The direct `get.php` M3U URL returned provider-specific HTTP 885 with no playlist body from this machine.
+- Fixed the Android API response reader: Okio `readByteArray(limit)` was incorrectly used as an upper bound, so every normal response smaller than 2 MiB raised `EOFException` and surfaced as `couldn't load playlist`. Responses are now streamed with an enforced upper bound and covered by an Android regression test.
+- Added development-only manual Xtream/M3U preview POST routes. Standard credential-bearing `get.php` URLs are recognized and routed through the equivalent Xtream API, which makes this provider usable through either mobile input tab without downloading its failing direct playlist.
+- Added native Android bridge methods for the manual tabs, safe loading/error states, bounded catalog rendering, and debug series-detail retrieval. Provider URLs and credentials remain native/API-side; the WebView receives only safe catalog metadata.
+- Fixed a fresh-install activation race: session polling now retries after bootstrap/registration races, temporary API errors, and rate limits. Catalog loading waits for real data before opening the home screen and retries transient catalog failures.
+- Fixed API background workers so a stopped local PostgreSQL/Supabase instance no longer crashes the API process. Payment, notification, and catalog workers back off and retry while the health/preview endpoints remain available.
+- Emulator verification: the debug APK loaded the real provider catalog into the mobile WebView (257 items: 26 live, 81 VOD, 150 series; 42,532-byte response) and the direct `get.php` input produced the same catalog. No app crash or new WebView console error was observed. The emulator itself showed intermittent System UI stalls, so deterministic WebView inspection was used for the final state check.
+
+## Remaining release work after this checkpoint
+
+- Managed website activation still requires a running Supabase/PostgreSQL stack, a customer account, and a paid/fulfilled subscription row. The new live test credential is intentionally used only by the development preview and is not provisioned into production inventory.
+- The production catalog endpoint now has kind/category paging. It still needs server-side search/segmentation load tests for very large subscriptions, provider SSRF/network-policy controls for arbitrary M3U URLs, and a proper authenticated provider-import flow. Debug preview routes and local `TEST_IPTV_*` configuration must be removed before release.
+- Release playback of cleartext provider stream URLs needs a server-side proxy or explicitly approved per-provider network policy; the debug emulator permits cleartext only for local testing.
+- Re-run full API/Android suites, payment/email flows, and a managed activation test with Docker/Supabase running before release.
+
+## Catalog UX and connectivity checkpoint (2026-08-10, follow-up)
+
+- The screenshot's `Cannot reach the local API` state occurred while the debug APK was pointed at `http://10.0.2.2:3002`; that endpoint works only while the host Nest API is running. A clean-install retry also exposed that the same generic message was used for slow-provider socket timeouts. Timeout errors now have a separate message, the catalog call allows 120 seconds, and identical development previews are cached for five minutes. The supplied credentials authenticate successfully; this was not an emulator-MAC failure.
+- Expanded bounded Xtream preview retrieval from the provider's first category to the first four categories per media kind. The supplied account now returns 450 real preview items (150 live, 150 VOD, 150 series) through both Xtream fields and the equivalent standard `get.php` M3U URL.
+- Added catalog paging metadata and `kind/categoryId/offset/limit` query support to the managed catalog endpoint and development manual-preview endpoint. The Android bridge can request additional category pages after the initial bounded page without exposing provider stream URLs to the WebView. A live emulator check selected an initially unloaded provider category and expanded the in-memory preview from 450 to 645 items, including all 195 channels in that category.
+- Reworked the Android catalog screen into explicit provider-backed groups: Home contains live channels, movies, and series; the Live, Movies, and Series tabs group items by IPTV category. Cards use lazy image decoding, local visual fallbacks, smaller bounded rows, and lighter screen/navigation effects to reduce WebView redraw cost on an emulator.
+- Emulator verification after the update showed the Live tab with category chips and real provider channels, with 150 live items reported in the preview. The local API, API typecheck/build, controller tests, Android network tests, Kotlin compilation, and debug APK assembly passed.
+- Fixed Xtream playback URL construction to preserve VOD container extensions and add the provider-required `.ts` suffix for live streams when its API omits an extension. The provider returned MPEG-TS successfully and Media3 playback no longer produced the earlier HTTP 512 source error in the emulator check.
+- The local API is intentionally left as a required runtime dependency for manual preview. A packaged release must point `CRYSTAL_API_URL` at the deployed HTTPS API; `10.0.2.2:3002` is only the Android-emulator development default.
+
+## Complete provider package index checkpoint (2026-08-10)
+
+- Reviewed `C:/Users/Rhassane/Desktop/playlist_packages.txt`: it contains 216 named entitlement/bouquet rows (147 live/other, 40 VOD, and 29 series) plus a separator. These are provider-admin package names, not a complete playable catalog by themselves.
+- Confirmed the supplied Xtream account currently exposes 1,380 provider categories through the standard API: 706 live, 424 VOD, and 250 series. The bounded preview still starts with 450 real items (150 per kind), so the WebView does not try to render the full subscription at once.
+- Added optional `itemCount` metadata to the normalized catalog contract. Full Xtream and M3U snapshots report category totals; a paged Xtream response reports the complete total for the selected category. Android forwards counts without forwarding provider credentials or stream URLs.
+- Replaced the old 80-chip accessibility ceiling with a complete provider index. Live TV, Movies, and Series now show a Crystal Stream gold/blue “All playlist packages” panel with package totals, loaded totals, generic family badges, provider-order/A–Z sorting, search, and 60-row batches. Every provider category remains reachable without creating hundreds of heavy poster cards on the home screen.
+- Package labels are normalized generically: numeric prefixes and decorative symbols are cleaned for display, pipe-delimited prefixes become family badges, and the raw provider name remains the searchable source. No host-specific country, language, or bouquet names are hard-coded, so a different Xtream host or a normal M3U group-title scheme can use the same browser.
+- Fixed M3U category identity so the same group-title can exist independently in Live, Movie, and Series catalogs, with separate counts.
+- Added a credential-safe configured debug paging route (`GET /v1/device-sessions/debug/iptv-preview/page`) so the test-preview button can page categories without putting the test username/password into the Android/WebView. Manual Xtream/M3U paging continues to use the POST route.
+- Emulator verification after the final build: the Live index displayed 706 packages; searching “AUSTRIA” reached the provider category `|AT| ✪ AUSTRIA`, fetched its page, and displayed 47 real channels. API provider counts, targeted API tests (16), API typecheck/build, Android unit tests, and debug APK assembly passed.
+
+### What the provider API cannot provide yet
+
+- Xtream’s public player API gives category IDs/names and streams, but not the IPTV panel’s private entitlement/bouquet-to-category mapping. Therefore Crystal Stream can reliably display every playable provider category and infer generic families, but it cannot promise to recreate the exact 216-row admin package panel from `playlist_packages.txt` for every host. An exact bouquet view would require an owner-supplied provider export/API or a separate package mapping import.
+- Before release, test at least one additional Xtream host and one conventional M3U playlist, verify category names with Unicode/duplicate group titles, add server-side search/segmentation for very large catalogs, and tune poster loading on low-memory Android devices. Keep debug preview routes/configuration local-only and point production APKs at the deployed HTTPS API.
+
+## Package separation, client optimization, and playback diagnosis (2026-08-10)
+
+- Live TV, Movies, and Series now keep independent package indexes and counts. The current provider exposes 706 live, 424 movie/VOD, and 250 series packages; switching sections filters the complete provider index by media kind instead of mixing identically named categories.
+- Fixed category selection after adding provider totals: a package now requests its category page whenever the number of loaded items is lower than the provider-reported total. This prevents known-but-not-yet-loaded categories near the end of a very large subscription from appearing empty.
+- Re-verified the French TNT package in the installed emulator build. All 175 channels loaded, while the WebView mounted only the first 48 cards and offered local 48-item increments. This removes the earlier 175-card render spike without hiding provider content.
+- Added provider-neutral quality labels inferred from item titles (`4K/UHD`, `FHD`, `HEVC`, `HD`, and `SD`) instead of displaying every stream as HD. No provider-specific country, package, or host list is used.
+- Tuned native Media3 buffering to retain a larger live-stream buffer (15-second minimum, 60-second maximum, 8-second rebuffer target) and added playback-state/error logging for repeatable diagnostics.
+- Playback is reaching the provider and native decoder. The tested HD channel was H.264/AAC at 1920x1080; the tested 4K channel was 10-bit HEVC at 3840x2160. The Android emulator's `goldfish` HEVC decoder reported that the 4K format exceeded its capabilities. Even the H.264 HD test recorded 274/274 janky frames, 150 ms median frame time, repeated 55-65-frame skips, and frequent decoder/render state stalls.
+- Therefore the remaining video lag is primarily an emulator codec/GPU limitation, not missing playlist data or the category WebView. A physical Android device is required for a meaningful release-performance test; provider bandwidth and stream uptime must also be measured separately on that device.
+- Confirmed that activation does not require a physical network-interface MAC. Android and the API deterministically derive a locally administered Virtual MAC plus Device Key from the stable installation ID. Both test suites now assert the same exact cross-platform fixture so identifier drift will fail CI.
+- The IPTV-only preview API intentionally runs without `DATABASE_URL`, so `/v1/devices/bootstrap` returns 500 in that limited test process while playlist preview remains available. Real web-to-mobile activation requires the Supabase/PostgreSQL stack and migrations; the displayed Virtual MAC and Device Key are otherwise valid on an emulator.
+- Final verification for this checkpoint: 56 API unit tests passed (2 skipped), 3 API HTTP end-to-end tests passed, all API/admin/web TypeScript checks passed, the web production build generated all 12 routes, Android unit tests and phone/TV debug APK assembly passed, and both embedded UI scripts parsed successfully.
+
+### Next provider compatibility checkpoint
+
+- Test a second Xtream subscription on a different host through the same preview and package browser. Confirm live/VOD/series category totals, far-end category paging, Unicode labels, duplicate names, quality badges, stream URL/container handling, and native playback.
+- Then test one conventional M3U playlist whose server returns a standards-compliant body. Confirm `group-title` classification, duplicate group names separated by media kind, missing logo/title fallbacks, malformed-entry skipping, and bounded paging.
+- Do not claim universal provider compatibility until those tests pass. The current logic is host-neutral and supports Xtream plus standard M3U, but providers can still have nonstandard authentication, HTTP status codes, stream extensions, or private bouquet mappings that require an explicit adapter.
+- Run managed activation end to end with local Supabase/PostgreSQL (device bootstrap -> signed-in web activation -> Android session issuance -> catalog), then repeat on the deployed HTTPS API before release.
+- Run playback on a real ARM Android phone or TV box. Capture startup time, rebuffer count, dropped frames, H.264/HEVC hardware-decoder selection, and behavior on Wi-Fi and mobile data. Keep the 48-card render cap and add server-side search before loading very large libraries on low-memory hardware.
+
+## Second-provider compatibility checkpoint (2026-08-10)
+
+- Tested the second host supplied for this checkpoint. Xtream authentication returned HTTP 200 with an active account and exposed 390 Live, 251 VOD/movie, and 170 Series categories (811 total). The catalog contains extensive Unicode/Arabic names and no duplicate category names within a media kind.
+- The provider's direct `get.php?type=m3u` endpoint returned HTTP 884 with no playlist body. This is provider behavior, not an app parser failure. The credential-bearing M3U input was recognized and routed through the same working Xtream API automatically.
+- Both Android input modes produced an equivalent normalized preview: provider `xtream`, 447 bounded items (150 live, 150 VOD, 147 series), identical category names/IDs, and identical item IDs. No credentials or stream URLs were passed into the WebView.
+- Far-end paging passed across all media kinds: the 390th Live category (`KU| KURDISH KIDS`) returned 10 channels; the 251st VOD category (`WWE مصارعة حرة`) returned 14 movies; the 170th Series category (`DANSK SERIE`) returned 164 series; and a 523-movie Russian category loaded in two pages (300 + 223).
+- The installed Android UI exposed separate package indexes of 390/251/170 rows, fetched the far-end Live category, and loaded all 523 items in the large VOD category while keeping only 48 cards mounted. Direct M3U preview reproduced the same package/index counts.
+- The compatibility test found and fixed a series-detail display defect: episode cards had been written into hidden fallback rows. Episodes now render in the visible provider catalog area, remain capped/batched, and include a Back to all series control. The Danish series detail path returned an episode and the corrected UI displayed it visibly.
+- A representative 720p H.264 live stream from this host reached Media3 `READY`/`isPlaying=true` without a source error. The emulator still reported repeated buffer/render stalls and 148/148 janky frames (300 ms median), confirming the earlier emulator GPU/codec limitation across providers rather than a host-specific catalog problem.
+- After the episode-view fix, the embedded UI scripts parsed and Android unit tests/debug APK assembly passed again. The next remaining provider test is a standards-compliant M3U host; this provider's nonstandard 884 response cannot validate the raw M3U parser itself.

@@ -98,7 +98,9 @@ describe('DevicesService', () => {
     await expect(service.issueSession(userId, first)).rejects.toThrow(
       'Device is not activated',
     );
-    await expect(service.issueSession(userId, second)).resolves.toMatchObject({
+    await expect(
+      service.issueSession(undefined, second),
+    ).resolves.toMatchObject({
       status: 'active',
       sourceType: 'xtream',
     });

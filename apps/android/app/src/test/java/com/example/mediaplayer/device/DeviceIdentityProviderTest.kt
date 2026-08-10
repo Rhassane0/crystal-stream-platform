@@ -15,6 +15,9 @@ class DeviceIdentityProviderTest {
     assertTrue(first.virtualMac.matches(Regex("^(?:[A-F0-9]{2}:){5}[A-F0-9]{2}$")))
     assertTrue(first.deviceKey.matches(Regex("^CS-(?:[A-F0-9]{4}-){3}[A-F0-9]{4}$")))
     assertEquals(0b10, first.virtualMac.substring(0, 2).toInt(16) and 0b11)
+    // Shared contract fixture: the API test asserts the same values.
+    assertEquals("7A:91:BD:DD:7C:EB", first.virtualMac)
+    assertEquals("CS-2705-7720-440B-ABF7", first.deviceKey)
   }
 
   @Test

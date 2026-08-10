@@ -31,6 +31,27 @@ export const iptvCredentialSchema = z.discriminatedUnion('type', [
 
 export type IptvCredential = z.infer<typeof iptvCredentialSchema>;
 
+/**
+ * Many Xtream providers publish a `get.php` URL as their M3U login. Prefer
+ * the structured Xtream API for that URL because it is bounded and supports
+ * series metadata, while retaining ordinary M3U parsing for real playlists.
+ */
+export function xtreamCredentialFromM3u(
+  credential: Extract<IptvCredential, { type: 'm3u' }>,
+): Extract<IptvCredential, { type: 'xtream' }> | undefined {
+  const url = new URL(credential.url);
+  if (!url.pathname.toLowerCase().endsWith('/get.php')) return undefined;
+  const username = url.searchParams.get('username');
+  const password = url.searchParams.get('password');
+  if (!username || !password) return undefined;
+  return {
+    type: 'xtream',
+    host: url.origin,
+    username,
+    password,
+  };
+}
+
 export function canonicalizeCredential(credential: IptvCredential): string {
   if (credential.type === 'xtream') {
     return JSON.stringify({

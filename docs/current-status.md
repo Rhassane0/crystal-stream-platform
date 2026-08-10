@@ -1,8 +1,8 @@
 # Crystal Stream — current project status
 
-Last reviewed: 2026-08-04
-Branch: `codex/device-activation-foundation`
-Status: working prototype and backend foundation; not production-ready and not yet published to the stores.
+Last reviewed: 2026-08-10
+Branch: `main`
+Status: working prototype with validated Xtream/M3U catalog ingestion and Android playback; not production-ready and not yet published to the stores.
 
 ## What has been built
 
@@ -19,11 +19,11 @@ Status: working prototype and backend foundation; not production-ready and not y
 
 - Android project is under `apps/android`; modules are `app`, `tv`, `core:model`, `core:network`, and `core:player`.
 - The Android mobile prototype loads `apps/android/app/src/main/assets/crystal_stream_mobile.html` and injects the device identity into the page.
-- The prototype UI is Arabic-first and demonstrates login choices for Xtream (`username/password/host`), M3U, and direct URL, plus Live TV, Movies, Series, categories, and a player-style screen using fake content.
+- The prototype UI is Arabic-first and accepts Xtream (`username/password/host`) and M3U/direct URL input through native-only provider calls. Valid catalogs are normalized into separate Live TV, Movies, and Series indexes with searchable package browsing, category paging, quality badges, and native Media3 playback.
 - A “subscribe now”/website route is present conceptually so a user without a subscription can purchase on the web.
 - `DeviceIdentityProvider` derives a stable locally-administered virtual MAC and device key from the Android installation identifier. It is designed to remain stable for the same app installation and is covered by unit tests.
 - `MainActivity` bootstraps the device and polls the API for activation/session state. The Android app does not let the customer create or edit provider playlists.
-- Android 15 emulator testing was completed for the prototype UI; real IPTV playback is not implemented yet.
+- Android 15 emulator testing was completed against two real Xtream hosts. Catalog loading, far-end category paging, series episode retrieval, and native live/VOD/episode playback are implemented. The emulator's goldfish codec/GPU path is not a valid release-performance target; real ARM hardware testing remains required.
 
 ### API and business logic
 
@@ -59,9 +59,9 @@ Status: working prototype and backend foundation; not production-ready and not y
 
 - Customer authentication, account recovery, MFA, JWT/session exchange, and authorization guards are not production-complete.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
-- Xtream API integration (auth, live/VOD/series categories, streams, EPG), robust M3U/M3U8 parsing, direct-URL validation, and provider health checks are still pending.
-- Media3/ExoPlayer playback, buffering/error handling, subtitles, audio tracks, favorites/history, and real stream-session enforcement are pending.
-- The current mobile screens use static/fake catalog data; they are not yet connected to a real authenticated playlist response.
+- Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, and provider fallback behavior are implemented. EPG, subtitles, audio tracks, favorites/history, and provider health/circuit-breaker operations still need product completion.
+- Media3/ExoPlayer playback, buffering/error handling, and series episode retrieval are implemented in the Android client. Real stream-session enforcement through the web-to-device activation flow still requires a running Supabase/PostgreSQL/Redis-like deployment and a fulfilled subscription.
+- The mobile catalog is no longer static when a provider preview or managed catalog is available; static rows remain only as an offline/empty fallback.
 - Web checkout, signed/idempotent payment webhooks, refunds, chargebacks, subscription fulfillment, and WhatsApp/email delivery are pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
 - Rate limiting, abuse detection, CSRF/CORS review, request validation hardening, audit logs, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending.
@@ -71,8 +71,9 @@ Status: working prototype and backend foundation; not production-ready and not y
 
 ## Exact next implementation sequence
 
-1. Replace demo auth with real customer authentication and a protected device-session exchange; connect the web activation form and Android app to authenticated API calls, while keeping the fake seed as a test environment.
-2. Implement provider adapters and a real catalog contract (Xtream first, then M3U/direct URL), add Media3 playback, and make the Live TV/Movies/Series UI consume the authenticated playlist instead of static fixtures.
+1. Run managed activation end to end with local Supabase/PostgreSQL: device bootstrap → signed-in web activation → Android session issuance → authenticated catalog.
+2. Test a standards-compliant M3U host in addition to the two validated Xtream hosts, then run the same category/paging/playback matrix on real ARM hardware.
+3. Add server-side search/capacity tests, provider network-policy controls, EPG/subtitle/audio-track support, and remove local debug-preview configuration before release.
 
 After those two steps, implement payments/webhooks and delivery, the admin inventory dashboard, production security/observability/load tests, and then iOS/tvOS/store distribution.
 
@@ -87,6 +88,9 @@ pnpm --filter @iptv/web dev
 $env:ALLOW_DEMO_AUTH="true"
 pnpm --filter @iptv/api dev
 # API: http://localhost:3002
+
+# Optional debug preview uses ignored local TEST_IPTV_* values or the Android
+# Xtream/M3U form; never commit provider credentials.
 
 # Android: open apps/android in Android Studio, start an Android 15 emulator,
 # then run the app module. The emulator reaches the host API at 10.0.2.2:3002.

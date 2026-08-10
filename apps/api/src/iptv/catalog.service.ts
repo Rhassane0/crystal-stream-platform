@@ -3,7 +3,7 @@ import { DatabaseService } from '../database/database.service';
 import { PlayerSession } from '../sessions/player-session-store.service';
 import { CredentialVaultService } from './credential-vault.service';
 import { CatalogSnapshot, SeriesDetail } from './domain/catalog';
-import { IptvCredential } from './domain/credential';
+import { IptvCredential, xtreamCredentialFromM3u } from './domain/credential';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { CatalogCacheService } from './catalog-cache.service';
@@ -42,8 +42,13 @@ export class CatalogService {
   async refreshCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const credential = await this.loadCredential(session);
     try {
-      const snapshot =
+      const m3uXtreamCredential =
         credential.type === 'm3u'
+          ? xtreamCredentialFromM3u(credential)
+          : undefined;
+      const snapshot = m3uXtreamCredential
+        ? await this.xtream.fetchCatalog(m3uXtreamCredential)
+        : credential.type === 'm3u'
           ? await this.m3u.fetchCatalog(credential)
           : credential.type === 'xtream'
             ? await this.xtream.fetchCatalog(credential)
@@ -66,10 +71,16 @@ export class CatalogService {
     seriesId: string,
   ): Promise<SeriesDetail> {
     const credential = await this.loadCredential(session);
-    if (credential.type !== 'xtream') {
+    const xtreamCredential =
+      credential.type === 'm3u'
+        ? xtreamCredentialFromM3u(credential)
+        : credential.type === 'xtream'
+          ? credential
+          : undefined;
+    if (!xtreamCredential) {
       throw new NotFoundException('Series details require an Xtream source');
     }
-    return this.xtream.fetchSeriesDetail(credential, seriesId);
+    return this.xtream.fetchSeriesDetail(xtreamCredential, seriesId);
   }
 
   private async loadCredential(

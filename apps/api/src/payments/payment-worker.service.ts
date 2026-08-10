@@ -1,4 +1,9 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
 import { FulfillmentService } from '../orders/fulfillment.service';
@@ -12,6 +17,9 @@ interface ClaimedEventRow {
 @Injectable()
 export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
+  private readonly logger = new Logger(PaymentWorkerService.name);
+  private stopped = false;
+  private consecutiveFailures = 0;
 
   constructor(
     private readonly database: DatabaseService,
@@ -21,12 +29,14 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (this.config.get<string>('STRIPE_WEBHOOK_SECRET')) {
-      this.timer = setInterval(() => void this.processOnce(), 1_000);
+      this.stopped = false;
+      this.schedule(0);
     }
   }
 
   onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
   }
 
   async processOnce(): Promise<boolean> {
@@ -86,7 +96,10 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
       );
       const order = orderResult.rows[0];
       if (!order) throw new Error('Stripe payment references an unknown order');
-      if (Number(order.amount_minor) !== payment.amountMinor || order.currency !== payment.currency) {
+      if (
+        Number(order.amount_minor) !== payment.amountMinor ||
+        order.currency !== payment.currency
+      ) {
         throw new Error('Stripe payment total does not match the order');
       }
       await client.query(
@@ -95,7 +108,12 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
          values ($1, 'stripe', $2, 'paid', $3, $4, now(), now())
          on conflict (provider, provider_payment_id) do update
            set status = 'paid', paid_at = coalesce(app_private.payments.paid_at, now()), updated_at = now()`,
-        [payment.orderId, payment.paymentId, payment.currency, payment.amountMinor],
+        [
+          payment.orderId,
+          payment.paymentId,
+          payment.currency,
+          payment.amountMinor,
+        ],
       );
       if (order.status !== 'fulfilled') {
         await client.query(
@@ -109,7 +127,45 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
   }
 
   private safeError(error: unknown): string {
-    const message = error instanceof Error ? error.message : 'Payment processing failed';
-    return message.replace(/(sk_|pk_|whsec_|re_)[A-Za-z0-9_]+/g, '[REDACTED]').slice(0, 500);
+    const message =
+      error instanceof Error ? error.message : 'Payment processing failed';
+    return message
+      .replace(/(sk_|pk_|whsec_|re_)[A-Za-z0-9_]+/g, '[REDACTED]')
+      .slice(0, 500);
+  }
+
+  private schedule(delayMs: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => void this.runScheduled(), delayMs);
+  }
+
+  private async runScheduled(): Promise<void> {
+    let nextDelay = 1_000;
+    try {
+      await this.processOnce();
+      this.consecutiveFailures = 0;
+    } catch (error) {
+      this.consecutiveFailures += 1;
+      nextDelay = Math.min(
+        30_000,
+        1_000 * 2 ** Math.min(this.consecutiveFailures - 1, 5),
+      );
+      if (
+        this.consecutiveFailures === 1 ||
+        this.consecutiveFailures % 5 === 0
+      ) {
+        this.logger.warn(
+          `Payment worker unavailable; retrying in ${nextDelay}ms (${this.errorKind(error)})`,
+        );
+      }
+    } finally {
+      this.schedule(nextDelay);
+    }
+  }
+
+  private errorKind(error: unknown): string {
+    if (!error || typeof error !== 'object') return 'unknown_error';
+    const code = 'code' in error ? String(error.code) : undefined;
+    return code?.replace(/[^A-Z0-9_-]/gi, '').slice(0, 40) || 'worker_error';
   }
 }
