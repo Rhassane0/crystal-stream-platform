@@ -41,4 +41,32 @@ class BackendApiClientTest {
     assertEquals(1, catalog.categories.size)
     assertEquals("Channel 10", catalog.items.single().title)
   }
+
+  @Test
+  fun `catalog search is encoded and scoped to the requested kind`() {
+    var requestedKind: String? = null
+    var requestedSearch: String? = null
+    val client = OkHttpClient.Builder()
+      .addInterceptor { chain ->
+        requestedKind = chain.request().url.queryParameter("kind")
+        requestedSearch = chain.request().url.queryParameter("search")
+        Response.Builder()
+          .request(chain.request())
+          .protocol(Protocol.HTTP_1_1)
+          .code(200)
+          .message("OK")
+          .body("{\"provider\":\"xtream\",\"fetchedAt\":\"2026-08-10T12:00:00.000Z\"}".toResponseBody("application/json".toMediaType()))
+          .build()
+      }
+      .build()
+
+    val arabicMovies = "\u0623\u0641\u0644\u0627\u0645 \u0639\u0631\u0628\u064a\u0629"
+    BackendApiClient(
+      "https://api.example",
+      client = client,
+    ).getCatalog("player-token", kind = "vod", search = "  $arabicMovies  ")
+
+    assertEquals("vod", requestedKind)
+    assertEquals(arabicMovies, requestedSearch)
+  }
 }

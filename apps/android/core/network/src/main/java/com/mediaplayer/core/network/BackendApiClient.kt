@@ -66,9 +66,10 @@ class BackendApiClient(
     offset: Int = 0,
     limit: Int = 300,
     categoryId: String? = null,
+    search: String? = null,
   ): CatalogSnapshot =
     getJson(
-      catalogPath(kind, offset, limit, categoryId),
+      catalogPath(kind, offset, limit, categoryId, search),
       CatalogSnapshot.serializer(),
       playerSessionToken,
       CATALOG_TIMEOUT_SECONDS,
@@ -254,12 +255,14 @@ class BackendApiClient(
     offset: Int,
     limit: Int,
     categoryId: String?,
+    search: String?,
   ): String {
     val query = buildList {
       if (kind != null) add("kind=${encodeQueryValue(kind)}")
       add("offset=$offset")
       add("limit=$limit")
       if (categoryId != null) add("categoryId=${encodeQueryValue(categoryId)}")
+      if (!search.isNullOrBlank()) add("search=${encodeQueryValue(search.trim())}")
     }.joinToString("&")
     return "/v1/device-sessions/catalog?$query"
   }

@@ -54,6 +54,11 @@ export class IptvCatalogQueryDto {
   categoryId?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  search?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)

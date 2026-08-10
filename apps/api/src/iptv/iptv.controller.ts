@@ -182,6 +182,7 @@ export class IptvController {
     @Query() query: IptvCatalogQueryDto,
   ) {
     const catalog = await this.catalog.getCatalog(request.playerSession!);
+    const search = this.normalizeSearch(query.search);
     const kinds = query.kind
       ? [query.kind]
       : (['live', 'vod', 'series'] as const);
@@ -189,7 +190,8 @@ export class IptvController {
       const matching = catalog.items.filter(
         (item) =>
           item.kind === kind &&
-          (!query.categoryId || item.categoryId === query.categoryId),
+          (!query.categoryId || item.categoryId === query.categoryId) &&
+          (!search || this.matchesSearch(item, search)),
       );
       return {
         total: matching.length,
@@ -197,12 +199,17 @@ export class IptvController {
       };
     });
     const items = itemsByKind.flatMap((page) => page.items);
+    const matchingCategoryKeys = new Set(
+      items.map((item) => `${item.kind}:${item.categoryId ?? ''}`),
+    );
     return {
       ...catalog,
       categories: catalog.categories.filter(
         (category) =>
           kinds.includes(category.kind) &&
-          (!query.categoryId || category.id === query.categoryId),
+          (!query.categoryId || category.id === query.categoryId) &&
+          (!search ||
+            matchingCategoryKeys.has(`${category.kind}:${category.id}`)),
       ),
       items,
       offset: query.offset,
@@ -212,6 +219,21 @@ export class IptvController {
         (page) => query.offset + query.limit < page.total,
       ),
     };
+  }
+
+  private normalizeSearch(value?: string): string | undefined {
+    const normalized = value?.trim().normalize('NFKC').toLocaleLowerCase();
+    return normalized || undefined;
+  }
+
+  private matchesSearch(
+    item: CatalogSnapshot['items'][number],
+    search: string,
+  ): boolean {
+    return `${item.title} ${item.description ?? ''} ${item.year ?? ''}`
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .includes(search);
   }
 
   @Get('catalog/series/:seriesId')

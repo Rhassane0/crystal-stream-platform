@@ -374,7 +374,16 @@ class MainActivity : ComponentActivity() {
     showCatalogStatusPayload(catalog, "onCatalogPageLoaded")
   }
 
-  private fun showCatalogStatusPayload(catalog: CatalogSnapshot, callback: String) {
+  private fun showCatalogSearchStatus(catalog: CatalogSnapshot, query: String) {
+    catalogItems = (catalogItems.values + catalog.items).associateBy(CatalogItem::id)
+    showCatalogStatusPayload(catalog, "onCatalogSearchLoaded", query)
+  }
+
+  private fun showCatalogStatusPayload(
+    catalog: CatalogSnapshot,
+    callback: String,
+    search: String? = null,
+  ) {
     val categories = JSONArray().apply {
       catalog.categories.forEach { category ->
         put(JSONObject().apply {
@@ -400,6 +409,7 @@ class MainActivity : ComponentActivity() {
     }
     val payload = JSONObject().apply {
       put("provider", catalog.provider)
+      put("managed", playerSessionToken != null)
       put("categories", categories)
       put("items", items)
       put("offset", catalog.offset)
@@ -408,7 +418,8 @@ class MainActivity : ComponentActivity() {
       put("hasMore", catalog.hasMore)
     }.toString()
     mainHandler.post {
-      webView.evaluateJavascript("window.$callback && window.$callback($payload)", null)
+      val suffix = if (search == null) "" else ",${JSONObject.quote(search)}"
+      webView.evaluateJavascript("window.$callback && window.$callback($payload$suffix)", null)
     }
   }
 
@@ -471,6 +482,32 @@ class MainActivity : ComponentActivity() {
           mainHandler.post {
             webView.evaluateJavascript(
               "window.onCatalogPageFailed && window.onCatalogPageFailed(${JSONObject.quote(previewErrorMessage(error))})",
+              null,
+            )
+          }
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun searchCatalog(kind: String, query: String, offset: Int) {
+      if (kind !in setOf("live", "vod", "series") || offset < 0) return
+      val normalized = query.trim()
+      if (normalized.isEmpty()) return
+      val token = playerSessionToken ?: return
+      networkExecutor.execute {
+        try {
+          val result = api.getCatalog(token, kind, offset, 300, null, normalized)
+          showCatalogSearchStatus(result, normalized)
+        } catch (error: Exception) {
+          Log.w(
+            LOG_TAG,
+            "Catalog search failed (${error::class.java.simpleName}, status=" +
+              ((error as? ApiException)?.statusCode?.toString() ?: "none") + ")",
+          )
+          mainHandler.post {
+            webView.evaluateJavascript(
+              "window.onCatalogSearchFailed && window.onCatalogSearchFailed(${JSONObject.quote(previewErrorMessage(error))})",
               null,
             )
           }

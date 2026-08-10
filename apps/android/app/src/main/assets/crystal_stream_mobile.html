@@ -75,6 +75,11 @@
         .package-search{display:flex;align-items:center;gap:9px;margin-top:15px;padding:11px 13px;border:1px solid #243D5C;border-radius:13px;background:#07111F}
         .package-search:focus-within{border-color:#C5A059;box-shadow:0 0 0 3px rgba(197,160,89,.08)}
         .package-search input{width:100%;background:transparent;color:#fff;font-size:12px;outline:none}
+        .catalog-search{position:relative;display:flex;align-items:center;gap:9px;margin-top:12px;padding:10px 12px;border:1px solid #243D5C;border-radius:12px;background:rgba(7,17,31,.88)}
+        .catalog-search:focus-within{border-color:#C5A059;box-shadow:0 0 0 3px rgba(197,160,89,.08)}
+        .catalog-search input{width:100%;min-width:0;background:transparent;color:#fff;font-size:11px;outline:none}
+        .catalog-search-state{min-height:14px;margin-top:6px;color:#7B93B0;font-size:9px}
+        .catalog-search-state.error{color:#FCA5A5}
         .package-sort{padding:7px 11px;border:1px solid #243D5C;border-radius:9px;color:#7B93B0;background:#091727;font-size:9px;font-weight:700}
         .package-sort.active{border-color:rgba(197,160,89,.55);color:#E8C97A;background:rgba(197,160,89,.1)}
         .package-list{flex:1;overflow-y:auto;padding:10px 14px 105px;scrollbar-width:none}.package-list::-webkit-scrollbar{display:none}
@@ -280,6 +285,11 @@
                         <div class="library-stat"><strong id="package-category-total">0</strong><span>packages</span></div>
                         <div class="library-stat"><strong id="package-loaded-total">0</strong><span>loaded</span></div>
                     </div>
+                    <label class="catalog-search">
+                        <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="16"></span>
+                        <input id="catalog-search-input" type="search" placeholder="Search loaded and server catalog" autocomplete="off" oninput="onCatalogSearch(this.value)">
+                    </label>
+                    <p id="catalog-search-state" class="catalog-search-state"></p>
                     <button id="package-open-button" type="button" class="library-open" onclick="openPackageBrowser()">
                         <span>Browse and search every package</span>
                         <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span>
@@ -472,6 +482,7 @@
         selectedCatalogCategory = null;
         activeSeriesEpisodes = null;
         activeSeriesTitle = '';
+        resetCatalogSearch();
         featuredCatalogItem = null;
         loadingCatalogCategories.clear();
         closePackageBrowser();
@@ -590,6 +601,11 @@
     let catalogItemLimit = 48;
     let activeSeriesEpisodes = null;
     let activeSeriesTitle = '';
+    let catalogSearchQuery = '';
+    let catalogSearchItems = null;
+    let catalogSearchTotal = 0;
+    let catalogSearchHasMore = false;
+    let catalogSearchTimer = null;
     const loadingCatalogCategories = new Set();
     const packageCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sectionContent = {
@@ -636,6 +652,7 @@
         catalogItemLimit = 48;
         activeSeriesEpisodes = null;
         activeSeriesTitle = '';
+        resetCatalogSearch();
         updateHomeHero(catalog.items.filter(item => item.kind === 'vod' || item.kind === 'series'));
         renderCurrentSection();
         setCatalogCount(catalog.items.length);
@@ -672,9 +689,112 @@
 
     function catalogItemsForSection(screen) {
         if (!providerCatalog) return [];
-        if (screen === 'home') return providerCatalog.items;
+        const source = catalogSearchItems || providerCatalog.items;
+        if (screen === 'home') return source;
         const kind = catalogKindForSection(screen);
-        return providerCatalog.items.filter(item => !kind || item.kind === kind);
+        return source.filter(item => !kind || item.kind === kind);
+    }
+
+    function normalizeCatalogSearch(value) {
+        return String(value || '').trim().normalize('NFKC').toLocaleLowerCase();
+    }
+
+    function matchesCatalogSearch(item, query) {
+        return normalizeCatalogSearch(`${item.title || ''} ${item.description || ''} ${item.year || ''}`).includes(query);
+    }
+
+    function resetCatalogSearch() {
+        if (catalogSearchTimer) clearTimeout(catalogSearchTimer);
+        catalogSearchTimer = null;
+        catalogSearchQuery = '';
+        catalogSearchItems = null;
+        catalogSearchTotal = 0;
+        catalogSearchHasMore = false;
+        const input = document.getElementById('catalog-search-input');
+        const state = document.getElementById('catalog-search-state');
+        if (input) input.value = '';
+        if (state) {
+            state.textContent = '';
+            state.classList.remove('error');
+        }
+    }
+
+    function onCatalogSearch(value) {
+        if (!providerCatalog) return;
+        if (catalogSearchTimer) clearTimeout(catalogSearchTimer);
+        catalogSearchTimer = null;
+        const query = normalizeCatalogSearch(value);
+        catalogSearchQuery = query;
+        catalogItemLimit = 48;
+        selectedCatalogCategory = null;
+        activeSeriesEpisodes = null;
+        activeSeriesTitle = '';
+        const state = document.getElementById('catalog-search-state');
+        state.classList.remove('error');
+        if (!query) {
+            catalogSearchItems = null;
+            catalogSearchTotal = 0;
+            catalogSearchHasMore = false;
+            state.textContent = '';
+            renderCurrentSection();
+            return;
+        }
+        if (query.length < 2) {
+            catalogSearchItems = [];
+            catalogSearchTotal = 0;
+            catalogSearchHasMore = false;
+            state.textContent = 'Enter at least 2 characters.';
+            renderCurrentSection();
+            return;
+        }
+
+        const kind = catalogKindForSection(currentSection);
+        const localMatches = providerCatalog.items.filter(item =>
+            (!kind || item.kind === kind) && matchesCatalogSearch(item, query));
+        catalogSearchItems = localMatches;
+        catalogSearchTotal = localMatches.length;
+        catalogSearchHasMore = false;
+        state.textContent = providerCatalog.managed
+            ? `Searching the complete ${kind} catalog…`
+            : `${localMatches.length.toLocaleString()} matches in the loaded preview`;
+        renderCurrentSection();
+
+        if (providerCatalog.managed && kind && window.CrystalPlayer && typeof window.CrystalPlayer.searchCatalog === 'function') {
+            catalogSearchTimer = setTimeout(() => {
+                window.CrystalPlayer.searchCatalog(kind, query, 0);
+            }, 300);
+        }
+    }
+
+    window.onCatalogSearchLoaded = function(result, query) {
+        if (!result || normalizeCatalogSearch(query) !== catalogSearchQuery) return;
+        const offset = Number(result.offset) || 0;
+        const existing = offset > 0 && Array.isArray(catalogSearchItems) ? catalogSearchItems : [];
+        const merged = new Map(existing.map(item => [item.id, item]));
+        (result.items || []).forEach(item => merged.set(item.id, item));
+        catalogSearchItems = [...merged.values()];
+        const catalogItems = new Map((providerCatalog.items || []).map(item => [item.id, item]));
+        (result.items || []).forEach(item => catalogItems.set(item.id, item));
+        providerCatalog.items = [...catalogItems.values()];
+        catalogSearchTotal = Number(result.total) || catalogSearchItems.length;
+        catalogSearchHasMore = Boolean(result.hasMore);
+        const state = document.getElementById('catalog-search-state');
+        state.classList.remove('error');
+        state.textContent = `${catalogSearchTotal.toLocaleString()} matches • ${catalogSearchItems.length.toLocaleString()} loaded`;
+        renderCurrentSection();
+    };
+
+    window.onCatalogSearchFailed = function(message) {
+        const state = document.getElementById('catalog-search-state');
+        state.textContent = message || 'Catalog search is temporarily unavailable.';
+        state.classList.add('error');
+    };
+
+    function loadMoreCatalogSearch() {
+        const kind = catalogKindForSection(currentSection);
+        if (!catalogSearchQuery || !catalogSearchHasMore || !providerCatalog.managed || !kind) return;
+        document.getElementById('catalog-search-state').textContent = 'Loading more matches…';
+        window.CrystalPlayer.searchCatalog(kind, catalogSearchQuery, catalogSearchItems.length);
     }
 
     function updateHomeHero(items) {
@@ -790,6 +910,7 @@
     }
 
     function selectCatalogCategory(category) {
+        resetCatalogSearch();
         activeSeriesEpisodes = null;
         activeSeriesTitle = '';
         selectedCatalogCategory = category ? category.id : null;
@@ -957,6 +1078,35 @@
         const filtered = selectedCatalogCategory
             ? items.filter(item => item.categoryId === selectedCatalogCategory)
             : items;
+        if (catalogSearchQuery) {
+            if (filtered.length === 0) {
+                groups.innerHTML = '<p class="catalog-empty">No channels or titles match this search.</p>';
+                setCatalogCount(0);
+                return;
+            }
+            const visible = filtered.slice(0, catalogItemLimit);
+            appendCatalogGroup(
+                groups,
+                `Search results for “${catalogSearchQuery}”`,
+                visible,
+                catalogKindForSection(currentSection),
+                null,
+                catalogSearchTotal || filtered.length,
+                filtered.length > visible.length,
+                renderCurrentSection,
+                false,
+            );
+            if (catalogSearchHasMore) {
+                const more = document.createElement('button');
+                more.type = 'button';
+                more.className = 'library-open mx-5 mb-7';
+                more.innerHTML = '<span>Load the next server results</span><span aria-hidden="true">+</span>';
+                more.addEventListener('click', loadMoreCatalogSearch);
+                groups.appendChild(more);
+            }
+            setCatalogCount(catalogSearchTotal || filtered.length, catalogKindForSection(currentSection));
+            return;
+        }
         if (filtered.length === 0) {
             groups.innerHTML = '<p class="catalog-empty">لا توجد عناصر في هذا التصنيف.</p>';
             setCatalogCount(0);
@@ -1009,7 +1159,7 @@
         setCatalogCount(filtered.length, kind);
     }
 
-    function appendCatalogGroup(container, title, items, kind, categoryId, nextOffset, hasLocalMore = false, onLocalMore = null) {
+    function appendCatalogGroup(container, title, items, kind, categoryId, nextOffset, hasLocalMore = false, onLocalMore = null, allowProviderPaging = true) {
         const group = document.createElement('section');
         group.className = 'catalog-group';
         const heading = document.createElement('h2');
@@ -1033,7 +1183,7 @@
             });
             controls.appendChild(localMore);
         }
-        const canPageGroup = kind !== 'episode'
+        const canPageGroup = allowProviderPaging && kind !== 'episode'
             && (categoryId || (providerCatalog && providerCatalog.total > providerCatalog.items.length));
         if (providerCatalog && providerCatalog.hasMore && canPageGroup && window.CrystalPlayer && typeof window.CrystalPlayer.loadCatalogPage === 'function') {
             const more = document.createElement('button');
@@ -1134,6 +1284,7 @@
 
     function switchNav(el, screen) {
         closePackageBrowser();
+        resetCatalogSearch();
         document.querySelectorAll('.bot-nav-item').forEach(item => item.classList.remove('active'));
         el.classList.add('active');
         currentSection = screen;
@@ -1207,8 +1358,9 @@
 
     function openSearch() {
         if (providerCatalog && catalogKindForSection(currentSection)) {
-            openPackageBrowser();
-            setTimeout(() => document.getElementById('package-search-input').focus(), 180);
+            const toolbar = document.getElementById('package-toolbar');
+            toolbar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setTimeout(() => document.getElementById('catalog-search-input').focus(), 180);
             return;
         }
         alert('افتح أحد أقسام القنوات أو الأفلام أو المسلسلات للبحث في جميع الباقات.');

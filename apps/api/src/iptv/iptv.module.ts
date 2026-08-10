@@ -15,6 +15,7 @@ import { CatalogQueueService } from './catalog-queue.service';
 import { CatalogWorkerService } from './catalog-worker.service';
 import { CatalogSyncRunService } from './catalog-sync-run.service';
 import { ProviderCircuitBreakerService } from './provider-circuit-breaker.service';
+import { ProviderUrlPolicyService } from './provider-url-policy.service';
 
 @Module({
   imports: [SessionsModule],
@@ -31,6 +32,7 @@ import { ProviderCircuitBreakerService } from './provider-circuit-breaker.servic
     CatalogWorkerService,
     CatalogSyncRunService,
     ProviderCircuitBreakerService,
+    ProviderUrlPolicyService,
     { provide: XTREAM_FETCHER, useValue: globalThis.fetch },
     { provide: M3U_FETCHER, useValue: globalThis.fetch },
   ],

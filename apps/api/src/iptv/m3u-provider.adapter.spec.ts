@@ -1,7 +1,20 @@
 import { PayloadTooLargeException } from '@nestjs/common';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
+import { ProviderCircuitBreakerService } from './provider-circuit-breaker.service';
+import { ProviderUrlPolicyService } from './provider-url-policy.service';
 
 describe('M3uProviderAdapter', () => {
+  const urlPolicy = {
+    assertAllowed: jest.fn(async (input: string | URL) =>
+      input instanceof URL ? input : new URL(input),
+    ),
+  } as unknown as ProviderUrlPolicyService;
+  const adapter = (fetcher: typeof fetch) =>
+    new M3uProviderAdapter(
+      fetcher,
+      new ProviderCircuitBreakerService(),
+      urlPolicy,
+    );
   const credential = {
     type: 'm3u' as const,
     url: 'https://provider.example/playlist.m3u',
@@ -21,9 +34,7 @@ describe('M3uProviderAdapter', () => {
       async () => new Response(playlist, { status: 200 }),
     );
 
-    const catalog = await new M3uProviderAdapter(fetcher).fetchCatalog(
-      credential,
-    );
+    const catalog = await adapter(fetcher).fetchCatalog(credential);
 
     expect(catalog.provider).toBe('m3u');
     expect(catalog.categories).toEqual([
@@ -57,9 +68,7 @@ describe('M3uProviderAdapter', () => {
       async () => new Response(playlist, { status: 200 }),
     );
 
-    const catalog = await new M3uProviderAdapter(fetcher).fetchCatalog(
-      credential,
-    );
+    const catalog = await adapter(fetcher).fetchCatalog(credential);
 
     expect(catalog.categories).toEqual([
       { id: 'Premium', name: 'Premium', kind: 'live', itemCount: 1 },
@@ -76,7 +85,7 @@ describe('M3uProviderAdapter', () => {
         }),
     );
     await expect(
-      new M3uProviderAdapter(fetcher).fetchCatalog(credential),
+      adapter(fetcher).fetchCatalog(credential),
     ).rejects.toBeInstanceOf(PayloadTooLargeException);
   });
 });

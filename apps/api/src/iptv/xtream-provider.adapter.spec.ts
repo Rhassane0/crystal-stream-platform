@@ -1,6 +1,19 @@
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
+import { ProviderCircuitBreakerService } from './provider-circuit-breaker.service';
+import { ProviderUrlPolicyService } from './provider-url-policy.service';
 
 describe('XtreamProviderAdapter', () => {
+  const urlPolicy = {
+    assertAllowed: jest.fn(async (input: string | URL) =>
+      input instanceof URL ? input : new URL(input),
+    ),
+  } as unknown as ProviderUrlPolicyService;
+  const adapter = (fetcher: typeof fetch) =>
+    new XtreamProviderAdapter(
+      fetcher,
+      new ProviderCircuitBreakerService(),
+      urlPolicy,
+    );
   const credential = {
     type: 'xtream' as const,
     host: 'https://provider.example',
@@ -46,9 +59,7 @@ describe('XtreamProviderAdapter', () => {
       );
     });
 
-    const catalog = await new XtreamProviderAdapter(fetcher).fetchCatalog(
-      credential,
-    );
+    const catalog = await adapter(fetcher).fetchCatalog(credential);
 
     expect(actions).toEqual(
       expect.arrayContaining([
@@ -102,9 +113,9 @@ describe('XtreamProviderAdapter', () => {
         ),
       ),
     );
-    await expect(
-      new XtreamProviderAdapter(fetcher).validateCredential(credential),
-    ).resolves.toBe(false);
+    await expect(adapter(fetcher).validateCredential(credential)).resolves.toBe(
+      false,
+    );
   });
 
   it('pages one provider category and reports its complete item count', async () => {
@@ -130,7 +141,7 @@ describe('XtreamProviderAdapter', () => {
       );
     });
 
-    const page = await new XtreamProviderAdapter(fetcher).fetchCatalogPage(
+    const page = await adapter(fetcher).fetchCatalogPage(
       credential,
       'vod',
       '22',
@@ -175,7 +186,7 @@ describe('XtreamProviderAdapter', () => {
     });
 
     await expect(
-      new XtreamProviderAdapter(fetcher).fetchSeriesDetail(credential, '30'),
+      adapter(fetcher).fetchSeriesDetail(credential, '30'),
     ).resolves.toEqual({
       seriesId: '30',
       episodes: [

@@ -240,6 +240,54 @@ describe('IptvController debug preview', () => {
     ]);
   });
 
+  it('searches titles and metadata before applying the bounded page', async () => {
+    catalog.getCatalog.mockResolvedValue({
+      ...snapshot,
+      categories: [
+        { id: 'live-1', name: 'News', kind: 'live' as const },
+        { id: 'live-2', name: 'Sports', kind: 'live' as const },
+      ],
+      items: [
+        {
+          id: '1',
+          title: 'Al Jazeera HD',
+          kind: 'live' as const,
+          categoryId: 'live-1',
+        },
+        {
+          id: '2',
+          title: 'Sports One',
+          kind: 'live' as const,
+          categoryId: 'live-2',
+          description: 'Arabic commentary',
+        },
+        {
+          id: '3',
+          title: 'Morning News',
+          kind: 'live' as const,
+          categoryId: 'live-1',
+          year: '2026',
+        },
+      ],
+    });
+
+    const result = await controller.getCatalog({ playerSession: {} } as never, {
+      kind: 'live',
+      offset: 0,
+      limit: 1,
+      search: '  ARABIC  ',
+    });
+
+    expect(result.items).toEqual([
+      expect.objectContaining({ id: '2', title: 'Sports One' }),
+    ]);
+    expect(result.total).toBe(1);
+    expect(result.hasMore).toBe(false);
+    expect(result.categories).toEqual([
+      { id: 'live-2', name: 'Sports', kind: 'live' },
+    ]);
+  });
+
   it('cannot be enabled in production', async () => {
     const previous = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';

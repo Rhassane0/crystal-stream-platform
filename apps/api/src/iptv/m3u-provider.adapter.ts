@@ -12,6 +12,7 @@ import {
 } from './domain/catalog';
 import { IptvCredential } from './domain/credential';
 import { ProviderCircuitBreakerService } from './provider-circuit-breaker.service';
+import { ProviderUrlPolicyService } from './provider-url-policy.service';
 
 type Fetcher = typeof fetch;
 
@@ -25,6 +26,7 @@ export class M3uProviderAdapter {
     @Inject(M3U_FETCHER)
     private readonly fetcher: Fetcher = globalThis.fetch,
     private readonly circuitBreaker: ProviderCircuitBreakerService = new ProviderCircuitBreakerService(),
+    private readonly urlPolicy: ProviderUrlPolicyService = new ProviderUrlPolicyService(),
   ) {}
 
   async fetchCatalog(
@@ -67,6 +69,7 @@ export class M3uProviderAdapter {
   }
 
   private async download(url: string): Promise<string> {
+    await this.urlPolicy.assertAllowed(url);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
     try {

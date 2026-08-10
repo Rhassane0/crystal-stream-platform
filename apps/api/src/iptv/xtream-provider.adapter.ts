@@ -11,6 +11,7 @@ import {
   SeriesDetail,
 } from './domain/catalog';
 import { ProviderCircuitBreakerService } from './provider-circuit-breaker.service';
+import { ProviderUrlPolicyService } from './provider-url-policy.service';
 
 type Fetcher = typeof fetch;
 
@@ -59,6 +60,7 @@ export class XtreamProviderAdapter {
     @Inject(XTREAM_FETCHER)
     private readonly fetcher: Fetcher = globalThis.fetch,
     private readonly circuitBreaker: ProviderCircuitBreakerService = new ProviderCircuitBreakerService(),
+    private readonly urlPolicy: ProviderUrlPolicyService = new ProviderUrlPolicyService(),
   ) {}
 
   async fetchCatalog(
@@ -336,6 +338,7 @@ export class XtreamProviderAdapter {
     for (const [name, value] of Object.entries(parameters)) {
       url.searchParams.set(name, value);
     }
+    await this.urlPolicy.assertAllowed(url);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60_000);
     try {

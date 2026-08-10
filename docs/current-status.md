@@ -1,6 +1,6 @@
 # Crystal Stream — current project status
 
-Last reviewed: 2026-08-10
+Last reviewed: 2026-08-11
 Branch: `main`
 Status: working prototype with validated Xtream/M3U catalog ingestion and Android playback; not production-ready and not yet published to the stores.
 
@@ -59,12 +59,12 @@ Status: working prototype with validated Xtream/M3U catalog ingestion and Androi
 
 - Customer authentication, account recovery, MFA, JWT/session exchange, and authorization guards are not production-complete.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
-- Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, and provider fallback behavior are implemented. EPG, subtitles, audio tracks, favorites/history, and provider health/circuit-breaker operations still need product completion.
+- Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, bounded authenticated title/metadata search, and provider fallback behavior are implemented. EPG, subtitles, audio tracks, favorites/history, and provider health/circuit-breaker operations still need product completion.
 - Media3/ExoPlayer playback, buffering/error handling, and series episode retrieval are implemented in the Android client. Real stream-session enforcement through the web-to-device activation flow still requires a running Supabase/PostgreSQL/Redis-like deployment and a fulfilled subscription.
 - The mobile catalog is no longer static when a provider preview or managed catalog is available; static rows remain only as an offline/empty fallback.
 - Web checkout, signed/idempotent payment webhooks, refunds, chargebacks, subscription fulfillment, and WhatsApp/email delivery are pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
-- Rate limiting, abuse detection, CSRF/CORS review, request validation hardening, audit logs, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending.
+- Rate limiting, abuse detection, CSRF/CORS review, request validation hardening, audit logs, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending. Provider URL checks reject private/loopback/link-local targets by default; an outbound firewall is still required to cover DNS rebinding and deployment-level egress policy.
 - Arabic/English runtime i18n, accessibility, RTL QA, and Android TV remote-focus navigation need completion.
 - iOS/tvOS projects, signing, entitlements, App Store/Apple TV packaging, store review, and direct-download policy decisions are pending.
 - Copyright/licensing evidence, payment-provider approval, privacy policy, retention policy, and final legal/support copy must be completed before accepting real payments or content.
@@ -73,7 +73,7 @@ Status: working prototype with validated Xtream/M3U catalog ingestion and Androi
 
 1. Run managed activation end to end with local Supabase/PostgreSQL: device bootstrap → signed-in web activation → Android session issuance → authenticated catalog.
 2. Test a standards-compliant M3U host in addition to the two validated Xtream hosts, then run the same category/paging/playback matrix on real ARM hardware.
-3. Add server-side search/capacity tests, provider network-policy controls, EPG/subtitle/audio-track support, and remove local debug-preview configuration before release.
+3. Add server-side search capacity/load tests, a deployment egress firewall, EPG/subtitle/audio-track support, and remove local debug-preview configuration before release.
 
 After those two steps, implement payments/webhooks and delivery, the admin inventory dashboard, production security/observability/load tests, and then iOS/tvOS/store distribution.
 
