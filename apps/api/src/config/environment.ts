@@ -35,7 +35,10 @@ const environmentSchema = z
     SUPABASE_URL: z.url().default('http://127.0.0.1:54321'),
     SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
     SUPABASE_SECRET_KEY: z.string().optional(),
-    SUPABASE_JWT_SECRET: z.string().min(32).optional(),
+    SUPABASE_JWT_SECRET: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(32).optional(),
+    ),
     SUPABASE_JWKS_URL: z.url().optional(),
     IPTV_ENCRYPTION_KEY: z.string().optional(),
     IPTV_FINGERPRINT_KEY: z.string().optional(),

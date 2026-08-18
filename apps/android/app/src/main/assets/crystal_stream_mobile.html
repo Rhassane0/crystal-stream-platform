@@ -4,12 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CRYSTAL STREAM - APP</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://code.iconify.design/3/3.1.0/iconify.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config={theme:{extend:{colors:{'cs-bg':'#070E1A','cs-deep':'#0A1628','cs-card':'#0D1D33','cs-card-h':'#112640','cs-bdr':'#1A3050','cs-bdr-l':'#243D5C','cs-gold':'#C5A059','cs-gold-l':'#E8C97A','cs-gold-d':'#9A7B3E','cs-blue':'#2A5082','cs-txt':'#E2E8F0','cs-mut':'#7B93B0','cs-mut-d':'#4A6380'},fontFamily:{'taj':['Tajawal','sans-serif'],'inter':['Inter','sans-serif']}}}}
-    </script>
+    <link href="crystal_stream_mobile.tailwind.css" rel="stylesheet">
+    <script defer src="https://code.iconify.design/3/3.1.0/iconify.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         body{font-family:'Tajawal',sans-serif;background:#050a13 !important;color:#E2E8F0;overflow:hidden}
         .cr-wrap{display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
@@ -26,11 +23,11 @@
         
         /* SPLASH SCREEN */
         #splash-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
-        .splash-logo{animation:logoIn 5s ease-out forwards;border-radius:12px}
-        @keyframes logoIn{0%,50%{transform:rotateY(90deg) scale(.4);opacity:0;filter:brightness(3)}65%{transform:rotateY(-8deg) scale(1.1);opacity:1;filter:brightness(1.5)}78%{transform:rotateY(4deg) scale(1);opacity:1;filter:brightness(1)}85%,100%{transform:rotateY(0) scale(1);opacity:1;filter:brightness(1)}}
-        .splash-line{animation:goldLine 5s ease-out forwards;transform-origin:center;opacity:0}
+        .splash-logo{animation:logoIn 1.35s ease-out forwards;border-radius:12px}
+        @keyframes logoIn{0%,18%{transform:rotateY(90deg) scale(.4);opacity:0;filter:brightness(3)}48%{transform:rotateY(-8deg) scale(1.1);opacity:1;filter:brightness(1.5)}72%{transform:rotateY(4deg) scale(1);opacity:1;filter:brightness(1)}85%,100%{transform:rotateY(0) scale(1);opacity:1;filter:brightness(1)}}
+        .splash-line{animation:goldLine 1.35s ease-out forwards;transform-origin:center;opacity:0}
         @keyframes goldLine{0%,65%{transform:scaleX(0);opacity:0}80%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:1}}
-        .splash-text{animation:textIn 5s ease-out forwards;opacity:0}
+        .splash-text{animation:textIn 1.35s ease-out forwards;opacity:0}
         @keyframes textIn{0%,60%{opacity:0;transform:translateY(12px);letter-spacing:.5em}80%{opacity:1;transform:translateY(0);letter-spacing:.3em}100%{opacity:1;transform:translateY(0);letter-spacing:.3em}}
         
         /* STATUS BAR */
@@ -105,6 +102,19 @@
         /* PLAYER OVERLAY */
         .player-overlay{position:absolute;inset:0;background:#000;z-index:90;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .3s}
         .player-overlay.active{opacity:1;visibility:visible}
+
+        /* Refined mobile shell and settings surface. */
+        .phone-frame{box-shadow:0 0 0 1px rgba(197,160,89,.08),0 20px 70px rgba(0,0,0,.82),0 0 55px rgba(42,80,130,.12)}
+        .app-content{padding-bottom:30px;scroll-behavior:smooth}
+        .app-hero{height:390px}.app-hero-img{filter:brightness(.82) saturate(1.08)}
+        .app-hero-gr{background:linear-gradient(to top,#070E1A 2%,rgba(7,14,26,.12) 48%,rgba(7,14,26,.88) 100%)}
+        .row-card{border-color:rgba(197,160,89,.18);box-shadow:0 8px 20px rgba(0,0,0,.18)}
+        .row-card:active{transform:scale(.96)}
+        .bot-nav{height:78px;padding:8px 8px 13px;border-top-color:rgba(197,160,89,.2);background:linear-gradient(180deg,rgba(9,21,37,.92),rgba(5,12,22,.98));backdrop-filter:blur(18px);box-shadow:0 -12px 35px rgba(0,0,0,.2)}
+        .bot-nav-item{min-width:62px;padding:7px 10px;border:1px solid transparent;gap:3px}.bot-nav-item span{font-size:9px}.bot-nav-item.active{border-color:rgba(197,160,89,.28);background:rgba(197,160,89,.1);box-shadow:0 5px 18px rgba(197,160,89,.08)}.bot-nav-item.active .iconify{filter:drop-shadow(0 0 7px rgba(232,201,122,.4));transform:translateY(-1px)}
+        .settings-panel{padding:24px 18px 125px}.settings-hero{position:relative;padding:20px 18px 21px;margin-bottom:14px;border:1px solid rgba(197,160,89,.24);border-radius:21px;overflow:hidden;background:radial-gradient(circle at 90% 0,rgba(197,160,89,.2),transparent 45%),linear-gradient(145deg,#10233B,#091525)}.settings-hero::after{content:"";position:absolute;right:-32px;bottom:-54px;width:140px;height:140px;border:1px solid rgba(197,160,89,.2);border-radius:50%;box-shadow:0 0 35px rgba(197,160,89,.12)}.settings-eyebrow{color:#E8C97A;font:700 9px/1 'Inter',sans-serif;letter-spacing:.18em}.settings-hero h2{position:relative;z-index:1;margin:10px 0 6px;color:#fff;font-size:24px;font-weight:900}.settings-hero p{position:relative;z-index:1;margin:0;color:#7B93B0;font-size:11px;line-height:1.8}.settings-card{margin-top:12px;padding:16px;border:1px solid #1A3050;border-radius:18px;background:linear-gradient(145deg,rgba(17,38,64,.94),rgba(9,21,37,.96));box-shadow:0 10px 26px rgba(0,0,0,.16)}.settings-card-head{display:flex;align-items:center;gap:11px}.settings-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;color:#E8C97A;border:1px solid rgba(197,160,89,.25);background:rgba(197,160,89,.11)}.settings-card-head p{margin:0;color:#7B93B0;font-size:9px}.settings-card-head h3{margin:3px 0 0;color:#fff;font-size:14px;font-weight:800}.settings-status{margin-inline-start:auto;padding:5px 8px;border-radius:999px;color:#E8C97A;border:1px solid rgba(197,160,89,.28);background:rgba(197,160,89,.1);font-size:8px}.settings-status.active{color:#86E2B2;border-color:rgba(134,226,178,.3);background:rgba(75,170,118,.1)}.settings-status.error{color:#FCA5A5;border-color:rgba(252,165,165,.3);background:rgba(252,165,165,.08)}.settings-identity-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.settings-identity-row{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid #243D5C;border-radius:12px;background:#07111F;text-align:start}.settings-identity-row small{display:block;color:#7B93B0;font-size:8px}.settings-identity-row strong{display:block;max-width:112px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E2E8F0;font:700 9px 'Inter',sans-serif;direction:ltr}.settings-identity-row .iconify{color:#C5A059}.settings-note{margin:12px 0 0;color:#7B93B0;font-size:10px;line-height:1.7}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid rgba(36,61,92,.65);color:#E2E8F0;font-size:11px;line-height:1.45}.settings-row:last-child{border-bottom:0;padding-bottom:0}.settings-row small{display:block;margin-top:3px;color:#7B93B0;font-size:9px}.settings-row input{position:absolute;opacity:0;pointer-events:none}.settings-switch{position:relative;width:39px;height:22px;flex-shrink:0;border-radius:99px;background:#172D49;border:1px solid #2A5082;transition:background .2s}.settings-switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#7B93B0;transition:transform .2s,background .2s}.settings-row input:checked + .settings-switch{background:rgba(197,160,89,.28);border-color:#C5A059}.settings-row input:checked + .settings-switch::after{transform:translateX(17px);background:#E8C97A}.settings-reset{width:100%;margin-top:13px;padding:12px;border:1px solid rgba(197,160,89,.42);border-radius:12px;color:#E8C97A;background:rgba(197,160,89,.08);font-size:10px;font-weight:800}.settings-reset:active{background:rgba(197,160,89,.18)}.settings-copy-feedback{min-height:14px;margin-top:8px;color:#86E2B2;text-align:center;font-size:9px}.compact-catalog .row-card{width:100px;height:150px}.high-contrast .settings-row,.high-contrast .catalog-group-title{color:#fff}.high-contrast .text-cs-mut,.high-contrast .settings-note,.high-contrast .settings-card-head p{color:#AFC0D4}.reduced-motion *,.reduced-motion *::before,.reduced-motion *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}
+        .catalog-favorite{position:absolute;top:7px;right:7px;z-index:4;width:28px;height:28px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.2);border-radius:9px;color:#E2E8F0;background:rgba(7,14,26,.78);backdrop-filter:blur(8px);box-shadow:0 5px 15px rgba(0,0,0,.24)}.catalog-favorite.active{color:#070E1A;border-color:#E8C97A;background:#E8C97A}.catalog-progress{position:absolute;left:7px;right:7px;bottom:5px;z-index:4;height:3px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.22)}.catalog-progress>i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9A7B3E,#E8C97A)}
+        @media(max-width:360px){.settings-identity-grid{grid-template-columns:1fr}.settings-identity-row strong{max-width:210px}.bot-nav-item{min-width:54px;padding-inline:6px}}
     </style>
 </head>
 <body>
@@ -271,6 +281,44 @@
                     </div>
                 </div>
 
+                <!-- SETTINGS -->
+                <section id="settings-panel" class="settings-panel hidden" aria-labelledby="settings-title">
+                    <div class="settings-hero">
+                        <span class="settings-eyebrow">CRYSTAL CONTROL</span>
+                        <h2 id="settings-title">الإعدادات</h2>
+                        <p>خصص تجربة المشاهدة وحافظ على هوية جهازك في متناول يدك.</p>
+                    </div>
+                    <section class="settings-card">
+                        <div class="settings-card-head">
+                            <span class="settings-icon"><span class="iconify" data-icon="solar:smartphone-2-linear" data-width="19"></span></span>
+                            <div><p>الجهاز الحالي</p><h3>هوية التفعيل</h3></div>
+                            <span id="settings-activation-badge" class="settings-status">جارٍ التحقق</span>
+                        </div>
+                        <div class="settings-identity-grid">
+                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-virtual-mac')"><span><small>Virtual MAC</small><strong id="settings-virtual-mac">--:--:--:--:--:--</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15"></span></button>
+                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-device-key')"><span><small>Device key</small><strong id="settings-device-key">Not assigned</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15"></span></button>
+                        </div>
+                        <p id="settings-activation-copy" class="settings-note">ستظهر هنا حالة تفعيل الجهاز من الموقع.</p>
+                        <p id="settings-copy-feedback" class="settings-copy-feedback" aria-live="polite"></p>
+                    </section>
+                    <section class="settings-card">
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:magic-stick-3-linear" data-width="19"></span></span><div><p>التخصيص</p><h3>تفضيلات المشاهدة</h3></div></div>
+                        <label class="settings-row"><span>تقليل الحركة<small>انتقالات أكثر هدوءاً على الأجهزة القديمة.</small></span><input id="setting-reduced-motion" type="checkbox" onchange="setUiPreference('reducedMotion', this.checked)"><i class="settings-switch"></i></label>
+                        <label class="settings-row"><span>فهرس مضغوط<small>اعرض قنوات وعناوين أكثر في كل صف.</small></span><input id="setting-compact-catalog" type="checkbox" onchange="setUiPreference('compactCatalog', this.checked)"><i class="settings-switch"></i></label>
+                        <label class="settings-row"><span>تباين عالٍ<small>رفع وضوح النص أثناء التصفح.</small></span><input id="setting-high-contrast" type="checkbox" onchange="setUiPreference('highContrast', this.checked)"><i class="settings-switch"></i></label>
+                    </section>
+                    <section class="settings-card">
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:play-stream-linear" data-width="19"></span></span><div><p>المشغل</p><h3>تفضيلات التشغيل</h3></div></div>
+                        <label class="settings-row"><span>متابعة المشاهدة تلقائياً<small>استئناف الفيلم أو الحلقة من آخر موضع محفوظ.</small></span><input id="setting-auto-resume" type="checkbox" onchange="setPlayerPreference('autoResume', this.checked)"><i class="settings-switch"></i></label>
+                        <div class="settings-row"><span>الصوت والترجمة<small>اختر المسار المتاح أثناء تشغيل الفيديو.</small></span><span class="iconify text-cs-gold" data-icon="solar:settings-minimalistic-linear" data-width="19"></span></div>
+                    </section>
+                    <section class="settings-card settings-security">
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:shield-check-linear" data-width="19"></span></span><div><p>أمان الحساب</p><h3>الوصول إلى القائمة</h3></div></div>
+                        <p class="settings-note">تبقى بيانات الدخول والقائمة تحت إدارة المشغل الأصلي الآمن. سجّل الخروج عند تبديل مزود الخدمة.</p>
+                    </section>
+                    <button class="settings-reset" type="button" onclick="resetUiPreferences()">إعادة تفضيلات المظهر</button>
+                </section>
+
                 <!-- Lightweight summary + entry point to every provider category -->
                 <section id="package-toolbar" class="library-toolbar hidden">
                     <div class="relative flex items-start justify-between gap-3">
@@ -414,9 +462,72 @@
     function setDeviceIdentity(virtualMac, deviceKey) {
         document.getElementById('device-virtual-mac').textContent = virtualMac;
         document.getElementById('device-key').textContent = deviceKey;
+        const settingsMac = document.getElementById('settings-virtual-mac');
+        const settingsKey = document.getElementById('settings-device-key');
+        if (settingsMac) settingsMac.textContent = virtualMac || 'Not assigned';
+        if (settingsKey) settingsKey.textContent = deviceKey || 'Not assigned';
     }
 
     let nativeDebugPreviewEnabled = false;
+
+    const uiPreferenceDefaults = { reducedMotion: false, compactCatalog: false, highContrast: false };
+    let uiPreferences = { ...uiPreferenceDefaults };
+    function applyUiPreferences() {
+        const frame = document.querySelector('.phone-frame');
+        if (!frame) return;
+        frame.classList.toggle('reduced-motion', uiPreferences.reducedMotion);
+        frame.classList.toggle('compact-catalog', uiPreferences.compactCatalog);
+        frame.classList.toggle('high-contrast', uiPreferences.highContrast);
+        Object.keys(uiPreferenceDefaults).forEach(name => {
+            const input = document.getElementById(`setting-${name.replace(/[A-Z]/g, match => `-${match.toLowerCase()}`)}`);
+            if (input) input.checked = Boolean(uiPreferences[name]);
+        });
+    }
+    function loadUiPreferences() {
+        try {
+            const saved = JSON.parse(window.localStorage.getItem('crystal-ui-preferences') || '{}');
+            uiPreferences = { ...uiPreferenceDefaults, ...saved };
+        } catch (_) {
+            uiPreferences = { ...uiPreferenceDefaults };
+        }
+        applyUiPreferences();
+    }
+    function setUiPreference(name, value) {
+        if (!(name in uiPreferenceDefaults)) return;
+        uiPreferences = { ...uiPreferences, [name]: Boolean(value) };
+        window.localStorage.setItem('crystal-ui-preferences', JSON.stringify(uiPreferences));
+        applyUiPreferences();
+    }
+    function resetUiPreferences() {
+        uiPreferences = { ...uiPreferenceDefaults };
+        window.localStorage.setItem('crystal-ui-preferences', JSON.stringify(uiPreferences));
+        applyUiPreferences();
+    }
+    function loadPlayerPreferences() {
+        const input = document.getElementById('setting-auto-resume');
+        if (!input) return;
+        try {
+            const settings = window.CrystalPlayer && typeof window.CrystalPlayer.getPlayerSettings === 'function'
+                ? JSON.parse(window.CrystalPlayer.getPlayerSettings() || '{}')
+                : {};
+            input.checked = settings.autoResume !== false;
+        } catch (_) {
+            input.checked = true;
+        }
+    }
+    function setPlayerPreference(name, value) {
+        if (name === 'autoResume' && window.CrystalPlayer && typeof window.CrystalPlayer.setAutoResume === 'function') {
+            window.CrystalPlayer.setAutoResume(Boolean(value));
+        }
+    }
+    function copySettingValue(id) {
+        const value = document.getElementById(id)?.textContent?.trim();
+        const feedback = document.getElementById('settings-copy-feedback');
+        if (!value || value === 'Not assigned' || value.includes('--')) return;
+        const done = () => { if (feedback) { feedback.textContent = 'تم النسخ إلى الحافظة'; window.setTimeout(() => { feedback.textContent = ''; }, 1500); } };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(value).then(done).catch(() => {});
+        else { const area = document.createElement('textarea'); area.value = value; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove(); done(); }
+    }
 
     function setNativeCapabilities(debugPreviewEnabled) {
         nativeDebugPreviewEnabled = Boolean(debugPreviewEnabled);
@@ -457,6 +568,13 @@
         const current = states[state] || states.offline;
         status.className = `mt-3 text-[10px] ${current[0]}`;
         status.textContent = current[1];
+        const settingsStatus = document.getElementById('settings-activation-badge');
+        const settingsCopy = document.getElementById('settings-activation-copy');
+        if (settingsStatus) {
+            settingsStatus.className = `settings-status ${state === 'active' ? 'active' : state === 'offline' ? 'error' : ''}`;
+            settingsStatus.textContent = state === 'active' ? 'مفعّل' : state === 'waiting' ? 'بانتظار التفعيل' : 'غير متصل';
+        }
+        if (settingsCopy) settingsCopy.textContent = current[1];
     }
 
     function setAuthenticationState(state) {
@@ -500,7 +618,7 @@
             document.getElementById('login-screen').classList.add('active');
             switchLoginTab('mac');
         }
-    }, 4500);
+    }, 1400);
 
     // 2. Login Tab Switcher (3 Tabs)
     function switchLoginTab(type) {
@@ -606,6 +724,8 @@
     let catalogSearchTotal = 0;
     let catalogSearchHasMore = false;
     let catalogSearchTimer = null;
+    let favoriteIds = new Set();
+    let playbackProgress = {};
     const loadingCatalogCategories = new Set();
     const packageCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sectionContent = {
@@ -641,6 +761,59 @@
         }
     };
 
+    function syncNativeLibraryState() {
+        if (!window.CrystalPlayer) return;
+        try {
+            if (typeof window.CrystalPlayer.getFavoriteIds === 'function') {
+                favoriteIds = new Set(JSON.parse(window.CrystalPlayer.getFavoriteIds() || '[]'));
+            }
+            if (typeof window.CrystalPlayer.getPlaybackProgress === 'function') {
+                playbackProgress = JSON.parse(window.CrystalPlayer.getPlaybackProgress() || '{}');
+            }
+        } catch (_) {
+            favoriteIds = new Set();
+            playbackProgress = {};
+        }
+    }
+
+    function toggleCatalogFavorite(itemId, button) {
+        if (!window.CrystalPlayer || typeof window.CrystalPlayer.toggleFavorite !== 'function') return;
+        const selected = Boolean(window.CrystalPlayer.toggleFavorite(itemId));
+        if (selected) favoriteIds.add(itemId); else favoriteIds.delete(itemId);
+        updateFavoriteButtons(itemId, selected);
+        if (currentSection === 'home') renderCurrentSection();
+    }
+
+    function updateFavoriteButtons(itemId, selected) {
+        document.querySelectorAll('.catalog-favorite').forEach(button => {
+            if (button.dataset.itemId !== String(itemId)) return;
+            button.classList.toggle('active', selected);
+            button.textContent = selected ? '★' : '☆';
+            button.setAttribute('aria-label', selected ? 'Remove from favorites' : 'Add to favorites');
+        });
+    }
+
+    window.onNativeFavoriteChanged = function(itemId, selected) {
+        if (selected) favoriteIds.add(itemId); else favoriteIds.delete(itemId);
+        updateFavoriteButtons(itemId, selected);
+        if (currentSection === 'home') renderCurrentSection();
+    };
+
+    window.onPlaybackProgressUpdated = function(itemId, positionMs, durationMs) {
+        if (positionMs > 0 && durationMs > 0) playbackProgress[itemId] = { positionMs, durationMs };
+        else delete playbackProgress[itemId];
+        let matched = false;
+        document.querySelectorAll('.catalog-progress').forEach(progress => {
+            if (progress.dataset.itemId !== String(itemId)) return;
+            matched = true;
+            const bar = progress.querySelector('i');
+            if (!bar) return;
+            const ratio = durationMs > 0 ? Math.min(100, Math.max(0, positionMs / durationMs * 100)) : 0;
+            bar.style.width = `${ratio}%`;
+        });
+        if (((!matched && positionMs > 0 && durationMs > 0) || (matched && !(positionMs > 0 && durationMs > 0))) && currentSection !== 'settings') renderCurrentSection();
+    };
+
     window.onCatalogLoaded = function(catalog) {
         if (!catalog || !Array.isArray(catalog.items) || catalog.items.length === 0) {
             providerCatalog = null;
@@ -648,6 +821,7 @@
             return;
         }
         providerCatalog = catalog;
+        syncNativeLibraryState();
         selectedCatalogCategory = null;
         catalogItemLimit = 48;
         activeSeriesEpisodes = null;
@@ -813,19 +987,35 @@
         if (title) title.textContent = first.title;
     }
 
+    function renderSettingsPanel() {
+        document.getElementById('settings-panel').classList.remove('hidden');
+        document.getElementById('package-toolbar').classList.add('hidden');
+        document.getElementById('catalog-groups').innerHTML = '';
+        document.getElementById('catalog-groups').classList.add('hidden');
+        document.querySelectorAll('.fallback-row').forEach(row => row.classList.add('hidden'));
+        document.getElementById('category-chips').innerHTML = '';
+        document.getElementById('catalog-count').textContent = '';
+        applyUiPreferences();
+    }
+
     function renderCurrentSection() {
         const content = sectionContent[currentSection];
         if (currentSection === 'series' && activeSeriesEpisodes) {
             renderSeriesEpisodes();
             return;
         }
+        if (currentSection === 'settings') {
+            renderSettingsPanel();
+            return;
+        }
+        document.getElementById('settings-panel').classList.add('hidden');
         const catalogItems = catalogItemsForSection(currentSection);
         const kind = catalogKindForSection(currentSection);
         const categories = providerCatalog && kind
             ? (providerCatalog.categories || []).filter(category => category.kind === kind)
             : [];
         updatePackageToolbar(categories, catalogItems);
-        if (!providerCatalog || (catalogItems.length === 0 && categories.length === 0) || currentSection === 'settings') {
+        if (!providerCatalog || (catalogItems.length === 0 && categories.length === 0)) {
             document.getElementById('catalog-groups').innerHTML = '';
             document.getElementById('catalog-groups').classList.add('hidden');
             document.querySelectorAll('.fallback-row').forEach(row => row.classList.remove('hidden'));
@@ -1114,6 +1304,14 @@
         }
 
         if (currentSection === 'home') {
+            const continueWatching = filtered.filter(item => playbackProgress[item.id]);
+            if (continueWatching.length) {
+                appendCatalogGroup(groups, 'متابعة المشاهدة', continueWatching.slice(0, 24), null, null, continueWatching.length, false, null, false);
+            }
+            const favorites = filtered.filter(item => favoriteIds.has(item.id));
+            if (favorites.length) {
+                appendCatalogGroup(groups, 'المفضلة', favorites.slice(0, 24), null, null, favorites.length, false, null, false);
+            }
             const homeGroups = [
                 ['live', 'القنوات المباشرة'],
                 ['vod', 'أحدث الأفلام'],
@@ -1254,7 +1452,27 @@
             if (quality === '4K/UHD') meta.style.color = '#E8C97A';
             text.append(title, meta);
             overlay.appendChild(text);
-            card.append(image, overlay);
+            const favorite = document.createElement('button');
+            favorite.type = 'button';
+            favorite.className = `catalog-favorite${favoriteIds.has(item.id) ? ' active' : ''}`;
+            favorite.dataset.itemId = item.id;
+            favorite.textContent = favoriteIds.has(item.id) ? '★' : '☆';
+            favorite.setAttribute('aria-label', favoriteIds.has(item.id) ? 'Remove from favorites' : 'Add to favorites');
+            favorite.addEventListener('click', event => {
+                event.stopPropagation();
+                toggleCatalogFavorite(item.id, favorite);
+            });
+            card.append(image, overlay, favorite);
+            const saved = playbackProgress[item.id];
+            if (saved && saved.durationMs > 0) {
+                const progress = document.createElement('span');
+                progress.className = 'catalog-progress';
+                progress.dataset.itemId = item.id;
+                const fill = document.createElement('i');
+                fill.style.width = `${Math.min(100, Math.max(0, saved.positionMs / saved.durationMs * 100))}%`;
+                progress.appendChild(fill);
+                card.appendChild(progress);
+            }
             row.appendChild(card);
         });
     }
@@ -1289,7 +1507,7 @@
         el.classList.add('active');
         currentSection = screen;
         const content = sectionContent[screen];
-        document.getElementById('section-intro').classList.toggle('hidden', screen === 'home');
+        document.getElementById('section-intro').classList.toggle('hidden', screen === 'home' || screen === 'settings');
         document.getElementById('section-title').textContent = content.title;
         document.getElementById('section-description').textContent = content.description;
         document.getElementById('row-one-title').textContent = content.rows[0];
@@ -1387,7 +1605,7 @@
             const img = mockImages[i % mockImages.length];
             html += `
                 <div class="row-card" onclick="playVideo('${names[i]}')">
-                    <img src="${img}" alt="Content">
+                    <img src="${img}" alt="Content" loading="lazy" decoding="async">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2">
                         <div><div class="text-white text-[11px] font-bold">${names[i]}</div><div class="text-cs-mut text-[8px] mt-0.5">HD • Crystal Stream</div></div>
                     </div>
@@ -1397,6 +1615,8 @@
         row.innerHTML = html;
     }
     
+    loadUiPreferences();
+    loadPlayerPreferences();
     renderCategories(sectionContent.home.categories);
     generateAppRow('recent-row', sectionContent.home.names);
     generateAppRow('trending-row', [...sectionContent.home.names].reverse());

@@ -25,6 +25,7 @@ DerivedData/
 
 # Local emulator screenshots and packaged release artifacts
 apps/android/crystal-stream-emulator.png
+android-*.png
 *.apk
 *.aab
 *.ipa

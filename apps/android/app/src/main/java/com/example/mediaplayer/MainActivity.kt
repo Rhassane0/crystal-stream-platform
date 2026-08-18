@@ -3,11 +3,13 @@ package com.example.mediaplayer
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -19,13 +21,19 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.mediaplayer.auth.SecureAuthSessionStore
 import com.example.mediaplayer.auth.StoredAuthSession
@@ -34,6 +42,8 @@ import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
+import com.mediaplayer.core.model.CatalogEpisode
+import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.network.ApiException
@@ -42,16 +52,31 @@ import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
   private lateinit var webView: WebView
   private lateinit var playerView: PlayerView
+  private lateinit var playerChrome: FrameLayout
   private lateinit var playerCloseButton: Button
+  private lateinit var playerTitleView: TextView
+  private lateinit var playerGuideView: TextView
+  private lateinit var playerStatusView: TextView
+  private lateinit var playerFavoriteButton: Button
+  private lateinit var playerAudioButton: Button
+  private lateinit var playerSubtitleButton: Button
+  private lateinit var playerAspectButton: Button
+  private lateinit var playerRetryButton: Button
+  private lateinit var playerErrorRow: LinearLayout
   private lateinit var mediaPlayer: MediaPlayerEngine
   private lateinit var sessionStore: SecureAuthSessionStore
   private var signInDialog: AlertDialog? = null
@@ -62,6 +87,16 @@ class MainActivity : ComponentActivity() {
   @Volatile private var debugPreviewRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
+  @Volatile private var episodeItems: Map<String, CatalogEpisode> = emptyMap()
+  @Volatile private var currentLibraryScope: String = "default"
+  private var currentPlaybackId: String? = null
+  private var currentPlaybackKind: String? = null
+  private var currentPlaybackTitle: String? = null
+  private var currentPlaybackUrl: String? = null
+  private var playerResizeModeIndex = 0
+  private val playerPreferences by lazy {
+    getSharedPreferences("crystal-player-state", MODE_PRIVATE)
+  }
   private val api by lazy {
     BackendApiClient(BuildConfig.API_URL, allowLocalHttp = BuildConfig.DEBUG)
   }
@@ -83,21 +118,37 @@ class MainActivity : ComponentActivity() {
     mediaPlayer.player.addListener(object : Player.Listener {
       override fun onPlaybackStateChanged(playbackState: Int) {
         Log.d(LOG_TAG, "Playback state=${playbackStateLabel(playbackState)} bufferedMs=${mediaPlayer.player.bufferedPosition}")
+        mainHandler.post {
+          if (!::playerStatusView.isInitialized) return@post
+          playerStatusView.text = when (playbackState) {
+            Player.STATE_BUFFERING -> "BUFFERING"
+            Player.STATE_READY -> if (mediaPlayer.player.isPlaying) "PLAYING" else "READY"
+            Player.STATE_ENDED -> "ENDED"
+            else -> "PREPARING"
+          }
+        }
+        if (playbackState == Player.STATE_ENDED) {
+          clearCurrentProgress()
+        }
       }
 
       override fun onIsPlayingChanged(isPlaying: Boolean) {
         Log.d(LOG_TAG, "Playback isPlaying=$isPlaying positionMs=${mediaPlayer.player.currentPosition}")
+        mainHandler.post {
+          if (::playerStatusView.isInitialized && mediaPlayer.player.playbackState == Player.STATE_READY) {
+            playerStatusView.text = if (isPlaying) "PLAYING" else "PAUSED"
+          }
+        }
+      }
+
+      override fun onTracksChanged(tracks: Tracks) {
+        mainHandler.post { updateTrackButtons(tracks) }
       }
 
       override fun onPlayerError(error: PlaybackException) {
         Log.e(LOG_TAG, "Playback error code=${error.errorCodeName}", error)
         mainHandler.post {
-          Toast.makeText(
-            this@MainActivity,
-            "Playback failed. Please try another stream.",
-            Toast.LENGTH_LONG,
-          ).show()
-          closeNativePlayer()
+          showPlaybackError(error)
         }
       }
     })
@@ -146,11 +197,121 @@ class MainActivity : ComponentActivity() {
       visibility = View.GONE
       setBackgroundColor(Color.BLACK)
     }
+    playerTitleView = TextView(this).apply {
+      setTextColor(Color.WHITE)
+      textSize = 16f
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
+      maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+    }
+    playerGuideView = TextView(this).apply {
+      setTextColor(Color.rgb(174, 192, 214))
+      textSize = 11f
+      maxLines = 2
+      ellipsize = TextUtils.TruncateAt.END
+      setLineSpacing(0f, 1.08f)
+      setPadding(0, dp(4), 0, 0)
+    }
+    playerStatusView = TextView(this).apply {
+      text = "PREPARING"
+      textSize = 9f
+      letterSpacing = .12f
+      setTextColor(Color.rgb(232, 201, 122))
+      setPadding(0, dp(6), 0, 0)
+    }
+    val playerInfoColumn = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      addView(playerTitleView)
+      addView(playerGuideView)
+      addView(playerStatusView)
+    }
     playerCloseButton = Button(this).apply {
-      text = "Close"
-      visibility = View.GONE
+      text = "✕"
+      contentDescription = "Close player"
+      isAllCaps = false
+      textSize = 17f
+      setTextColor(Color.rgb(232, 201, 122))
+      minWidth = 0
+      minHeight = 0
+      setPadding(0, 0, 0, 0)
+      backgroundTintList = null
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(0xF011263D.toInt())
+        setStroke(dp(1), 0x70C5A059)
+      }
+      layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+        marginStart = dp(12)
+      }
       setOnClickListener { closeNativePlayer() }
     }
+    val playerHeader = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.TOP or Gravity.CENTER_VERTICAL
+      addView(playerInfoColumn)
+      addView(playerCloseButton)
+    }
+    playerFavoriteButton = createPlayerActionButton("☆ Save") { toggleCurrentFavorite() }
+    playerAudioButton = createPlayerActionButton("♫ Audio") { showTrackDialog(C.TRACK_TYPE_AUDIO) }
+    playerSubtitleButton = createPlayerActionButton("CC Subs") { showTrackDialog(C.TRACK_TYPE_TEXT) }
+    playerAspectButton = createPlayerActionButton("Fit") { cycleResizeMode() }
+    val playerFeatureBar = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER
+      setPadding(0, dp(10), 0, 0)
+      listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton).forEach { button ->
+        button.layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+          setMargins(dp(2), 0, dp(2), 0)
+        }
+      }
+      addView(playerFavoriteButton)
+      addView(playerAudioButton)
+      addView(playerSubtitleButton)
+      addView(playerAspectButton)
+    }
+    playerRetryButton = createPlayerActionButton("↻ Retry") { retryCurrentPlayback() }.apply {
+      layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+        marginStart = dp(10)
+      }
+    }
+    playerErrorRow = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      visibility = View.GONE
+      setPadding(dp(10), dp(8), dp(8), 0)
+      addView(TextView(this@MainActivity).apply {
+        text = "Stream unavailable"
+        textSize = 10f
+        setTextColor(Color.rgb(252, 165, 165))
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      })
+      addView(playerRetryButton)
+    }
+    val playerTopCard = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(14), dp(12), dp(12), dp(10))
+      background = playerPanelBackground(0xED091727.toInt(), 0x70C5A059)
+      addView(playerHeader)
+      addView(playerFeatureBar)
+      addView(playerErrorRow)
+    }
+    playerChrome = FrameLayout(this).apply {
+      visibility = View.GONE
+      addView(
+        playerTopCard,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          Gravity.TOP or Gravity.START,
+        ).apply { setMargins(dp(12), dp(12), dp(12), 0) },
+      )
+    }
+    playerView.setControllerVisibilityListener(
+      PlayerView.ControllerVisibilityListener { visibility ->
+        if (playerView.visibility == View.VISIBLE) playerChrome.visibility = visibility
+      },
+    )
     val root = FrameLayout(this).apply {
       addView(webView)
       addView(
@@ -160,17 +321,10 @@ class MainActivity : ComponentActivity() {
           ViewGroup.LayoutParams.MATCH_PARENT,
         ),
       )
-      addView(
-        playerCloseButton,
-        FrameLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          Gravity.TOP or Gravity.END,
-        ).apply {
-          val margin = (12 * resources.displayMetrics.density).toInt()
-          setMargins(margin, margin, margin, margin)
-        },
-      )
+      addView(playerChrome, FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+      ))
     }
 
     setContentView(root)
@@ -189,6 +343,7 @@ class MainActivity : ComponentActivity() {
     signInDialog?.dismiss()
     mainHandler.removeCallbacksAndMessages(null)
     networkExecutor.shutdownNow()
+    saveCurrentProgress()
     mediaPlayer.close()
     webView.destroy()
     super.onDestroy()
@@ -196,6 +351,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onStop() {
     if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
+      saveCurrentProgress()
       mediaPlayer.player.pause()
     }
     super.onStop()
@@ -241,6 +397,7 @@ class MainActivity : ComponentActivity() {
     try {
       val playerSession = api.issueDeviceSession(DeviceSessionRequest(virtualMac, deviceKey))
       playerSessionToken = playerSession.accessToken
+      currentLibraryScope = "subscription:${playerSession.subscriptionId}"
       showActivationState("active")
       showSignedInControls(true)
       showPlaylistLoadState("loading", "Loading your activated playlist…")
@@ -516,13 +673,30 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
+    fun getFavoriteIds(): String = JSONArray(favoriteIds().toList()).toString()
+
+    @JavascriptInterface
+    fun toggleFavorite(itemId: String): Boolean = toggleFavoriteId(itemId)
+
+    @JavascriptInterface
+    fun getPlaybackProgress(): String = playbackProgressPayload().toString()
+
+    @JavascriptInterface
+    fun getPlayerSettings(): String = JSONObject().apply {
+      put("autoResume", playerPreferences.getBoolean(AUTO_RESUME_KEY, true))
+    }.toString()
+
+    @JavascriptInterface
+    fun setAutoResume(enabled: Boolean) {
+      playerPreferences.edit().putBoolean(AUTO_RESUME_KEY, enabled).apply()
+    }
+
+    @JavascriptInterface
     fun play(itemId: String) {
-      val streamUrl = catalogItems[itemId]?.streamUrl ?: episodeStreams[itemId] ?: return
-      mainHandler.post {
-        mediaPlayer.play(streamUrl)
-        playerView.visibility = View.VISIBLE
-        playerCloseButton.visibility = View.VISIBLE
-      }
+      val item = catalogItems[itemId]
+      val episode = episodeItems[itemId]
+      val streamUrl = item?.streamUrl ?: episode?.streamUrl ?: episodeStreams[itemId] ?: return
+      mainHandler.post { openNativePlayer(itemId, streamUrl, item, episode) }
     }
 
     @JavascriptInterface
@@ -539,6 +713,7 @@ class MainActivity : ComponentActivity() {
               ?: api.getConfiguredDebugSeriesDetail(seriesId)
           }
           episodeStreams = detail.episodes.associate { it.id to it.streamUrl }
+          episodeItems = detail.episodes.associateBy(CatalogEpisode::id)
           val episodes = JSONArray().apply {
             detail.episodes.forEach { episode ->
               put(JSONObject().apply {
@@ -565,8 +740,348 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+  private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
+    GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      cornerRadius = dp(13).toFloat()
+      setColor(fillColor)
+      setStroke(dp(1), strokeColor)
+    }
+
+  private fun createPlayerActionButton(label: String, onClick: () -> Unit): Button =
+    Button(this).apply {
+      text = label
+      isAllCaps = false
+      textSize = 10f
+      setTextColor(Color.rgb(232, 201, 122))
+      minWidth = 0
+      minHeight = dp(38)
+      setPadding(dp(11), 0, dp(11), 0)
+      backgroundTintList = null
+      background = playerPanelBackground(0xE611263D.toInt(), 0x5AC5A059)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        dp(38),
+      ).apply { setMargins(dp(3), 0, dp(3), 0) }
+      setOnClickListener { onClick() }
+    }
+
+  private fun openNativePlayer(
+    itemId: String,
+    streamUrl: String,
+    item: CatalogItem?,
+    episode: CatalogEpisode?,
+  ) {
+    saveCurrentProgress()
+    currentPlaybackId = itemId
+    currentPlaybackKind = item?.kind ?: "episode"
+    currentPlaybackTitle = item?.title ?: episode?.title ?: "Crystal Stream"
+    currentPlaybackUrl = streamUrl
+    playerTitleView.text = currentPlaybackTitle
+    playerGuideView.text = when {
+      item?.kind == "live" -> "Loading programme guide…"
+      !episode?.description.isNullOrBlank() -> episode?.description
+      !item?.description.isNullOrBlank() -> item?.description
+      !item?.year.isNullOrBlank() -> item?.year
+      else -> "Crystal Stream secure native playback"
+    }
+    updateFavoriteButton()
+    updateTrackButtons(mediaPlayer.player.currentTracks)
+    playerStatusView.text = "PREPARING"
+    playerErrorRow.visibility = View.GONE
+    val resumePosition = resumePosition(itemId, currentPlaybackKind)
+    mediaPlayer.play(streamUrl, currentPlaybackTitle, resumePosition)
+    playerView.visibility = View.VISIBLE
+    playerView.keepScreenOn = true
+    playerChrome.visibility = View.VISIBLE
+    playerView.showController()
+    if (item?.kind == "live") loadChannelEpg(item)
+  }
+
+  private fun retryCurrentPlayback() {
+    if (currentPlaybackUrl.isNullOrBlank()) return
+    playerErrorRow.visibility = View.GONE
+    playerStatusView.text = "RETRYING"
+    mediaPlayer.retry()
+    playerView.showController()
+  }
+
+  private fun showPlaybackError(error: PlaybackException) {
+    val message = when (error.errorCode) {
+      PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+      PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+      PlaybackException.ERROR_CODE_DECODING_FAILED ->
+        "This video codec is not supported by the emulator. Try another quality or a real Android device."
+      PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+        "The provider rejected this stream or the channel is currently offline."
+      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+        "The connection to the provider was interrupted or timed out."
+      PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+      PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
+        "This stream uses a malformed or unsupported media container."
+      else -> "Playback failed for this stream (${error.errorCodeName})."
+    }
+    playerStatusView.text = "PLAYBACK UNAVAILABLE"
+    playerGuideView.text = message
+    playerErrorRow.visibility = View.VISIBLE
+    playerChrome.visibility = View.VISIBLE
+    playerView.showController()
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+  }
+
+  private fun loadChannelEpg(item: CatalogItem) {
+    if (!item.id.matches(Regex("^[0-9]+$"))) {
+      playerGuideView.text = "Programme guide is not available for this source."
+      return
+    }
+    val requestedId = item.id
+    val token = playerSessionToken
+    val previewRequest = debugPreviewRequest
+    networkExecutor.execute {
+      val guide = try {
+        when {
+          token != null -> api.getChannelEpg(requestedId, token)
+          previewRequest != null -> api.getDebugEpg(requestedId, previewRequest)
+          BuildConfig.DEBUG -> api.getConfiguredDebugEpg(requestedId)
+          else -> ChannelEpg(requestedId)
+        }
+      } catch (error: Exception) {
+        Log.d(LOG_TAG, "Programme guide unavailable for stream $requestedId: ${error::class.java.simpleName}")
+        ChannelEpg(requestedId)
+      }
+      mainHandler.post {
+        if (currentPlaybackId == requestedId) playerGuideView.text = formatGuide(guide)
+      }
+    }
+  }
+
+  private fun formatGuide(guide: ChannelEpg): String {
+    if (guide.programmes.isEmpty()) return "No programme guide supplied by this provider."
+    val nowEpoch = Instant.now().epochSecond
+    val currentIndex = guide.programmes.indexOfFirst { programme ->
+      val start = programme.startTimestamp
+      val stop = programme.stopTimestamp
+      start != null && stop != null && nowEpoch in start until stop
+    }
+    if (currentIndex >= 0) {
+      val current = guide.programmes[currentIndex]
+      val next = guide.programmes.getOrNull(currentIndex + 1)
+      val currentLine = "NOW ${epgTime(current.startTimestamp)}  ${current.title}".trim()
+      val nextLine = next?.let { "NEXT ${epgTime(it.startTimestamp)}  ${it.title}".trim() }
+      return listOfNotNull(currentLine, nextLine, current.description?.take(120)).joinToString("\n")
+    }
+    val upcoming = guide.programmes.firstOrNull { (it.startTimestamp ?: 0L) > nowEpoch }
+      ?: guide.programmes.first()
+    return listOf(
+      "NEXT ${epgTime(upcoming.startTimestamp)}  ${upcoming.title}".trim(),
+      upcoming.description?.take(120),
+    ).filterNotNull().joinToString("\n")
+  }
+
+  private fun epgTime(epochSeconds: Long?): String {
+    if (epochSeconds == null || epochSeconds <= 0L) return ""
+    return Instant.ofEpochSecond(epochSeconds)
+      .atZone(ZoneId.systemDefault())
+      .format(DateTimeFormatter.ofPattern("HH:mm"))
+  }
+
+  private fun favoriteIds(): Set<String> =
+    playerPreferences.getStringSet(favoriteStorageKey(), emptySet())?.toSet() ?: emptySet()
+
+  private fun favoriteStorageKey() = "$FAVORITE_IDS_KEY.$currentLibraryScope"
+
+  private fun toggleCurrentFavorite() {
+    val itemId = currentPlaybackId ?: return
+    toggleFavoriteId(itemId)
+    notifyFavoriteChanged(itemId)
+  }
+
+  private fun toggleFavoriteId(itemId: String): Boolean {
+    if (itemId !in catalogItems && itemId !in episodeStreams) return false
+    val favorites = favoriteIds().toMutableSet()
+    val selected = if (itemId in favorites) {
+      favorites.remove(itemId)
+      false
+    } else {
+      favorites.add(itemId)
+      true
+    }
+    playerPreferences.edit().putStringSet(favoriteStorageKey(), favorites).apply()
+    mainHandler.post {
+      if (currentPlaybackId == itemId) updateFavoriteButton()
+    }
+    return selected
+  }
+
+  private fun updateFavoriteButton() {
+    val selected = currentPlaybackId?.let { it in favoriteIds() } == true
+    playerFavoriteButton.text = if (selected) "★ Saved" else "☆ Save"
+  }
+
+  private fun notifyFavoriteChanged(itemId: String) {
+    if (!::webView.isInitialized) return
+    val selected = itemId in favoriteIds()
+    webView.evaluateJavascript(
+      "window.onNativeFavoriteChanged && window.onNativeFavoriteChanged(${JSONObject.quote(itemId)},$selected)",
+      null,
+    )
+  }
+
+  private fun updateTrackButtons(tracks: Tracks) {
+    if (!::playerAudioButton.isInitialized || !::playerSubtitleButton.isInitialized) return
+    val hasAudio = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
+    val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
+    playerAudioButton.text = "♫ Audio"
+    playerAudioButton.isEnabled = hasAudio
+    playerAudioButton.alpha = if (hasAudio) 1f else .45f
+    playerSubtitleButton.text = "CC Subs"
+    playerSubtitleButton.isEnabled = hasText
+    playerSubtitleButton.alpha = if (hasText) 1f else .45f
+  }
+
+  private fun showTrackDialog(trackType: Int) {
+    val player = mediaPlayer.player
+    val choices = player.currentTracks.groups.flatMap { group ->
+      if (group.type != trackType) return@flatMap emptyList()
+      (0 until group.length).mapNotNull { trackIndex ->
+        if (!group.isTrackSupported(trackIndex)) return@mapNotNull null
+        val format = group.getTrackFormat(trackIndex)
+        val language = format.language
+          ?.let { Locale.forLanguageTag(it) }
+          ?.displayLanguage
+          ?.takeIf { it.isNotBlank() }
+        val base = format.label?.takeIf { it.isNotBlank() }
+          ?: language
+          ?: if (trackType == C.TRACK_TYPE_AUDIO) "Audio" else "Subtitles"
+        val detail = listOfNotNull(
+          format.sampleMimeType?.substringAfter('/'),
+          format.channelCount.takeIf { it > 0 }?.let { "$it ch" },
+        ).joinToString(" • ")
+        val label = if (detail.isBlank()) base else "$base — $detail"
+        label to TrackSelectionOverride(group.mediaTrackGroup, trackIndex)
+      }
+    }
+    if (choices.isEmpty()) {
+      Toast.makeText(this, "No ${if (trackType == C.TRACK_TYPE_AUDIO) "audio" else "subtitle"} tracks are available.", Toast.LENGTH_SHORT).show()
+      return
+    }
+    val labels = if (trackType == C.TRACK_TYPE_TEXT) {
+      listOf("Off", "Automatic") + choices.map { it.first }
+    } else {
+      listOf("Automatic") + choices.map { it.first }
+    }
+    AlertDialog.Builder(this)
+      .setTitle(if (trackType == C.TRACK_TYPE_AUDIO) "Audio track" else "Subtitles")
+      .setItems(labels.toTypedArray()) { _, selectedIndex ->
+        val builder = player.trackSelectionParameters.buildUpon()
+          .clearOverridesOfType(trackType)
+        if (trackType == C.TRACK_TYPE_TEXT && selectedIndex == 0) {
+          builder.setTrackTypeDisabled(trackType, true)
+        } else {
+          builder.setTrackTypeDisabled(trackType, false)
+          val choiceIndex = selectedIndex - if (trackType == C.TRACK_TYPE_TEXT) 2 else 1
+          if (choiceIndex >= 0) builder.setOverrideForType(choices[choiceIndex].second)
+        }
+        player.trackSelectionParameters = builder.build()
+      }
+      .setNegativeButton("Cancel", null)
+      .show()
+  }
+
+  private fun cycleResizeMode() {
+    val modes = intArrayOf(
+      AspectRatioFrameLayout.RESIZE_MODE_FIT,
+      AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+      AspectRatioFrameLayout.RESIZE_MODE_FILL,
+    )
+    val labels = arrayOf("Fit", "Zoom", "Fill")
+    playerResizeModeIndex = (playerResizeModeIndex + 1) % modes.size
+    playerView.resizeMode = modes[playerResizeModeIndex]
+    playerAspectButton.text = labels[playerResizeModeIndex]
+  }
+
+  private fun resumePosition(itemId: String, kind: String?): Long {
+    if (kind == "live" || !playerPreferences.getBoolean(AUTO_RESUME_KEY, true)) return 0L
+    val position = playerPreferences.getLong(progressPositionKey(itemId), 0L)
+    val duration = playerPreferences.getLong(progressDurationKey(itemId), 0L)
+    return if (position > 15_000L && (duration <= 0L || position < duration - 20_000L)) position else 0L
+  }
+
+  private fun saveCurrentProgress() {
+    val itemId = currentPlaybackId ?: return
+    if (currentPlaybackKind == "live") return
+    val position = mediaPlayer.player.currentPosition.coerceAtLeast(0L)
+    val duration = mediaPlayer.player.duration
+    if (position < 15_000L || duration <= 0L || position >= duration - 15_000L) {
+      if (duration > 0L && position >= duration - 15_000L) clearProgress(itemId)
+      return
+    }
+    playerPreferences.edit()
+      .putLong(progressPositionKey(itemId), position)
+      .putLong(progressDurationKey(itemId), duration)
+      .apply()
+    notifyPlaybackProgress(itemId, position, duration)
+  }
+
+  private fun clearCurrentProgress() {
+    currentPlaybackId?.let(::clearProgress)
+  }
+
+  private fun clearProgress(itemId: String) {
+    playerPreferences.edit()
+      .remove(progressPositionKey(itemId))
+      .remove(progressDurationKey(itemId))
+      .apply()
+    notifyPlaybackProgress(itemId, 0L, 0L)
+  }
+
+  private fun progressScopePrefix() = "$PROGRESS_PREFIX$currentLibraryScope."
+  private fun progressPositionKey(itemId: String) = "${progressScopePrefix()}$itemId.position"
+  private fun progressDurationKey(itemId: String) = "${progressScopePrefix()}$itemId.duration"
+
+  private fun playbackProgressPayload(): JSONObject = JSONObject().apply {
+    playerPreferences.all.keys
+      .filter { it.startsWith(progressScopePrefix()) && it.endsWith(".position") }
+      .forEach { key ->
+        val itemId = key.removePrefix(progressScopePrefix()).removeSuffix(".position")
+        val position = playerPreferences.getLong(key, 0L)
+        val duration = playerPreferences.getLong(progressDurationKey(itemId), 0L)
+        if (position > 0L && duration > 0L) {
+          put(itemId, JSONObject().apply {
+            put("positionMs", position)
+            put("durationMs", duration)
+          })
+        }
+      }
+  }
+
+  private fun notifyPlaybackProgress(itemId: String, position: Long, duration: Long) {
+    if (!::webView.isInitialized) return
+    webView.evaluateJavascript(
+      "window.onPlaybackProgressUpdated && window.onPlaybackProgressUpdated(" +
+        "${JSONObject.quote(itemId)},$position,$duration)",
+      null,
+    )
+  }
+
+  private fun libraryScopeForPreview(request: IptvPreviewRequest): String {
+    val source = listOf(
+      request.type,
+      request.host.orEmpty(),
+      request.username.orEmpty(),
+      request.password.orEmpty(),
+      request.url.orEmpty(),
+    ).joinToString("|")
+    val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray())
+    return "preview:" + digest.take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+  }
+
   private fun loadDebugPreview(request: IptvPreviewRequest?) {
     debugPreviewRequest = request
+    currentLibraryScope = request?.let(::libraryScopeForPreview) ?: "preview:configured"
     showPlaylistLoadState("loading", "Checking the provider and loading a safe preview…")
     networkExecutor.execute {
       try {
@@ -616,6 +1131,7 @@ class MainActivity : ComponentActivity() {
     debugPreviewRequest = null
     catalogItems = emptyMap()
     episodeStreams = emptyMap()
+    episodeItems = emptyMap()
     if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
       closeNativePlayer()
     }
@@ -623,9 +1139,16 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun closeNativePlayer() {
+    saveCurrentProgress()
     mediaPlayer.stop()
     playerView.visibility = View.GONE
-    playerCloseButton.visibility = View.GONE
+    playerView.keepScreenOn = false
+    playerChrome.visibility = View.GONE
+    currentPlaybackId = null
+    currentPlaybackKind = null
+    currentPlaybackTitle = null
+    currentPlaybackUrl = null
+    playerErrorRow.visibility = View.GONE
     showSignedInControls(sessionStore.load() != null)
   }
 
@@ -761,6 +1284,7 @@ class MainActivity : ComponentActivity() {
     playerSessionToken = null
     catalogItems = emptyMap()
     episodeStreams = emptyMap()
+    episodeItems = emptyMap()
     if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) closeNativePlayer()
     showSignedInControls(false)
     networkExecutor.execute {
@@ -788,5 +1312,8 @@ class MainActivity : ComponentActivity() {
   companion object {
     private const val LOG_TAG = "CrystalStream"
     private const val REFRESH_MARGIN_SECONDS = 60L
+    private const val FAVORITE_IDS_KEY = "favorite-item-ids"
+    private const val PROGRESS_PREFIX = "resume."
+    private const val AUTO_RESUME_KEY = "auto-resume-enabled"
   }
 }

@@ -14,6 +14,8 @@ android {
     versionCode = 1
     versionName = "1.0"
     manifestPlaceholders["usesCleartextTraffic"] = false
+    val apiUrl = providers.gradleProperty("CRYSTAL_API_URL").orElse("http://10.0.2.2:3002").get()
+    buildConfigField("String", "API_URL", "\"$apiUrl\"")
   }
 
   buildTypes {
@@ -32,7 +34,7 @@ android {
 
   buildFeatures {
     compose = true
-    buildConfig = false
+    buildConfig = true
   }
 }
 
@@ -49,6 +51,7 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.tv.material)
+  implementation(libs.media3.ui)
   implementation(libs.media3.ui.compose.material3)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

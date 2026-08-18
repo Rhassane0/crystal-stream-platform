@@ -27,6 +27,7 @@ describe('CatalogService', () => {
             encrypted_payload_auth_tag: sealed.authTag,
             encryption_key_version: sealed.keyVersion,
             source_type: 'xtream',
+            metadata: {},
           },
         ],
       }),
@@ -74,5 +75,68 @@ describe('CatalogService', () => {
       username: 'catalog-user',
       password: 'catalog-password',
     });
+  });
+
+  it('returns a deterministic catalog for an explicit local never-contact fixture', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    const vault = { open: jest.fn() };
+    const database = {
+      query: jest.fn().mockResolvedValue({
+        rows: [
+          {
+            encrypted_payload_ciphertext: Buffer.alloc(32),
+            encrypted_payload_iv: Buffer.alloc(12),
+            encrypted_payload_auth_tag: Buffer.alloc(16),
+            encryption_key_version: 1,
+            source_type: 'xtream',
+            metadata: { fake: true, never_contact: true },
+          },
+        ],
+      }),
+    };
+    const xtream = { fetchCatalog: jest.fn() };
+    const m3u = { fetchCatalog: jest.fn() };
+    const cache = {
+      getFresh: jest.fn().mockResolvedValue(null),
+      set: jest.fn(),
+      getStale: jest.fn(),
+      withRefreshLock: jest.fn((_id: string, operation: () => unknown) =>
+        operation(),
+      ),
+      recordSuccess: jest.fn(),
+      recordFailure: jest.fn(),
+    };
+    const service = new CatalogService(
+      database as never,
+      vault as never,
+      xtream as never,
+      m3u as never,
+      cache as never,
+    );
+
+    try {
+      const catalog = await service.getCatalog({
+        accountId: '10000000-0000-4000-8000-000000000001',
+        deviceId: '30000000-0000-4000-8000-000000000001',
+        subscriptionId: '20000000-0000-4000-8000-000000000001',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      expect(catalog).toMatchObject({
+        provider: 'xtream',
+        total: 3,
+        hasMore: false,
+      });
+      expect(catalog.items).toHaveLength(3);
+      expect(vault.open).not.toHaveBeenCalled();
+      expect(xtream.fetchCatalog).not.toHaveBeenCalled();
+      expect(cache.set).toHaveBeenCalledWith(
+        '20000000-0000-4000-8000-000000000001',
+        catalog,
+      );
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 });

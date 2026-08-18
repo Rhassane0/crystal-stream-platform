@@ -14,6 +14,12 @@ describe('validateEnvironment', () => {
     ).toMatchObject({ NODE_ENV: 'production', ALLOW_DEMO_AUTH: 'false' });
   });
 
+  it('treats a blank optional JWT secret as unset', () => {
+    expect(
+      validateEnvironment({ SUPABASE_JWT_SECRET: '' }),
+    ).toMatchObject({ SUPABASE_JWT_SECRET: undefined });
+  });
+
   it('bounds database pool and query timeout settings', () => {
     expect(
       validateEnvironment({

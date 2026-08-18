@@ -7,7 +7,6 @@ export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor(config: ConfigService) {
-    const isProduction = config.get<string>('NODE_ENV') === 'production';
     this.pool = new Pool({
       connectionString: config.getOrThrow<string>('DATABASE_URL'),
       max: config.get<number>('DB_POOL_MAX') ?? 10,
@@ -16,7 +15,6 @@ export class DatabaseService implements OnModuleDestroy {
       query_timeout: config.get<number>('DB_QUERY_TIMEOUT_MS') ?? 15_000,
       statement_timeout: config.get<number>('DB_QUERY_TIMEOUT_MS') ?? 15_000,
       options: `-c lock_timeout=${config.get<number>('DB_LOCK_TIMEOUT_MS') ?? 5_000}`,
-      ssl: isProduction ? { rejectUnauthorized: true } : false,
       application_name: 'iptv-platform-api',
     });
   }

@@ -47,11 +47,13 @@ export function useSiteLanguage() {
 }
 
 export function SiteHeader({ language, setLanguage }: { language: Language; setLanguage: (language: Language) => void }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
+    <>
     <header className="topbar">
-      <Link className="brand" href="/" aria-label="N Player home">
-        <Image src="/brand-logo.png" alt="N Player" width={48} height={48} priority />
-        <span>N PLAYER<small>PREMIUM MEDIA</small></span>
+      <Link className="brand" href="/" aria-label="Crystal Stream home">
+        <Image src="/brand-logo.png" alt="Crystal Stream" width={48} height={48} priority />
+        <span>CRYSTAL STREAM<small>PREMIUM MEDIA</small></span>
       </Link>
       <nav aria-label={language === "ar" ? "التنقل الرئيسي" : "Main navigation"}>
         {navigation[language].map(([label, href]) => <Link href={href} key={href}>{label}</Link>)}
@@ -64,8 +66,27 @@ export function SiteHeader({ language, setLanguage }: { language: Language; setL
         <Link className="gold-button header-cta" href="/dashboard">
           {language === "ar" ? "حسابي" : "My account"}
         </Link>
+        <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="mobile-site-navigation" aria-label="Open menu" onClick={() => setMenuOpen((open) => !open)}>
+          <span />
+          <span />
+        </button>
       </div>
     </header>
+      <div id="mobile-site-navigation" className={`mobile-navigation${menuOpen ? " open" : ""}`}>
+        <div className="mobile-navigation-panel">
+          <span className="section-label">CRYSTAL STREAM</span>
+          <nav aria-label="Mobile navigation">
+            {navigation[language].map(([label, href], index) => (
+              <Link href={href} key={href} onClick={() => setMenuOpen(false)}>
+                <small>{String(index + 1).padStart(2, "0")}</small>
+                <span>{label}</span>
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <button className="mobile-navigation-backdrop" type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
+      </div>
+    </>
   );
 }
 
@@ -73,8 +94,8 @@ export function SiteFooter({ language }: { language: Language }) {
   return (
     <footer>
       <div className="footer-brand">
-        <Image src="/brand-logo.png" alt="N Player" width={54} height={54} />
-        <div><strong>N PLAYER</strong><small>{language === "ar" ? "مشغّل وسائط احترافي" : "Premium media player"}</small></div>
+        <Image src="/brand-logo.png" alt="Crystal Stream" width={54} height={54} />
+        <div><strong>CRYSTAL STREAM</strong><small>{language === "ar" ? "مشغّل وسائط احترافي" : "Premium media player"}</small></div>
       </div>
       <div className="footer-links">
         <Link href="/downloads">{language === "ar" ? "التطبيقات" : "Downloads"}</Link>
@@ -82,7 +103,7 @@ export function SiteFooter({ language }: { language: Language }) {
         <Link href="/legal">{language === "ar" ? "الشروط والخصوصية" : "Legal & privacy"}</Link>
         <Link href="/contact">{language === "ar" ? "التواصل" : "Contact"}</Link>
       </div>
-      <small>© 2026 N Player. {language === "ar" ? "جميع الحقوق محفوظة." : "All rights reserved."}</small>
+      <small>© 2026 Crystal Stream. {language === "ar" ? "جميع الحقوق محفوظة." : "All rights reserved."}</small>
     </footer>
   );
 }

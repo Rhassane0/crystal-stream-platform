@@ -88,6 +88,23 @@ data class SeriesDetail(
 )
 
 @Serializable
+data class EpgProgramme(
+  val id: String? = null,
+  val title: String,
+  val description: String? = null,
+  val start: String? = null,
+  val end: String? = null,
+  val startTimestamp: Long? = null,
+  val stopTimestamp: Long? = null,
+)
+
+@Serializable
+data class ChannelEpg(
+  val streamId: String,
+  val programmes: List<EpgProgramme> = emptyList(),
+)
+
+@Serializable
 data class PlayerHeartbeatResult(
   val status: String,
   val expiresAt: String,

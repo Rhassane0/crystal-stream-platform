@@ -6,6 +6,7 @@ import {
 import { IptvCredential } from './domain/credential';
 import {
   CatalogCategory,
+  ChannelEpg,
   CatalogItem,
   CatalogSnapshot,
   SeriesDetail,
@@ -51,6 +52,21 @@ interface XtreamEpisode {
 
 interface XtreamSeriesInfo {
   episodes?: Record<string, XtreamEpisode[]>;
+}
+
+interface XtreamEpgEntry {
+  id?: string | number;
+  epg_id?: string | number;
+  title?: string;
+  description?: string;
+  start?: string;
+  end?: string;
+  start_timestamp?: string | number;
+  stop_timestamp?: string | number;
+}
+
+interface XtreamShortEpg {
+  epg_listings?: XtreamEpgEntry[];
 }
 
 @Injectable()
@@ -285,6 +301,52 @@ export class XtreamProviderAdapter {
     );
   }
 
+  async fetchShortEpg(
+    credential: Extract<IptvCredential, { type: 'xtream' }>,
+    streamId: string,
+    limit = 4,
+  ): Promise<ChannelEpg> {
+    if (!/^\d+$/.test(streamId)) {
+      throw new ServiceUnavailableException('Invalid Xtream stream identifier');
+    }
+    const boundedLimit = Math.min(Math.max(limit, 1), 12);
+    return this.circuitBreaker.execute('xtream-epg', async () => {
+      const response = await this.request<XtreamShortEpg>(
+        credential,
+        'get_short_epg',
+        { stream_id: streamId, limit: String(boundedLimit) },
+      );
+      const programmes = (response.epg_listings ?? [])
+        .flatMap((entry) => {
+          const title = this.decodeEpgText(entry.title)?.trim();
+          if (!title) return [];
+          const startTimestamp = this.normalizeTimestamp(entry.start_timestamp);
+          const stopTimestamp = this.normalizeTimestamp(entry.stop_timestamp);
+          return [
+            {
+              id: String(entry.id ?? entry.epg_id ?? '') || undefined,
+              title,
+              description:
+                this.decodeEpgText(entry.description)?.trim() || undefined,
+              start: entry.start || undefined,
+              end: entry.end || undefined,
+              startTimestamp: Number.isFinite(startTimestamp)
+                ? startTimestamp
+                : undefined,
+              stopTimestamp: Number.isFinite(stopTimestamp)
+                ? stopTimestamp
+                : undefined,
+            },
+          ];
+        })
+        .sort(
+          (left, right) =>
+            (left.startTimestamp ?? 0) - (right.startTimestamp ?? 0),
+        );
+      return { streamId, programmes };
+    });
+  }
+
   private async fetchSeriesDetailUnsafe(
     credential: Extract<IptvCredential, { type: 'xtream' }>,
     seriesId: string,
@@ -444,5 +506,31 @@ export class XtreamProviderAdapter {
 
   private safeExtension(value?: string): string {
     return value && /^[a-zA-Z0-9]{1,8}$/.test(value) ? value : '';
+  }
+
+  private decodeEpgText(value?: string): string | undefined {
+    if (!value) return undefined;
+    const trimmed = value.trim();
+    if (
+      !trimmed ||
+      trimmed.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(trimmed)
+    ) {
+      return trimmed || undefined;
+    }
+    try {
+      const decoded = Buffer.from(trimmed, 'base64').toString('utf8').trim();
+      return decoded && !decoded.includes('\uFFFD') ? decoded : trimmed;
+    } catch {
+      return trimmed;
+    }
+  }
+
+  private normalizeTimestamp(value?: string | number): number | undefined {
+    const timestamp = Number(value);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return undefined;
+    return timestamp > 100_000_000_000
+      ? Math.floor(timestamp / 1000)
+      : timestamp;
   }
 }

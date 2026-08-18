@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { PlayerSession } from '../sessions/player-session-store.service';
 import { CredentialVaultService } from './credential-vault.service';
-import { CatalogSnapshot, SeriesDetail } from './domain/catalog';
+import { CatalogSnapshot, ChannelEpg, SeriesDetail } from './domain/catalog';
 import { IptvCredential, xtreamCredentialFromM3u } from './domain/credential';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
@@ -14,6 +14,7 @@ interface CredentialRow {
   encrypted_payload_auth_tag: Buffer;
   encryption_key_version: number;
   source_type: IptvCredential['type'];
+  metadata: unknown;
 }
 
 @Injectable()
@@ -42,6 +43,12 @@ export class CatalogService {
   async refreshCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const credential = await this.loadCredential(session);
     try {
+      if (!credential) {
+        const snapshot = this.localFixtureCatalog();
+        await this.cache.set(session.subscriptionId, snapshot);
+        this.cache.recordSuccess(session.subscriptionId);
+        return snapshot;
+      }
       const m3uXtreamCredential =
         credential.type === 'm3u'
           ? xtreamCredentialFromM3u(credential)
@@ -71,6 +78,7 @@ export class CatalogService {
     seriesId: string,
   ): Promise<SeriesDetail> {
     const credential = await this.loadCredential(session);
+    if (!credential) return { seriesId, episodes: [] };
     const xtreamCredential =
       credential.type === 'm3u'
         ? xtreamCredentialFromM3u(credential)
@@ -83,15 +91,34 @@ export class CatalogService {
     return this.xtream.fetchSeriesDetail(xtreamCredential, seriesId);
   }
 
+  async getChannelEpg(
+    session: PlayerSession,
+    streamId: string,
+  ): Promise<ChannelEpg> {
+    const credential = await this.loadCredential(session);
+    if (!credential) return { streamId, programmes: [] };
+    const xtreamCredential =
+      credential.type === 'm3u'
+        ? xtreamCredentialFromM3u(credential)
+        : credential.type === 'xtream'
+          ? credential
+          : undefined;
+    if (!xtreamCredential) {
+      return { streamId, programmes: [] };
+    }
+    return this.xtream.fetchShortEpg(xtreamCredential, streamId);
+  }
+
   private async loadCredential(
     session: PlayerSession,
-  ): Promise<IptvCredential> {
+  ): Promise<IptvCredential | null> {
     const result = await this.database.query<CredentialRow>(
       `select c.encrypted_payload_ciphertext,
               c.encrypted_payload_iv,
               c.encrypted_payload_auth_tag,
               c.encryption_key_version,
-              c.source_type
+              c.source_type,
+              c.metadata
          from app_private.subscriptions s
          join app_private.iptv_credentials c on c.id = s.credential_id
         where s.id = $1
@@ -106,11 +133,81 @@ export class CatalogService {
     const row = result.rows[0];
     if (!row) throw new NotFoundException('Active IPTV subscription not found');
 
+    if (this.isLocalNeverContactFixture(row.metadata)) return null;
+
     return this.vault.open({
       ciphertext: row.encrypted_payload_ciphertext,
       iv: row.encrypted_payload_iv,
       authTag: row.encrypted_payload_auth_tag,
       keyVersion: row.encryption_key_version,
     });
+  }
+
+  private isLocalNeverContactFixture(metadata: unknown): boolean {
+    if (
+      process.env.NODE_ENV === 'production' ||
+      !metadata ||
+      typeof metadata !== 'object'
+    ) {
+      return false;
+    }
+    const fixture = metadata as Record<string, unknown>;
+    return fixture.fake === true && fixture.never_contact === true;
+  }
+
+  private localFixtureCatalog(): CatalogSnapshot {
+    const categories = [
+      {
+        id: 'local-live',
+        name: 'Local demo live',
+        kind: 'live' as const,
+        itemCount: 1,
+      },
+      {
+        id: 'local-movies',
+        name: 'Local demo movies',
+        kind: 'vod' as const,
+        itemCount: 1,
+      },
+      {
+        id: 'local-series',
+        name: 'Local demo series',
+        kind: 'series' as const,
+        itemCount: 1,
+      },
+    ];
+    const items = [
+      {
+        id: 'local-live-1',
+        title: 'Activation test channel',
+        kind: 'live' as const,
+        categoryId: 'local-live',
+        description: 'Local activation fixture; no provider is contacted.',
+      },
+      {
+        id: 'local-vod-1',
+        title: 'Activation test movie',
+        kind: 'vod' as const,
+        categoryId: 'local-movies',
+        description: 'Local activation fixture; no provider is contacted.',
+      },
+      {
+        id: 'local-series-1',
+        title: 'Activation test series',
+        kind: 'series' as const,
+        categoryId: 'local-series',
+        description: 'Local activation fixture; no provider is contacted.',
+      },
+    ];
+    return {
+      provider: 'xtream',
+      fetchedAt: new Date(),
+      categories,
+      items,
+      offset: 0,
+      limit: items.length,
+      total: items.length,
+      hasMore: false,
+    };
   }
 }

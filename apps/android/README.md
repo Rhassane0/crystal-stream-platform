@@ -8,7 +8,15 @@ Native Kotlin clients for Android Mobile and Android TV. The application IDs are
 - `tv`: remote-first Android TV application using Compose for TV.
 - `core:model`: shared serializable account, activation, playlist, and channel models.
 - `core:network`: hardened backend client and endpoint policy.
-- `core:player`: shared Media3/ExoPlayer engine with HLS and DASH support.
+- `core:player`: shared Media3/ExoPlayer engine with HLS/DASH support, buffered native playback, metadata, and resume positioning. The mobile shell adds provider-scoped favorites, resume progress, embedded audio/subtitle selection, aspect controls, and Xtream short-EPG display; the TV shell uses the same engine with a native remote-friendly player surface.
+
+## Android TV flow
+
+The `tv` module is a native Compose for TV client rather than a WebView wrapper. It bootstraps a stable device identity, shows the Virtual MAC and Device Key needed by the website activation page, supports Xtream credentials and direct M3U preview, refreshes and heartbeats an activated managed session, and separates the normalized catalog into Live TV, Movies, and Series package indexes. Series selection resolves a remote-friendly episode grid before native playback. Every navigation target, package, title card, episode, Settings action, and player control is focusable with a TV remote.
+
+The connection-screen focus path was smoke-tested on an Android 16 1080p Leanback AVD with real D-pad key events. Physical Android TV hardware is still required for final remote, codec, and long-playback validation.
+
+The debug build defaults to `http://10.0.2.2:3002`; pass `-PCRYSTAL_API_URL=https://your-api.example.com` for a deployed API. Release builds reject cleartext HTTP. Managed activation still requires the API/Supabase/Redis deployment and a fulfilled subscription.
 
 ## Security defaults
 

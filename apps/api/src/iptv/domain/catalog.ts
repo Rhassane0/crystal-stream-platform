@@ -46,3 +46,18 @@ export interface SeriesDetail {
   seriesId: string;
   episodes: CatalogEpisode[];
 }
+
+export interface EpgProgramme {
+  id?: string;
+  title: string;
+  description?: string;
+  start?: string;
+  end?: string;
+  startTimestamp?: number;
+  stopTimestamp?: number;
+}
+
+export interface ChannelEpg {
+  streamId: string;
+  programmes: EpgProgramme[];
+}

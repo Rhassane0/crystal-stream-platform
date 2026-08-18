@@ -7,6 +7,7 @@ import com.mediaplayer.core.model.DeviceBootstrapResult
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.DeviceSessionResult
 import com.mediaplayer.core.model.CatalogSnapshot
+import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PlayerHeartbeatResult
 import com.mediaplayer.core.model.SeriesDetail
@@ -146,6 +147,33 @@ class BackendApiClient(
       "/v1/device-sessions/catalog/series/$seriesId",
       SeriesDetail.serializer(),
       playerSessionToken,
+    )
+  }
+
+  fun getChannelEpg(streamId: String, playerSessionToken: String): ChannelEpg {
+    require(streamId.matches(Regex("^[0-9]+$"))) { "Invalid stream identifier" }
+    return getJson(
+      "/v1/device-sessions/catalog/live/$streamId/epg",
+      ChannelEpg.serializer(),
+      playerSessionToken,
+    )
+  }
+
+  fun getConfiguredDebugEpg(streamId: String): ChannelEpg {
+    require(streamId.matches(Regex("^[0-9]+$"))) { "Invalid stream identifier" }
+    return getJsonWithoutAuth(
+      "/v1/device-sessions/debug/iptv-preview/epg/$streamId",
+      ChannelEpg.serializer(),
+    )
+  }
+
+  fun getDebugEpg(streamId: String, request: IptvPreviewRequest): ChannelEpg {
+    require(streamId.matches(Regex("^[0-9]+$"))) { "Invalid stream identifier" }
+    return postJson(
+      "/v1/device-sessions/debug/iptv-preview/epg/$streamId",
+      IptvPreviewRequest.serializer(),
+      request,
+      ChannelEpg.serializer(),
     )
   }
 

@@ -67,3 +67,32 @@ footer { width:min(1150px,calc(100% - 48px)); margin:90px auto 0; padding:36px 0
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 
 .crystal-template-frame { display:block; width:100%; height:100dvh; border:0; background:#070e1a; }
+
+/* Crystal Stream visual refinement: same palette, clearer hierarchy and calmer surfaces. */
+:root { --surface:rgba(255,255,255,.045); --surface-strong:rgba(255,255,255,.075); --gold-soft:rgba(200,165,83,.14); --shadow-deep:0 24px 70px rgba(0,0,0,.28); }
+::selection { color:#151b25; background:var(--gold-light); }
+:focus-visible { outline:2px solid var(--gold-light); outline-offset:3px; }
+.site-shell { position:relative; isolation:isolate; }
+.site-shell::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:.45; background:radial-gradient(circle at 14% 34%,rgba(200,165,83,.05),transparent 27%),radial-gradient(circle at 88% 78%,rgba(71,111,160,.08),transparent 30%); }
+.topbar { position:sticky; top:0; width:min(1280px,calc(100% - 48px)); height:84px; padding:0 16px; border:1px solid rgba(255,255,255,.09); border-top:0; border-radius:0 0 22px 22px; background:rgba(15,25,40,.84); box-shadow:0 16px 36px rgba(0,0,0,.15); backdrop-filter:blur(18px); }
+.brand { flex-shrink:0; }.brand img { border:1px solid rgba(224,194,118,.24); }.brand > span { line-height:1.15; }
+.topbar nav { gap:5px; padding:5px; border:1px solid rgba(255,255,255,.07); border-radius:14px; background:rgba(4,10,19,.22); }
+.topbar nav a { padding:9px 12px; border-radius:10px; color:#c7ced8; }.topbar nav a:hover,.topbar nav a:focus-visible { color:#111b2b; background:var(--gold-light); }
+.header-actions { gap:8px; }.language-switch { border-color:rgba(224,194,118,.2); }.language-switch button { transition:color .2s,background .2s; }
+.gold-button,.outline-button { box-shadow:0 10px 25px rgba(0,0,0,.12); }.gold-button:hover,.outline-button:hover { box-shadow:0 16px 32px rgba(0,0,0,.2); }
+.menu-toggle { display:none; width:42px; height:42px; padding:10px; border:1px solid rgba(224,194,118,.28); border-radius:12px; color:var(--gold-light); background:rgba(200,165,83,.08); cursor:pointer; }
+.menu-toggle span { display:block; width:19px; height:2px; margin:5px auto; border-radius:2px; background:currentColor; }
+.mobile-navigation { display:none; }
+.page-intro { position:relative; padding:24px 26px 26px; border:1px solid rgba(255,255,255,.08); border-radius:24px; background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012)); box-shadow:var(--shadow-deep); }
+.page-intro::after { content:""; width:82px; height:3px; position:absolute; bottom:0; inset-inline-start:50%; transform:translate(-50%,50%); border-radius:99px; background:linear-gradient(90deg,transparent,var(--gold-light),transparent); }
+.page-intro h1 { margin-top:13px; }.page-content { padding-top:8px; }
+.step-grid article,.platform-grid article,.download-card,.device-form,.rules-card,.contact-form,.dashboard-card,.dashboard-empty,.faq-list details,.legal-copy article,.contact-details article,.subscription-card { box-shadow:0 12px 32px rgba(0,0,0,.12); transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease; }
+.step-grid article:hover,.platform-grid article:hover,.download-card:hover,.dashboard-card:hover,.contact-details article:hover,.subscription-card:hover { transform:translateY(-4px); border-color:rgba(224,194,118,.34); box-shadow:0 20px 44px rgba(0,0,0,.22); }
+.device-form,.rules-card,.contact-form { background:linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.018)),var(--navy-2); }
+.device-form input,.contact-form input,.contact-form textarea { transition:border-color .2s,box-shadow .2s,background .2s; }.device-form input:focus,.contact-form input:focus,.contact-form textarea:focus { background:#101d2e; box-shadow:0 0 0 4px rgba(200,165,83,.1); }
+.dashboard-table { box-shadow:var(--shadow-deep); }.dashboard-row { transition:background .2s; }.dashboard-row:not(.dashboard-heading):hover { background:rgba(255,255,255,.035); }
+.faq-list details[open] { border-color:rgba(224,194,118,.32); background:linear-gradient(145deg,rgba(200,165,83,.08),rgba(255,255,255,.02)); }
+.support-cta,.final-cta { box-shadow:0 20px 45px rgba(0,0,0,.18); }
+footer { position:relative; }
+@media(max-width:1000px){ .topbar { width:min(100% - 28px,1280px); }.menu-toggle { display:block; }.mobile-navigation { position:fixed; inset:84px 0 0; z-index:30; visibility:hidden; opacity:0; transition:opacity .22s,visibility .22s; }.mobile-navigation.open { display:block; visibility:visible; opacity:1; }.mobile-navigation-panel { position:absolute; inset-block:14px 14px; inset-inline-end:14px; z-index:1; width:min(360px,calc(100% - 28px)); padding:24px 18px; border:1px solid rgba(224,194,118,.28); border-radius:22px; background:rgba(15,25,40,.96); box-shadow:0 25px 80px rgba(0,0,0,.5); backdrop-filter:blur(20px); }.mobile-navigation-panel nav { display:grid; gap:6px; margin-top:18px; }.mobile-navigation-panel nav a { display:flex; align-items:center; gap:14px; padding:14px; border-radius:13px; color:#d7dce5; border:1px solid transparent; }.mobile-navigation-panel nav a:hover,.mobile-navigation-panel nav a:focus-visible { color:#111b2b; background:var(--gold-light); }.mobile-navigation-panel nav small { width:24px; color:var(--gold); font-family:var(--font-latin); font-size:10px; }.mobile-navigation-panel nav a:hover small,.mobile-navigation-panel nav a:focus-visible small { color:#111b2b; }.mobile-navigation-backdrop { position:absolute; inset:0; z-index:0; width:100%; height:100%; border:0; background:rgba(0,0,0,.42); cursor:pointer; }.mobile-navigation-panel .section-label { display:block; padding-inline:14px; }.topbar nav { display:none; } }
+@media(max-width:650px){ .topbar { height:72px; padding:0 10px; border-radius:0 0 18px 18px; }.mobile-navigation { inset-block-start:72px; }.brand > span { font-size:12px; }.brand small { font-size:6px; }.page-intro { padding:20px 17px 22px; border-radius:19px; }.page-intro p { font-size:12px; }.step-grid article:hover,.platform-grid article:hover,.download-card:hover,.dashboard-card:hover,.contact-details article:hover,.subscription-card:hover { transform:none; } }

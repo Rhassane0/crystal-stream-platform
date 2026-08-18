@@ -175,6 +175,42 @@ export class IptvController {
     return this.xtream.fetchSeriesDetail(credential, seriesId);
   }
 
+  @Get('debug/iptv-preview/epg/:streamId')
+  async getConfiguredDebugEpg(@Param('streamId') streamId: string) {
+    this.assertDebugPreviewEnabled();
+    this.assertStreamId(streamId);
+    const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
+    const username = process.env.TEST_IPTV_USERNAME;
+    const password = process.env.TEST_IPTV_PASSWORD;
+    if (!host || !username || !password) {
+      throw new ForbiddenException('Test IPTV configuration is unavailable');
+    }
+    return this.xtream.fetchShortEpg(
+      { type: 'xtream', host, username, password },
+      streamId,
+    );
+  }
+
+  @Post('debug/iptv-preview/epg/:streamId')
+  async getManualDebugEpg(
+    @Param('streamId') streamId: string,
+    @Body() input: DebugIptvPreviewDto,
+  ) {
+    this.assertDebugPreviewEnabled();
+    this.assertStreamId(streamId);
+    const credential =
+      input.type === 'xtream'
+        ? {
+            type: 'xtream' as const,
+            host: input.host!,
+            username: input.username!,
+            password: input.password!,
+          }
+        : xtreamCredentialFromM3u({ type: 'm3u', url: input.url! });
+    if (!credential) return { streamId, programmes: [] };
+    return this.xtream.fetchShortEpg(credential, streamId);
+  }
+
   @Get('catalog')
   @UseGuards(PlayerSessionGuard)
   async getCatalog(
@@ -248,6 +284,16 @@ export class IptvController {
     return this.catalog.getSeriesDetail(request.playerSession!, seriesId);
   }
 
+  @Get('catalog/live/:streamId/epg')
+  @UseGuards(PlayerSessionGuard)
+  getChannelEpg(
+    @Req() request: PlayerAuthenticatedRequest,
+    @Param('streamId') streamId: string,
+  ) {
+    this.assertStreamId(streamId);
+    return this.catalog.getChannelEpg(request.playerSession!, streamId);
+  }
+
   private assertDebugPreviewEnabled() {
     if (process.env.NODE_ENV === 'production') {
       throw new ForbiddenException('IPTV preview is disabled');
@@ -292,6 +338,12 @@ export class IptvController {
   private assertSeriesId(seriesId: string): void {
     if (!/^\d+$/.test(seriesId)) {
       throw new BadRequestException('Invalid series identifier');
+    }
+  }
+
+  private assertStreamId(streamId: string): void {
+    if (!/^\d+$/.test(streamId)) {
+      throw new BadRequestException('Invalid stream identifier');
     }
   }
 }

@@ -5,13 +5,13 @@ import { PageIntro, SiteFooter, SiteHeader, useSiteLanguage } from "@/components
 
 const content = {
   ar: {
-    eyebrow: "التطبيقات", title: "حمّل N Player على جهازك", description: "اختر إصدار جهازك. روابط المتاجر والملفات المباشرة أدناه تجريبية وسيتم استبدالها بروابط الإصدار الرسمية.",
+    eyebrow: "التطبيقات", title: "حمّل Crystal Stream على جهازك", description: "اختر إصدار جهازك. روابط المتاجر والملفات المباشرة أدناه تجريبية وسيتم استبدالها بروابط الإصدار الرسمية.",
     download: "تحميل التطبيق", store: "فتح المتجر", direct: "تحميل مباشر", available: "متاح قريباً",
     devices: [["Android Mobile", "هاتف وجهاز لوحي", "APK"], ["Android TV", "تلفاز وTV Box", "APK"], ["iPhone & iPad", "iOS", "IPA"], ["Apple TV", "tvOS", "App Store"]],
     note: "للأمان، ننصح دائماً باستخدام متاجر التطبيقات الرسمية. ملفات APK وIPA المباشرة ستظهر هنا فقط بعد توقيعها والتحقق منها.",
   },
   en: {
-    eyebrow: "Applications", title: "Get N Player for your device", description: "Choose your platform. The store and direct-file actions below are placeholders until official releases are available.",
+    eyebrow: "Applications", title: "Get Crystal Stream for your device", description: "Choose your platform. The store and direct-file actions below are placeholders until official releases are available.",
     download: "Download app", store: "Open store", direct: "Direct download", available: "Coming soon",
     devices: [["Android Mobile", "Phone and tablet", "APK"], ["Android TV", "Television and TV box", "APK"], ["iPhone & iPad", "iOS", "IPA"], ["Apple TV", "tvOS", "App Store"]],
     note: "For security, official app stores are always recommended. Direct APK and IPA files will appear here only after signing and verification.",
