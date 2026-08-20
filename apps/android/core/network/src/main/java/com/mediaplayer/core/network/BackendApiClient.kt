@@ -30,6 +30,7 @@ class BackendApiClient(
   baseUrl: String,
   allowLocalHttp: Boolean = false,
   private val client: OkHttpClient = defaultClient(),
+  private val previewKey: String? = null,
 ) {
   private val baseUri = EndpointPolicy.requireAllowed(baseUrl, allowLocalHttp)
   private val json = Json {
@@ -81,6 +82,7 @@ class BackendApiClient(
       "/v1/device-sessions/debug/iptv-preview",
       CatalogSnapshot.serializer(),
       CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
 
   fun previewIptv(request: IptvPreviewRequest): CatalogSnapshot =
@@ -90,6 +92,7 @@ class BackendApiClient(
       request,
       CatalogSnapshot.serializer(),
       requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
 
   fun previewIptvPage(
@@ -106,6 +109,7 @@ class BackendApiClient(
       request,
       CatalogSnapshot.serializer(),
       requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
 
   fun getConfiguredDebugIptvPage(
@@ -119,6 +123,7 @@ class BackendApiClient(
         "&categoryId=${encodeQueryValue(categoryId)}&offset=$offset&limit=$limit",
       CatalogSnapshot.serializer(),
       CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
 
   fun getConfiguredDebugSeriesDetail(seriesId: String): SeriesDetail {
@@ -127,6 +132,7 @@ class BackendApiClient(
       "/v1/device-sessions/debug/iptv-preview/series/$seriesId",
       SeriesDetail.serializer(),
       CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
   }
 
@@ -138,6 +144,7 @@ class BackendApiClient(
       request,
       SeriesDetail.serializer(),
       requestTimeoutSeconds = CATALOG_TIMEOUT_SECONDS,
+      previewRequest = true,
     )
   }
 
@@ -164,6 +171,7 @@ class BackendApiClient(
     return getJsonWithoutAuth(
       "/v1/device-sessions/debug/iptv-preview/epg/$streamId",
       ChannelEpg.serializer(),
+      previewRequest = true,
     )
   }
 
@@ -174,6 +182,7 @@ class BackendApiClient(
       IptvPreviewRequest.serializer(),
       request,
       ChannelEpg.serializer(),
+      previewRequest = true,
     )
   }
 
@@ -187,6 +196,7 @@ class BackendApiClient(
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
     accessToken: String? = null,
     requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+    previewRequest: Boolean = false,
   ): ResponseType {
     val body = json.encodeToString(requestSerializer, request).toRequestBody(JSON_MEDIA_TYPE)
     val requestBuilder = Request.Builder()
@@ -194,6 +204,9 @@ class BackendApiClient(
       .post(body)
       .header("Accept", "application/json")
     if (accessToken != null) requestBuilder.header("Authorization", "Bearer $accessToken")
+    if (previewRequest && !previewKey.isNullOrBlank()) {
+      requestBuilder.header(PREVIEW_KEY_HEADER, previewKey)
+    }
     val httpRequest = requestBuilder.build()
     val call = client.newCall(httpRequest)
     call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
@@ -224,13 +237,16 @@ class BackendApiClient(
     path: String,
     responseSerializer: kotlinx.serialization.KSerializer<ResponseType>,
     requestTimeoutSeconds: Long = DEFAULT_TIMEOUT_SECONDS,
+    previewRequest: Boolean = false,
   ): ResponseType {
-    val request = Request.Builder()
+    val requestBuilder = Request.Builder()
       .url(baseUri.resolve(path).toURL())
       .get()
       .header("Accept", "application/json")
-      .build()
-    return executeJson(request, responseSerializer, requestTimeoutSeconds)
+    if (previewRequest && !previewKey.isNullOrBlank()) {
+      requestBuilder.header(PREVIEW_KEY_HEADER, previewKey)
+    }
+    return executeJson(requestBuilder.build(), responseSerializer, requestTimeoutSeconds)
   }
 
   private fun <ResponseType> postEmpty(
@@ -302,6 +318,7 @@ class BackendApiClient(
     private const val MAX_RESPONSE_BYTES = 2L * 1024L * 1024L
     private const val DEFAULT_TIMEOUT_SECONDS = 30L
     private const val CATALOG_TIMEOUT_SECONDS = 120L
+    private const val PREVIEW_KEY_HEADER = "X-Crystal-Preview-Key"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private fun defaultClient() = OkHttpClient.Builder()

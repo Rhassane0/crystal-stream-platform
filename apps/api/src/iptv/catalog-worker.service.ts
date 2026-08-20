@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { CatalogQueueService } from './catalog-queue.service';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class CatalogWorkerService implements OnModuleInit, OnModuleDestroy {
@@ -13,10 +14,16 @@ export class CatalogWorkerService implements OnModuleInit, OnModuleDestroy {
   private stopped = false;
   private consecutiveFailures = 0;
 
-  constructor(private readonly queue: CatalogQueueService) {}
+  constructor(
+    private readonly queue: CatalogQueueService,
+    private readonly config: ConfigService,
+  ) {}
 
   onModuleInit(): void {
-    if (this.queue.isConfigured()) {
+    if (
+      this.config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false' &&
+      this.queue.isConfigured()
+    ) {
       this.stopped = false;
       this.schedule(0);
     }

@@ -12,18 +12,14 @@ const navigation = {
     ["الاشتراكات", "/subscriptions"],
     ["تحميل التطبيقات", "/downloads"],
     ["إدارة الجهاز", "/manage-playlist"],
-    ["حسابي", "/dashboard"],
     ["الدعم", "/support"],
-    ["تواصل معنا", "/contact"],
   ],
   en: [
     ["Home", "/"],
     ["Subscriptions", "/subscriptions"],
     ["Downloads", "/downloads"],
     ["Manage Playlist", "/manage-playlist"],
-    ["My account", "/dashboard"],
     ["Support", "/support"],
-    ["Contact", "/contact"],
   ],
 } as const;
 
@@ -53,7 +49,7 @@ export function SiteHeader({ language, setLanguage }: { language: Language; setL
     <header className="topbar">
       <Link className="brand" href="/" aria-label="Crystal Stream home">
         <Image src="/brand-logo.png" alt="Crystal Stream" width={48} height={48} priority />
-        <span>CRYSTAL STREAM<small>PREMIUM MEDIA</small></span>
+        <span>CRYSTAL<small>STREAM</small></span>
       </Link>
       <nav aria-label={language === "ar" ? "التنقل الرئيسي" : "Main navigation"}>
         {navigation[language].map(([label, href]) => <Link href={href} key={href}>{label}</Link>)}
@@ -63,8 +59,8 @@ export function SiteHeader({ language, setLanguage }: { language: Language; setL
           <button className={language === "ar" ? "selected" : ""} onClick={() => setLanguage("ar")}>ع</button>
           <button className={language === "en" ? "selected" : ""} onClick={() => setLanguage("en")}>EN</button>
         </div>
-        <Link className="gold-button header-cta" href="/dashboard">
-          {language === "ar" ? "حسابي" : "My account"}
+        <Link className="account-button" href="/dashboard" aria-label={language === "ar" ? "حسابي" : "My account"}>
+          <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8"/><path d="M5.5 19c.8-3.2 3-4.8 6.5-4.8s5.7 1.6 6.5 4.8" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8"/></svg>
         </Link>
         <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="mobile-site-navigation" aria-label="Open menu" onClick={() => setMenuOpen((open) => !open)}>
           <span />

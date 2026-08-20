@@ -26,6 +26,7 @@ const environmentSchema = z
       .max(60000)
       .default(5000),
     REDIS_URL: z.url().optional(),
+    BACKGROUND_WORKERS_ENABLED: z.enum(['true', 'false']).default('true'),
     PLAYER_SESSION_TTL_SECONDS: z.coerce
       .number()
       .int()
@@ -42,6 +43,11 @@ const environmentSchema = z
     SUPABASE_JWKS_URL: z.url().optional(),
     IPTV_ENCRYPTION_KEY: z.string().optional(),
     IPTV_FINGERPRINT_KEY: z.string().optional(),
+    IPTV_REMOTE_PREVIEW_ENABLED: z.enum(['true', 'false']).default('false'),
+    IPTV_REMOTE_PREVIEW_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(32).optional(),
+    ),
     ALLOW_DEMO_AUTH: z.enum(['true', 'false']).default('false'),
     ENABLE_SWAGGER: z.enum(['true', 'false']).default('false'),
     STRIPE_PUBLISHABLE_KEY: z.string().startsWith('pk_').optional(),
@@ -54,8 +60,12 @@ const environmentSchema = z
     TEST_IPTV_HOST: z.url().optional(),
     TEST_IPTV_USERNAME: z.string().min(1).optional(),
     TEST_IPTV_PASSWORD: z.string().min(1).optional(),
-    TEST_CHECKOUT_SUCCESS_URL: z.url().default('http://localhost:3000/dashboard?payment=success'),
-    TEST_CHECKOUT_CANCEL_URL: z.url().default('http://localhost:3000/manage-playlist?payment=cancelled'),
+    TEST_CHECKOUT_SUCCESS_URL: z
+      .url()
+      .default('http://localhost:3000/dashboard?payment=success'),
+    TEST_CHECKOUT_CANCEL_URL: z
+      .url()
+      .default('http://localhost:3000/manage-playlist?payment=cancelled'),
   })
   .superRefine((environment, context) => {
     if (environment.NODE_ENV !== 'production') return;
@@ -107,14 +117,30 @@ const environmentSchema = z
         message: 'Demo authentication cannot be enabled in production',
       });
     }
-    if (environment.PAYMENT_PROVIDER === 'stripe' && !environment.STRIPE_WEBHOOK_SECRET) {
+    if (
+      environment.IPTV_REMOTE_PREVIEW_ENABLED === 'true' &&
+      !environment.IPTV_REMOTE_PREVIEW_KEY
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['IPTV_REMOTE_PREVIEW_KEY'],
+        message: 'Remote IPTV preview requires a staging key',
+      });
+    }
+    if (
+      environment.PAYMENT_PROVIDER === 'stripe' &&
+      !environment.STRIPE_WEBHOOK_SECRET
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['STRIPE_WEBHOOK_SECRET'],
         message: 'Production Stripe webhooks require a signing secret',
       });
     }
-    if (environment.EMAIL_PROVIDER === 'resend' && !environment.RESEND_API_KEY) {
+    if (
+      environment.EMAIL_PROVIDER === 'resend' &&
+      !environment.RESEND_API_KEY
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['RESEND_API_KEY'],

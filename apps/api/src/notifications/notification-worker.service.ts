@@ -8,6 +8,7 @@ import { DatabaseService } from '../database/database.service';
 import { CredentialCryptoService } from '../iptv/security/credential-crypto.service';
 import { AuditLogService } from '../audit/audit-log.service';
 import { ResendEmailService } from './resend-email.service';
+import { ConfigService } from '@nestjs/config';
 
 interface NotificationRow {
   id: string;
@@ -39,10 +40,14 @@ export class NotificationWorkerService
     private readonly crypto: CredentialCryptoService,
     private readonly email: ResendEmailService,
     private readonly audit: AuditLogService,
+    private readonly config: ConfigService,
   ) {}
 
   onModuleInit(): void {
-    if (this.email.isConfigured()) {
+    if (
+      this.config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false' &&
+      this.email.isConfigured()
+    ) {
       this.stopped = false;
       this.schedule(0);
     }

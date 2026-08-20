@@ -28,7 +28,10 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (this.config.get<string>('STRIPE_WEBHOOK_SECRET')) {
+    if (
+      this.config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false' &&
+      this.config.get<string>('STRIPE_WEBHOOK_SECRET')
+    ) {
       this.stopped = false;
       this.schedule(0);
     }

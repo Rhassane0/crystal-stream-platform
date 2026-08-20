@@ -98,7 +98,11 @@ class MainActivity : ComponentActivity() {
     getSharedPreferences("crystal-player-state", MODE_PRIVATE)
   }
   private val api by lazy {
-    BackendApiClient(BuildConfig.API_URL, allowLocalHttp = BuildConfig.DEBUG)
+    BackendApiClient(
+      BuildConfig.API_URL,
+      allowLocalHttp = BuildConfig.DEBUG,
+      previewKey = BuildConfig.STAGING_PREVIEW_KEY.ifBlank { null },
+    )
   }
   private val auth by lazy {
     SupabaseAuthClient(

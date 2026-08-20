@@ -97,7 +97,13 @@ class TvActivity : ComponentActivity() {
 private fun TvPlayerApp() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val api = remember { BackendApiClient(BuildConfig.API_URL, allowLocalHttp = BuildConfig.DEBUG) }
+  val api = remember {
+    BackendApiClient(
+      BuildConfig.API_URL,
+      allowLocalHttp = BuildConfig.DEBUG,
+      previewKey = BuildConfig.STAGING_PREVIEW_KEY.ifBlank { null },
+    )
+  }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
   val installationId = remember {
     prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {

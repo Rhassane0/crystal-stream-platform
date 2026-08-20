@@ -1,8 +1,10 @@
 # Crystal Stream — current project status
 
-Last reviewed: 2026-08-17
+Last reviewed: 2026-08-20
 Branch: `main`
-Status: working prototype with validated Xtream/M3U catalog ingestion, Android playback, and an empty hosted Supabase staging schema; not production-ready and not yet published to the stores.
+Status: working prototype with a public no-index Vercel staging website/API,
+hosted Supabase, managed Redis, validated Xtream/M3U ingestion, and Android
+playback; not production-ready and not published to the stores.
 
 ## What has been built
 
@@ -11,7 +13,7 @@ Status: working prototype with validated Xtream/M3U catalog ingestion, Android p
 - Next.js web app in `apps/web`, with Arabic-first customer UI and English-ready page structure.
 - Main browser experience is the Crystal Stream branded template in `apps/web/public/crystal-stream.html`.
 - Current sections include home, downloads, Manage Playlist/device activation, support, legal/terms, contact, and subscription call-to-actions.
-- Manage Playlist now means device activation: the customer enters the Virtual MAC and Device Key shown by the app. The form calls `POST http://localhost:3002/v1/device-activations` in local development and displays success/error status.
+- Manage Playlist now means device activation: the customer enters the Virtual MAC and Device Key shown by the app. Local development calls `http://localhost:3002`; hosted staging calls `https://crystal-stream-staging-api.vercel.app`.
 - `/mobile-preview` embeds `crystal-stream-mobile.html` so the mobile flow can be reviewed in a browser without building an APK.
 - Placeholder legal, support, contact, download, and payment content is intentionally temporary and must be reviewed before launch.
 
@@ -45,7 +47,8 @@ Status: working prototype with validated Xtream/M3U catalog ingestion, Android p
 - Private tables have RLS enabled and forced; indexes and foreign-key indexes were added for expected lookup paths.
 - `supabase/seed.sql` contains fake credentials and a fulfilled subscription for local tests only. It contains no real customer/provider data.
 - `scripts/verify-database.mjs` checks migrations, private-table protection, forced RLS, and seed consistency.
-- The hosted `crystal-stream-staging` Supabase project has all six current migrations and 18 empty private tables. The local fake seed was intentionally not uploaded. The ignored local API/web configuration now targets hosted Supabase and the API passes a live readiness check against hosted Postgres; a public HTTPS API deployment is still required before testing away from the development PC/LAN.
+- The hosted `crystal-stream-staging` Supabase project has all six current migrations and 18 empty private tables. The local fake seed was intentionally not uploaded. The public staging API passes live readiness checks against hosted Postgres and managed Redis, so cloud-configured APKs no longer depend on the development PC/LAN.
+- The staging website is deployed at `https://crystal-stream-staging-web.vercel.app`. Its server-only TMDB route supplies cached public trending metadata, signed-out users cannot see device-activation inputs, and the Downloads page serves the cloud-configured Android mobile and TV debug APKs directly.
 - The accepted production data scope and its implemented/partial/missing status are tracked in `docs/data-model-requirements.md`. It explicitly includes device replacement, plan device limits, connection enforcement, activation throttling, consent/retention, administrator authorization, provider health, and preference/progress synchronization.
 
 ### Security already implemented
@@ -63,7 +66,7 @@ Status: working prototype with validated Xtream/M3U catalog ingestion, Android p
 - Customer authentication, account recovery, MFA, JWT/session exchange, and authorization guards are not production-complete.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
 - Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, bounded authenticated title/metadata search, short EPG, provider fallback behavior, and circuit breaking are implemented. Standard-M3U XMLTV guide ingestion remains pending because an M3U playlist does not always include an EPG source.
-- Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Phone and TV player controls now pass live-provider emulator interaction, including TV remote focus, Play/Pause, overlay auto-hide/restore, audio/subtitle availability, aspect modes, classified errors, and retry. Short-EPG content validation and real-device performance testing are still pending. The complete managed activation/session/catalog/heartbeat API path now passes against the local Supabase stack and fulfilled fake subscription; installed-client UI confirmation and deployed HTTPS validation remain pending.
+- Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Phone and TV player controls now pass live-provider emulator interaction, including TV remote focus, Play/Pause, overlay auto-hide/restore, audio/subtitle availability, aspect modes, classified errors, and retry. The public HTTPS API, database, Redis, CORS, and protected preview boundary pass staging checks. Short-EPG content validation, hosted managed activation with a fulfilled staging subscription, and real-device performance testing remain pending.
 - The mobile catalog is no longer static when a provider preview or managed catalog is available; static rows remain only as an offline/empty fallback.
 - Web checkout, signed/idempotent payment webhooks, refunds, chargebacks, subscription fulfillment, and WhatsApp/email delivery are pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
@@ -71,10 +74,11 @@ Status: working prototype with validated Xtream/M3U catalog ingestion, Android p
 - Arabic/English runtime i18n, accessibility, RTL QA, and Android TV remote-focus QA on real hardware need completion.
 - iOS/tvOS projects, signing, entitlements, App Store/Apple TV packaging, store review, and direct-download policy decisions are pending.
 - Copyright/licensing evidence, payment-provider approval, privacy policy, retention policy, and final legal/support copy must be completed before accepting real payments or content.
+- TMDB attribution is present on staging, but the client/commercial release still needs TMDB commercial approval. The staging token shared during setup must also be rotated before further distribution.
 
 ## Exact next implementation sequence
 
-1. Confirm the now-passing local managed activation path through the installed Android phone/TV UI: device bootstrap → signed-in web activation → client session issuance → authenticated catalog.
+1. Test the cloud-configured APKs on real phone/TV hardware, then confirm the hosted managed activation path after creating a fulfilled staging subscription: device bootstrap → signed-in web activation → client session issuance → authenticated catalog.
 2. Test a standards-compliant M3U host in addition to the two validated Xtream hosts, then run the same category/paging/playback matrix on real ARM hardware.
 3. Validate the new player controls/short EPG on real streams, add standard-M3U XMLTV ingestion, run server-side search capacity/load tests, add a deployment egress firewall, and remove local debug-preview configuration before release.
 

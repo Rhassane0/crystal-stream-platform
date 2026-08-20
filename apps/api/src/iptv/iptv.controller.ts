@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   Param,
   Post,
   Query,
@@ -22,7 +23,7 @@ import {
 import { DebugIptvPreviewDto, IptvCatalogQueryDto } from './iptv.dto';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 @Controller('device-sessions')
 export class IptvController {
@@ -38,8 +39,8 @@ export class IptvController {
   ) {}
 
   @Get('debug/iptv-preview')
-  async getDebugPreview() {
-    this.assertDebugPreviewEnabled();
+  async getDebugPreview(@Headers('x-crystal-preview-key') previewKey?: string) {
+    this.assertDebugPreviewEnabled(previewKey);
     const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
     const username = process.env.TEST_IPTV_USERNAME;
     const password = process.env.TEST_IPTV_PASSWORD;
@@ -55,8 +56,11 @@ export class IptvController {
   }
 
   @Post('debug/iptv-preview')
-  async previewManualPlaylist(@Body() input: DebugIptvPreviewDto) {
-    this.assertDebugPreviewEnabled();
+  async previewManualPlaylist(
+    @Body() input: DebugIptvPreviewDto,
+    @Headers('x-crystal-preview-key') previewKey?: string,
+  ) {
+    this.assertDebugPreviewEnabled(previewKey);
     if (input.type === 'xtream') {
       return this.fetchBoundedXtreamPreview({
         type: 'xtream',
@@ -82,8 +86,9 @@ export class IptvController {
   async previewManualPlaylistPage(
     @Query() query: IptvCatalogQueryDto,
     @Body() input: DebugIptvPreviewDto,
+    @Headers('x-crystal-preview-key') previewKey?: string,
   ) {
-    this.assertDebugPreviewEnabled();
+    this.assertDebugPreviewEnabled(previewKey);
     if (!query.kind || !query.categoryId) {
       throw new BadRequestException(
         'Preview paging requires a media kind and provider category',
@@ -113,8 +118,11 @@ export class IptvController {
   }
 
   @Get('debug/iptv-preview/page')
-  async getConfiguredDebugPreviewPage(@Query() query: IptvCatalogQueryDto) {
-    this.assertDebugPreviewEnabled();
+  async getConfiguredDebugPreviewPage(
+    @Query() query: IptvCatalogQueryDto,
+    @Headers('x-crystal-preview-key') previewKey?: string,
+  ) {
+    this.assertDebugPreviewEnabled(previewKey);
     if (!query.kind || !query.categoryId) {
       throw new BadRequestException(
         'Preview paging requires a media kind and provider category',
@@ -136,8 +144,11 @@ export class IptvController {
   }
 
   @Get('debug/iptv-preview/series/:seriesId')
-  async getConfiguredDebugSeries(@Param('seriesId') seriesId: string) {
-    this.assertDebugPreviewEnabled();
+  async getConfiguredDebugSeries(
+    @Param('seriesId') seriesId: string,
+    @Headers('x-crystal-preview-key') previewKey?: string,
+  ) {
+    this.assertDebugPreviewEnabled(previewKey);
     this.assertSeriesId(seriesId);
     const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
     const username = process.env.TEST_IPTV_USERNAME;
@@ -155,8 +166,9 @@ export class IptvController {
   async getManualDebugSeries(
     @Param('seriesId') seriesId: string,
     @Body() input: DebugIptvPreviewDto,
+    @Headers('x-crystal-preview-key') previewKey?: string,
   ) {
-    this.assertDebugPreviewEnabled();
+    this.assertDebugPreviewEnabled(previewKey);
     this.assertSeriesId(seriesId);
     const credential =
       input.type === 'xtream'
@@ -176,8 +188,11 @@ export class IptvController {
   }
 
   @Get('debug/iptv-preview/epg/:streamId')
-  async getConfiguredDebugEpg(@Param('streamId') streamId: string) {
-    this.assertDebugPreviewEnabled();
+  async getConfiguredDebugEpg(
+    @Param('streamId') streamId: string,
+    @Headers('x-crystal-preview-key') previewKey?: string,
+  ) {
+    this.assertDebugPreviewEnabled(previewKey);
     this.assertStreamId(streamId);
     const host = process.env.TEST_IPTV_HOST?.replace(/\/$/, '');
     const username = process.env.TEST_IPTV_USERNAME;
@@ -195,8 +210,9 @@ export class IptvController {
   async getManualDebugEpg(
     @Param('streamId') streamId: string,
     @Body() input: DebugIptvPreviewDto,
+    @Headers('x-crystal-preview-key') previewKey?: string,
   ) {
-    this.assertDebugPreviewEnabled();
+    this.assertDebugPreviewEnabled(previewKey);
     this.assertStreamId(streamId);
     const credential =
       input.type === 'xtream'
@@ -294,8 +310,19 @@ export class IptvController {
     return this.catalog.getChannelEpg(request.playerSession!, streamId);
   }
 
-  private assertDebugPreviewEnabled() {
-    if (process.env.NODE_ENV === 'production') {
+  private assertDebugPreviewEnabled(previewKey?: string) {
+    if (process.env.NODE_ENV !== 'production') return;
+    const expectedKey = process.env.IPTV_REMOTE_PREVIEW_KEY;
+    if (
+      process.env.IPTV_REMOTE_PREVIEW_ENABLED !== 'true' ||
+      !expectedKey ||
+      !previewKey
+    ) {
+      throw new ForbiddenException('IPTV preview is disabled');
+    }
+    const expectedHash = createHash('sha256').update(expectedKey).digest();
+    const presentedHash = createHash('sha256').update(previewKey).digest();
+    if (!timingSafeEqual(expectedHash, presentedHash)) {
       throw new ForbiddenException('IPTV preview is disabled');
     }
   }

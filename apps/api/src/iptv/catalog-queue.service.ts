@@ -14,6 +14,7 @@ interface CatalogSyncJob {
 @Injectable()
 export class CatalogQueueService implements OnModuleDestroy {
   private readonly redis?: Redis;
+  private readonly workersEnabled: boolean;
   private readonly localJobs = new Map<string, CatalogSyncJob>();
   private readonly queueKey = 'catalog:sync:queue:v1';
   private readonly pendingPrefix = 'catalog:sync:pending:v1:';
@@ -23,6 +24,8 @@ export class CatalogQueueService implements OnModuleDestroy {
     private readonly sync: CatalogSyncService,
     private readonly runs: CatalogSyncRunService,
   ) {
+    this.workersEnabled =
+      config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false';
     const redisUrl = config.get<string>('REDIS_URL');
     if (redisUrl) {
       this.redis = new Redis(redisUrl, {
@@ -36,14 +39,14 @@ export class CatalogQueueService implements OnModuleDestroy {
   }
 
   isConfigured(): boolean {
-    return Boolean(this.redis);
+    return Boolean(this.redis) && this.workersEnabled;
   }
 
   async enqueue(
     session: PlayerSession,
     delaySeconds = 0,
   ): Promise<string | null> {
-    if (!this.redis) return null;
+    if (!this.redis || !this.workersEnabled) return null;
     const window = Math.floor(Date.now() / 300_000);
     const id = `${session.subscriptionId}:${window}`;
     const job: CatalogSyncJob = {

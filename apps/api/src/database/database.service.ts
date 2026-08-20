@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -17,6 +18,7 @@ export class DatabaseService implements OnModuleDestroy {
       options: `-c lock_timeout=${config.get<number>('DB_LOCK_TIMEOUT_MS') ?? 5_000}`,
       application_name: 'iptv-platform-api',
     });
+    if (process.env.VERCEL) attachDatabasePool(this.pool);
   }
 
   query<Row extends QueryResultRow = QueryResultRow>(

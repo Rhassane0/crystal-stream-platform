@@ -69,7 +69,7 @@ async function bootstrap() {
     );
   }
 
-  const port = Number(process.env.API_PORT ?? 3002);
+  const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3002);
   await app.listen(port, '0.0.0.0');
 }
 

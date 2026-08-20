@@ -15,7 +15,9 @@ android {
     versionName = "1.0"
     manifestPlaceholders["usesCleartextTraffic"] = false
     val apiUrl = providers.gradleProperty("CRYSTAL_API_URL").orElse("http://10.0.2.2:3002").get()
+    val stagingPreviewKey = providers.gradleProperty("CRYSTAL_STAGING_PREVIEW_KEY").orElse("").get()
     buildConfigField("String", "API_URL", "\"$apiUrl\"")
+    buildConfigField("String", "STAGING_PREVIEW_KEY", "\"$stagingPreviewKey\"")
   }
 
   buildTypes {

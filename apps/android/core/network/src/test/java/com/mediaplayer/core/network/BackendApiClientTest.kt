@@ -11,6 +11,7 @@ import org.junit.Test
 class BackendApiClientTest {
   @Test
   fun `short catalog responses are read without requiring the full size limit`() {
+    var previewHeader: String? = null
     val responseJson = """
       {
         "provider": "xtream",
@@ -21,6 +22,7 @@ class BackendApiClientTest {
     """.trimIndent()
     val client = OkHttpClient.Builder()
       .addInterceptor { chain ->
+        previewHeader = chain.request().header("X-Crystal-Preview-Key")
         Response.Builder()
           .request(chain.request())
           .protocol(Protocol.HTTP_1_1)
@@ -35,11 +37,13 @@ class BackendApiClientTest {
       "http://10.0.2.2:3002",
       allowLocalHttp = true,
       client = client,
+      previewKey = "temporary-staging-preview-key-1234",
     ).getConfiguredDebugIptvPreview()
 
     assertEquals("xtream", catalog.provider)
     assertEquals(1, catalog.categories.size)
     assertEquals("Channel 10", catalog.items.single().title)
+    assertEquals("temporary-staging-preview-key-1234", previewHeader)
   }
 
   @Test

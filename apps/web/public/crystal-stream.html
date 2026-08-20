@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base target="_top">
     <title>CRYSTAL STREAM - IPTV</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/3/3.1.0/iconify.min.js"></script>
@@ -81,29 +82,23 @@
         @keyframes gf2{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(-10px,15px) rotate(-5deg)}}
         .gf1{animation:gf1 8s ease-in-out infinite}.gf2{animation:gf2 10s ease-in-out infinite}
         .pt-on{color:#E2E8F0;border-bottom:2px solid #C5A059;background:rgba(197,160,89,.05)}
-        .mgl{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
         @keyframes sp{0%,100%{opacity:.4}50%{opacity:.8}}.spulse{animation:sp 3s ease-in-out infinite}
         @keyframes fadeUp{from{opacity:0;transform:translateY(25px)}to{opacity:1;transform:translateY(0)}}
         .iph{width:300px;height:650px;border-radius:40px;border:4px solid #1A3050;overflow:hidden;position:relative;box-shadow:0 40px 80px -20px rgba(0,0,0,.7),0 0 60px rgba(197,160,89,.03)}
         .iph::before{content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:110px;height:26px;background:#1A3050;border-radius:0 0 16px 16px;z-index:50}
         .content-row{scroll-behavior:smooth}
+        .tmdb-attribution{margin:-1rem 1.5rem 3rem;padding:1rem 1.25rem;border:1px solid rgba(1,180,228,.22);border-radius:16px;background:rgba(13,29,51,.58);display:flex;align-items:center;gap:1rem;color:#9FB3C8;font-family:'Inter',sans-serif;font-size:.72rem;line-height:1.5}
+        .tmdb-attribution img{width:42px;height:42px;display:block}
+        .tmdb-attribution a{flex-shrink:0}
+        .preview-panel{background:linear-gradient(145deg,rgba(13,29,51,.72),rgba(7,14,26,.62));border:1px solid rgba(197,160,89,.22);box-shadow:0 24px 70px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.04)}
+        .preview-step{background:rgba(7,14,26,.55);border:1px solid rgba(36,61,92,.8);transition:border-color .2s,transform .2s,background .2s}
+        .preview-step:hover{border-color:rgba(197,160,89,.42);background:rgba(13,29,51,.72);transform:translateY(-2px)}
+        .preview-number{width:2rem;height:2rem;border-radius:.65rem;display:inline-flex;align-items:center;justify-content:center;background:rgba(197,160,89,.12);border:1px solid rgba(197,160,89,.3);color:#E8C97A;font-family:'Inter',sans-serif;font-weight:800;font-size:.72rem}
+        .preview-cta{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;padding:.9rem 1.4rem;border-radius:.8rem;background:#C5A059;color:#070E1A;font-weight:800;font-size:.86rem;box-shadow:0 12px 30px rgba(197,160,89,.15);transition:background .2s,transform .2s}
+        .preview-cta:hover{background:#E8C97A;transform:translateY(-2px)}
+        .preview-cta.secondary{background:transparent;color:#E2E8F0;border:1px solid #243D5C;box-shadow:none}
+        .preview-cta.secondary:hover{background:#112640;border-color:rgba(197,160,89,.4)}
         
-        /* --- MANAGE PLAYLIST --- */
-        .iptv-box{background:linear-gradient(145deg, rgba(13,29,51,.6), rgba(7,14,26,.4));backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(197,160,89,.15);box-shadow:0 20px 50px -10px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.03)}
-        .input-iptv{transition:all 0.3s ease;background:rgba(7,14,26,.6);border:1px solid #1A3050;}
-        .input-iptv:focus{border-color:#C5A059;box-shadow:0 0 0 4px rgba(197,160,89,.1);background:rgba(7,14,26,.9);}
-        .dropzone{transition:all 0.3s ease;background:rgba(7,14,26,.3);border:2px dashed #243D5C;}
-        .dropzone:hover{border-color:#C5A059;background:rgba(197,160,89,.05);transform:scale(1.01);}
-        
-        /* --- PRICING --- */
-        .price-card{transition:transform .4s cubic-bezier(.16,1,.3,1),box-shadow .4s,border-color .4s;position:relative;overflow:hidden;display:flex;flex-direction:column;height:100%}
-        .price-card::after{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:radial-gradient(circle at top right, rgba(197,160,89,0.08), transparent 60%);pointer-events:none;opacity:0;transition:opacity .4s}
-        .price-card:hover::after{opacity:1}
-        .price-card:hover{transform:translateY(-12px);border-color:rgba(197,160,89,.3);box-shadow:0 30px 60px -15px rgba(0,0,0,.7)}
-        .price-card.featured{border:1px solid rgba(197,160,89,.3);background:linear-gradient(145deg,rgba(197,160,89,.08),rgba(13,29,51,.5));box-shadow:0 15px 40px -10px rgba(197,160,89,.15)}
-        .price-card.featured::before{content:'';position:absolute;top:0;left:0;width:100%;height:3px;background:linear-gradient(to left,#C5A059,#E8C97A,#C5A059);background-size:200% auto;animation:gShim 3s linear infinite}
-        .price-card.featured:hover{transform:translateY(-16px);box-shadow:0 30px 60px -10px rgba(197,160,89,.25)}
-        .check-icon{background:rgba(197,160,89,.1);border-radius:50%;padding:2px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
         /* Refined Crystal Stream web surfaces: preserve the navy/gold language while improving depth and touch targets. */
         :root{--cs-glow:rgba(197,160,89,.22);--cs-surface:rgba(13,29,51,.74)}
         *{scrollbar-color:#365171 #07111F;scrollbar-width:thin}
@@ -117,10 +112,8 @@
         #hero .relative.z-10{max-width:680px;padding:26px;border:1px solid rgba(197,160,89,.12);border-radius:24px;background:linear-gradient(135deg,rgba(7,14,26,.45),rgba(7,14,26,.08));box-shadow:0 20px 60px rgba(0,0,0,.16)}
         .content-row{padding-block:5px 12px;scroll-snap-type:x mandatory}.content-row>.c3d{scroll-snap-align:start;min-width:140px}.c3di{border:1px solid rgba(197,160,89,.18)!important;background:linear-gradient(145deg,#112640,#091525);box-shadow:0 10px 30px rgba(0,0,0,.18)}.c3d:hover .c3di{border-color:rgba(232,201,122,.52)!important;box-shadow:0 25px 48px rgba(0,0,0,.45),0 0 28px rgba(197,160,89,.14)}.c3di img{aspect-ratio:2/3;object-fit:cover}.c3d .rounded-xl{border-radius:15px}
         .glass{border-color:rgba(197,160,89,.18);box-shadow:0 14px 36px rgba(0,0,0,.15)}.glass-g{border-color:rgba(197,160,89,.46);box-shadow:0 18px 44px rgba(197,160,89,.1)}
-        .iptv-box{border-color:rgba(197,160,89,.28);box-shadow:0 25px 70px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.05)}.input-iptv{border-radius:13px!important}.input-iptv:focus{box-shadow:0 0 0 4px rgba(197,160,89,.13),0 10px 30px rgba(0,0,0,.18)}
-        .price-card{border-color:rgba(255,255,255,.1);box-shadow:0 18px 45px rgba(0,0,0,.2);transition:transform .24s,border-color .24s,box-shadow .24s}.price-card:hover{transform:translateY(-5px);border-color:rgba(232,201,122,.4);box-shadow:0 26px 60px rgba(0,0,0,.36)}.price-card.featured{box-shadow:0 25px 65px rgba(197,160,89,.15),0 18px 45px rgba(0,0,0,.25)}
-        @media(max-width:768px){#hero .relative.z-10{margin-inline:16px;padding:20px;border-radius:19px;background:linear-gradient(135deg,rgba(7,14,26,.6),rgba(7,14,26,.2))}.hero-gr{background:linear-gradient(0deg,rgba(7,14,26,.96) 4%,rgba(7,14,26,.28) 58%,rgba(7,14,26,.64) 100%)}.hero-img{filter:brightness(.62) saturate(1.03)}.content-row>.c3d{min-width:132px}.c3d .h-\[210px\]{height:190px}.iptv-box{margin-inline:12px!important;padding:18px!important}.nav-g{padding-inline:14px!important}}
-        @media(prefers-reduced-motion:reduce){.c3di,.price-card,.nav-link{transition:none!important}.c3d:hover .c3di,.price-card:hover,.nav-link:hover{transform:none}}
+        @media(max-width:768px){#hero .relative.z-10{margin-inline:16px;padding:20px;border-radius:19px;background:linear-gradient(135deg,rgba(7,14,26,.6),rgba(7,14,26,.2))}.hero-gr{background:linear-gradient(0deg,rgba(7,14,26,.96) 4%,rgba(7,14,26,.28) 58%,rgba(7,14,26,.64) 100%)}.hero-img{filter:brightness(.62) saturate(1.03)}.content-row>.c3d{min-width:132px}.c3d .h-\[210px\]{height:190px}.nav-g{padding-inline:14px!important}.tmdb-attribution{align-items:flex-start;margin-inline:1rem}}
+        @media(prefers-reduced-motion:reduce){.c3di,.nav-link{transition:none!important}.c3d:hover .c3di,.nav-link:hover{transform:none}}
     </style>
 </head>
 <body>
@@ -168,11 +161,8 @@
                 <a href="/" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
                     <span class="iconify" data-icon="solar:home-2-bold" data-width="15"></span>الرئيسية
                 </a>
-                <a href="/subscriptions" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
-                    <span class="iconify" data-icon="solar:video-frame-play-bold" data-width="15"></span>المحتوى
-                </a>
                 <a href="/manage-playlist" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
-                    <span class="iconify" data-icon="solar:playlist-2-bold" data-width="15"></span>إدارة القائمة
+                    <span class="iconify" data-icon="solar:playlist-2-bold" data-width="15"></span>تفعيل الجهاز
                 </a>
                 <a href="/downloads" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
                     <span class="iconify" data-icon="solar:download-minimalistic-bold" data-width="15"></span>تحميل التطبيق
@@ -180,9 +170,11 @@
                 <a href="/subscriptions" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
                     <span class="iconify" data-icon="solar:ticket-sale-bold" data-width="15"></span>الأسعار
                 </a>
+                <a href="/support" class="nav-link flex items-center gap-1.5 text-[13px] font-medium text-white hover:text-cs-gold px-4 py-2 rounded-full hover:bg-cs-card/40 transition-all">
+                    <span class="iconify" data-icon="solar:question-circle-bold" data-width="15"></span>المساعدة
+                </a>
             </div>
             <div class="flex items-center gap-2">
-                <button class="p-2.5 text-white hover:text-cs-gold rounded-lg hover:bg-cs-card/50 transition-all"><span class="iconify" data-icon="solar:magnifer-linear" data-width="20"></span></button>
                 <a href="/manage-playlist" aria-label="Manage account and device" class="w-9 h-9 rounded-md overflow-hidden border border-cs-bdr cursor-pointer hover:border-cs-gold/50 transition-colors flex items-center justify-center">
                     <span class="iconify text-white hover:text-cs-gold transition-colors" data-icon="solar:user-circle-bold" data-width="24"></span>
                 </a>
@@ -198,12 +190,13 @@
                 <a href="/manage-playlist" class="text-2xl font-bold text-white hover:text-cs-gold transition-colors">إدارة الجهاز</a>
                 <a href="/downloads" class="text-2xl font-bold text-white hover:text-cs-gold transition-colors">تحميل التطبيق</a>
                 <a href="/subscriptions" class="text-2xl font-bold text-white hover:text-cs-gold transition-colors">الأسعار</a>
+                <a href="/support" class="text-2xl font-bold text-white hover:text-cs-gold transition-colors">المساعدة</a>
 </div>
 
 <!-- ===== HERO (Perfect Cover & High Quality Image) ===== -->
 <section id="hero" class="relative h-[100vh] min-h-[650px] max-h-[1100px] overflow-hidden">
     <div class="absolute inset-0">
-        <img src="https://images.unsplash.com/photo-1518929458119-e5bf444c30f4?q=80&w=2670&auto=format&fit=crop" class="hero-img active" alt="Hero Image">
+        <img src="/og.png" class="hero-img active" alt="Crystal Stream preview artwork">
     </div>
     <div class="hero-gr absolute inset-0 hidden md:block"></div>
     <div class="hero-gb absolute inset-0"></div>
@@ -229,12 +222,12 @@
             في مدينة تخفي أسراراً خطيرة وراء جدرانها، يكتشف محقق شاب مؤامرة تهدد ليس فقط مستقبل المدينة بل مصير العالم بأسره.
         </p>
         <div class="flex items-center gap-3" style="opacity:0;animation:fadeUp .8s .55s ease-out forwards">
-            <button class="flex items-center gap-2.5 bg-cs-gold text-cs-bg px-7 py-3.5 rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/20">
-                <span class="iconify" data-icon="solar:play-bold" data-width="22"></span>شغّل الآن
-            </button>
-            <button class="flex items-center gap-2.5 glass text-cs-txt px-7 py-3.5 rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95">
-                <span class="iconify" data-icon="solar:info-circle-linear" data-width="20"></span>التفاصيل
-            </button>
+            <a href="/downloads" class="flex items-center gap-2.5 bg-cs-gold text-cs-bg px-7 py-3.5 rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/20">
+                <span class="iconify" data-icon="solar:download-bold" data-width="22"></span>حمّل التطبيق
+            </a>
+            <a href="#content" target="_self" class="flex items-center gap-2.5 glass text-cs-txt px-7 py-3.5 rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95">
+                <span class="iconify" data-icon="solar:info-circle-linear" data-width="20"></span>استكشف المحتوى
+            </a>
         </div>
     </div>
     <div class="absolute bottom-0 left-0 right-0 gline opacity-30"></div>
@@ -249,88 +242,64 @@
             <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2.5">
                 <span class="iconify text-cs-gold" data-icon="solar:medal-ribbons-star-bold" data-width="22"></span>أفضل 10 أفلام
             </h2>
-            <a href="#" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a>
+            <a href="https://www.themoviedb.org/movie" target="_blank" rel="noopener noreferrer" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a>
         </div>
         <div class="content-row sh flex gap-2 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20 pb-4" id="top10-row"></div>
     </section>
 
-    <section class="mb-12 md:mb-16 rv"><div class="flex items-center justify-between px-6 md:px-14 lg:px-20 mb-5"><h2 class="text-lg md:text-xl font-bold text-cs-txt flex items-center gap-2.5"><span class="iconify text-cs-gold" data-icon="solar:fire-bold" data-width="22"></span>الأكثر رواجاً</h2><a href="#" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a></div><div class="content-row sh flex gap-3 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20" id="r1"></div></section>
+    <section class="mb-12 md:mb-16 rv"><div class="flex items-center justify-between px-6 md:px-14 lg:px-20 mb-5"><h2 class="text-lg md:text-xl font-bold text-cs-txt flex items-center gap-2.5"><span class="iconify text-cs-gold" data-icon="solar:fire-bold" data-width="22"></span>أفلام رائجة هذا الأسبوع</h2><a href="https://www.themoviedb.org/movie" target="_blank" rel="noopener noreferrer" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a></div><div class="content-row sh flex gap-3 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20" id="r1"></div></section>
 
-    <section class="mb-12 md:mb-16 rv"><div class="flex items-center justify-between px-6 md:px-14 lg:px-20 mb-5"><h2 class="text-lg md:text-xl font-bold text-cs-txt flex items-center gap-2.5"><img src="/brand-logo.png" class="w-5 h-5 object-contain rounded">حصريات Crystal Stream</h2><a href="#" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a></div><div class="content-row sh flex gap-3 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20" id="r2"></div></section>
+    <section class="mb-12 md:mb-16 rv"><div class="flex items-center justify-between px-6 md:px-14 lg:px-20 mb-5"><h2 class="text-lg md:text-xl font-bold text-cs-txt flex items-center gap-2.5"><span class="iconify text-cs-gold" data-icon="solar:tv-bold" data-width="20"></span>مسلسلات رائجة هذا الأسبوع</h2><a href="https://www.themoviedb.org/tv" target="_blank" rel="noopener noreferrer" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a></div><div class="content-row sh flex gap-3 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20" id="r2"></div></section>
 
-    <section class="mb-12 md:mb-16 rv"><div class="flex items-center justify-between px-6 md:px-14 lg:px-20 mb-5"><h2 class="text-lg md:text-xl font-bold text-cs-txt flex items-center gap-2.5"><span class="iconify text-cs-gold" data-icon="solar:tv-bold" data-width="20"></span>قنوات مباشرة</h2><a href="#" class="text-xs text-cs-mut hover:text-cs-gold transition-colors flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16"></span></a></div><div class="content-row sh flex gap-3 md:gap-4 overflow-x-auto px-6 md:px-14 lg:px-20" id="r3"></div></section>
+    <aside class="tmdb-attribution rv" aria-label="TMDB attribution">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="Visit The Movie Database">
+            <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_1-5bdc75aaebeb75dc7ae79426ddd9be3b2be1e342510f8202baf6bffa71d7f5c4.svg" alt="TMDB logo" loading="lazy">
+        </a>
+        <p>This product uses the TMDB API but is not endorsed or certified by TMDB. بيانات الأفلام والمسلسلات للعرض التعريفي فقط.</p>
+    </aside>
+
 </main>
 
-<!-- ===== MANAGE PLAYLIST (IPTV) ===== -->
+<!-- ===== DEVICE ACTIVATION PREVIEW ===== -->
 <section id="manage-playlist" class="relative py-20 md:py-28 overflow-hidden rv">
     <div class="absolute inset-0 bg-gradient-to-b from-transparent via-cs-deep/50 to-transparent"></div>
     <div class="gf2 absolute top-10 right-10 w-24 h-24 border border-cs-gold/8 rotate-45" style="clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%)"></div>
-    
-    <div class="relative z-10 max-w-4xl mx-auto px-6 md:px-12">
-        <div class="text-center mb-12">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-6"><span class="iconify text-cs-gold" data-icon="solar:playlist-2-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">إدارة القائمة</span></div>
-            <h2 class="text-3xl md:text-4xl font-bold text-white mb-4">ربط حسابك بسهولة</h2>
-            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">أدخل عنوان MAC الافتراضي ومفتاح الجهاز الظاهرين داخل تطبيق Crystal Stream لتفعيل اشتراكك على هذا الجهاز.</p>
-        </div>
 
-        <div class="iptv-box rounded-3xl p-8 md:p-12 relative overflow-hidden">
-            <div class="absolute top-0 left-0 w-64 h-64 bg-cs-gold/5 rounded-full blur-3xl pointer-events-none"></div>
-            
-            <form id="device-activation-form" class="space-y-6 relative z-10">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div>
-                        <label for="activation-mac" class="block text-xs text-cs-gold mb-2 font-medium">Virtual MAC</label>
-                        <input id="activation-mac" name="virtualMac" type="text" autocomplete="off" required maxlength="17" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none font-mono" placeholder="02:AB:CD:EF:12:34" dir="ltr">
-                    </div>
-                    <div>
-                        <label for="activation-key" class="block text-xs text-cs-gold mb-2 font-medium">Device Key</label>
-                        <input id="activation-key" name="deviceKey" type="text" autocomplete="off" required maxlength="22" class="input-iptv w-full text-white px-4 py-4 rounded-xl text-sm outline-none font-mono uppercase" placeholder="CS-1234-ABCD-5678-EF90" dir="ltr">
-                    </div>
-                </div>
-                <p class="text-cs-mut-d text-xs leading-6">ستجد هذه البيانات في صفحة التفعيل داخل التطبيق. تفعيل جهاز جديد يفصل الجهاز السابق تلقائياً.</p>
-                <button id="activation-submit" type="submit" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2 mt-2">
-                    <span class="iconify" data-icon="solar:link-bold" data-width="18"></span><span>تفعيل الجهاز</span>
-                </button>
-                <p id="activation-status" class="hidden rounded-xl border px-4 py-3 text-sm text-center" role="status" aria-live="polite"></p>
-            </form>
+    <div class="relative z-10 max-w-5xl mx-auto px-6 md:px-12">
+        <div class="text-center mb-10">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-6"><span class="iconify text-cs-gold" data-icon="solar:playlist-2-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">إدارة القائمة</span></div>
+            <h2 class="text-3xl md:text-4xl font-bold text-white mb-4">فعّل جهازك في ثلاث خطوات</h2>
+            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">التفعيل متاح للمستخدم المسجّل دخوله فقط، وتتم جميع التفاصيل بأمان في صفحة إدارة الجهاز.</p>
+        </div>
+        <div class="preview-panel rounded-3xl p-6 md:p-9">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-7">
+                <article class="preview-step rounded-2xl p-5 text-right"><span class="preview-number mb-4">01</span><h3 class="text-white font-bold mb-2">سجّل الدخول</h3><p class="text-cs-mut text-xs leading-6">استخدم حسابك في موقع Crystal Stream.</p></article>
+                <article class="preview-step rounded-2xl p-5 text-right"><span class="preview-number mb-4">02</span><h3 class="text-white font-bold mb-2">افتح التطبيق</h3><p class="text-cs-mut text-xs leading-6">انسخ Virtual MAC ومفتاح الجهاز الظاهرين داخله.</p></article>
+                <article class="preview-step rounded-2xl p-5 text-right"><span class="preview-number mb-4">03</span><h3 class="text-white font-bold mb-2">أكمل التفعيل</h3><p class="text-cs-mut text-xs leading-6">أدخل البيانات في صفحة إدارة الجهاز ثم ارجع للتطبيق.</p></article>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <a class="preview-cta w-full sm:w-auto" href="/manage-playlist"><span class="iconify" data-icon="solar:link-bold" data-width="18"></span>الانتقال إلى إدارة الجهاز</a>
+                <a class="preview-cta secondary w-full sm:w-auto" href="/support"><span class="iconify" data-icon="solar:question-circle-linear" data-width="18"></span>كيف يعمل التفعيل؟</a>
+            </div>
         </div>
     </div>
 </section>
 
-<!-- ===== DOWNLOAD APP SECTION ===== -->
+<!-- ===== DOWNLOADS PREVIEW ===== -->
 <section id="downloads" class="py-24 md:py-32 px-6 md:px-14 lg:px-20 rv">
-    <div class="max-w-[1800px] mx-auto">
-        <div class="text-center mb-14">
+    <div class="max-w-5xl mx-auto">
+        <div class="text-center mb-10">
             <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-6"><span class="iconify text-cs-gold" data-icon="solar:download-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">تحميل التطبيق</span></div>
             <h2 class="text-3xl md:text-5xl font-bold text-white mb-4">حمّل التطبيق على جهازك</h2>
-            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">تجربة مشاهدة مثالية على جميع شاشاتك المفضلة.</p>
+            <p class="text-cs-mut text-sm md:text-base max-w-xl mx-auto">نسخ Android الاختبارية للهاتف والتلفاز متاحة الآن من صفحة التحميل.</p>
         </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl mx-auto">
-            <div class="glass rounded-2xl p-7 flex flex-col items-center text-center hover:border-cs-gold/30 transition-all">
-                <div class="w-14 h-14 glass-g rounded-xl flex items-center justify-center mb-5"><span class="iconify text-cs-gold" data-icon="mdi:android" data-width="32"></span></div>
-                <h3 class="text-cs-txt font-bold text-lg mb-1">أندرويد</h3>
-                <p class="text-cs-mut-d text-xs mb-6">هواتف وأجهزة لوحية</p>
-                <button class="w-full py-3 border border-cs-bdr text-cs-txt rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95 flex items-center justify-center gap-2">
-                    <span class="iconify" data-icon="solar:download-bold" data-width="18"></span>تحميل APK
-                </button>
+        <div class="preview-panel rounded-3xl p-6 md:p-9 flex flex-col lg:flex-row items-stretch lg:items-center gap-6">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 flex-1">
+                <article class="preview-step rounded-2xl p-5 text-center"><div class="w-12 h-12 glass-g rounded-xl flex items-center justify-center mx-auto mb-3"><span class="iconify text-cs-gold" data-icon="mdi:android" data-width="28"></span></div><h3 class="text-white font-bold text-sm">Android Mobile</h3><p class="text-emerald-300 text-[10px] mt-1">نسخة اختبار متاحة</p></article>
+                <article class="preview-step rounded-2xl p-5 text-center"><div class="w-12 h-12 glass-g rounded-xl flex items-center justify-center mx-auto mb-3"><span class="iconify text-cs-gold" data-icon="mdi:television-classic" data-width="27"></span></div><h3 class="text-white font-bold text-sm">Android TV</h3><p class="text-emerald-300 text-[10px] mt-1">نسخة اختبار متاحة</p></article>
+                <article class="preview-step rounded-2xl p-5 text-center col-span-2 sm:col-span-1"><div class="w-12 h-12 glass-g rounded-xl flex items-center justify-center mx-auto mb-3"><span class="iconify text-cs-gold" data-icon="mdi:apple" data-width="27"></span></div><h3 class="text-white font-bold text-sm">Apple</h3><p class="text-cs-mut text-[10px] mt-1">قريباً</p></article>
             </div>
-            <div class="glass rounded-2xl p-7 flex flex-col items-center text-center hover:border-cs-gold/30 transition-all">
-                <div class="w-14 h-14 glass-g rounded-xl flex items-center justify-center mb-5"><span class="iconify text-cs-gold" data-icon="mdi:apple" data-width="32"></span></div>
-                <h3 class="text-cs-txt font-bold text-lg mb-1">آيفون و آيباد</h3>
-                <p class="text-cs-mut-d text-xs mb-6">iOS 14 وما فوق</p>
-                <button class="w-full py-3 border border-cs-bdr text-cs-txt rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95 flex items-center justify-center gap-2">
-                    <span class="iconify" data-icon="solar:download-bold" data-width="18"></span>متجر التطبيقات
-                </button>
-            </div>
-            <div class="glass rounded-2xl p-7 flex flex-col items-center text-center hover:border-cs-gold/30 transition-all">
-                <div class="w-14 h-14 glass-g rounded-xl flex items-center justify-center mb-5"><span class="iconify text-cs-gold" data-icon="mdi:television-classic" data-width="32"></span></div>
-                <h3 class="text-cs-txt font-bold text-lg mb-1">أندرويد TV</h3>
-                <p class="text-cs-mut-d text-xs mb-6">Smart TV و TV Box</p>
-                <button class="w-full py-3 border border-cs-bdr text-cs-txt rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95 flex items-center justify-center gap-2">
-                    <span class="iconify" data-icon="solar:download-bold" data-width="18"></span>تحميل للتلفاز
-                </button>
-            </div>
+            <div class="lg:w-64 text-center lg:text-right"><h3 class="text-white font-bold text-xl mb-2">اختر جهازك</h3><p class="text-cs-mut text-xs leading-6 mb-5">ستجد الملفات المتاحة، أحجامها، وتنبيهات التثبيت في مكان واحد.</p><a class="preview-cta w-full" href="/downloads"><span class="iconify" data-icon="solar:download-minimalistic-bold" data-width="18"></span>فتح صفحة التحميل</a></div>
         </div>
     </div>
 </section>
@@ -360,7 +329,7 @@
                     </div>
                     <!-- Main Content -->
                     <div class="flex-1 relative overflow-hidden">
-                        <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/ryuWPWA3sZ1eoKHaZLxAvNoxCnV.jpg" class="absolute inset-0 w-full h-full object-cover opacity-60" alt="TV BG">
+                        <img src="/brand-logo.png" class="absolute inset-0 w-full h-full object-contain opacity-60" alt="Crystal Stream">
                         <div class="absolute inset-0 bg-gradient-to-t from-cs-bg via-cs-bg/80 to-transparent"></div>
                         <div class="absolute bottom-4 right-4 left-4 z-10">
                             <div class="text-white text-base md:text-lg font-bold mb-1">ظلال المدينة الضائعة</div>
@@ -370,14 +339,14 @@
                                 <span class="px-1 py-0.5 border border-cs-bdr text-cs-mut rounded">18+</span>
                             </div>
                             <div class="flex items-center gap-2">
-                                <button class="px-4 py-1.5 bg-cs-gold text-cs-bg rounded text-[10px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="12"></span>تشغيل</button>
-                                <button class="p-1.5 border border-cs-bdr text-white rounded text-[10px]"><span class="iconify" data-icon="solar:add-circle-linear" data-width="12"></span></button>
+                                <span class="px-4 py-1.5 bg-cs-gold text-cs-bg rounded text-[10px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="12"></span>تشغيل</span>
+                                <span class="p-1.5 border border-cs-bdr text-white rounded text-[10px]"><span class="iconify" data-icon="solar:add-circle-linear" data-width="12"></span></span>
                             </div>
                         </div>
                         <!-- Mini Row -->
                         <div class="absolute top-4 left-4 flex gap-1.5">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/5GjWHaN6XW9RbeUqqYbzfKSThqX.jpg" class="w-10 h-14 rounded object-cover border border-cs-bdr" alt="Thumb">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/30MlKsvnIuZ3Zcu9KvsxhyHF7S9.jpg" class="w-10 h-14 rounded object-cover border border-cs-gold/50" alt="Thumb">
+                            <img src="/brand-logo.png" class="w-10 h-14 rounded object-contain border border-cs-bdr" alt="Crystal Stream">
+                            <img src="/brand-logo.png" class="w-10 h-14 rounded object-contain border border-cs-gold/50" alt="Crystal Stream">
                         </div>
                     </div>
                 </div>
@@ -405,26 +374,26 @@
                     <div class="relative h-[calc(100%-3.5rem)] flex flex-col">
                         <!-- Hero Section -->
                         <div class="relative h-2/3 overflow-hidden">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/74VbBYHmpjgeES1zkRo1DwHkWnE.jpg" class="absolute inset-0 w-full h-full object-cover opacity-50" alt="Web Hero">
+                            <img src="/og.png" class="absolute inset-0 w-full h-full object-cover opacity-50" alt="Crystal Stream preview artwork">
                             <div class="absolute inset-0 bg-gradient-to-t from-cs-bg to-transparent"></div>
                             <div class="absolute bottom-2 right-3 left-3 flex items-center justify-between">
                                 <div>
                                     <div class="text-white text-xs font-bold mb-1">ظلال المدينة</div>
-                                    <button class="px-2 py-1 bg-cs-gold text-cs-bg rounded text-[8px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="8"></span>تشغيل</button>
+                                    <span class="px-2 py-1 bg-cs-gold text-cs-bg rounded text-[8px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="8"></span>تشغيل</span>
                                 </div>
                                 <div class="flex gap-1">
-                                    <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/4lbvwb2OGsfv3SNjLSDPZP4hNMY.jpg" class="w-12 h-16 rounded object-cover border border-cs-bdr" alt="Card">
-                                    <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/2sDgNilJGVFpl1x4DMzYHjk0L0f.jpg" class="w-12 h-16 rounded object-cover border border-cs-gold/50" alt="Card">
-                                    <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/b2bt3UomRX41rHHZmIsSNmXzidU.jpg" class="w-12 h-16 rounded object-cover border border-cs-bdr hidden sm:block" alt="Card">
+                                    <img src="/brand-logo.png" class="w-12 h-16 rounded object-contain border border-cs-bdr" alt="Crystal Stream">
+                                    <img src="/brand-logo.png" class="w-12 h-16 rounded object-contain border border-cs-gold/50" alt="Crystal Stream">
+                                    <img src="/brand-logo.png" class="w-12 h-16 rounded object-contain border border-cs-bdr hidden sm:block" alt="Crystal Stream">
                                 </div>
                             </div>
                         </div>
                         <!-- Cards Row -->
                         <div class="flex-1 p-2 flex items-center gap-2 bg-cs-bg overflow-hidden">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/5GjWHaN6XW9RbeUqqYbzfKSThqX.jpg" class="h-16 rounded object-cover" alt="Row Card">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/30MlKsvnIuZ3Zcu9KvsxhyHF7S9.jpg" class="h-16 rounded object-cover border border-cs-gold/30" alt="Row Card">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/39BWHFc5J2Pp7gHcykwOkm3tWTA.jpg" class="h-16 rounded object-cover" alt="Row Card">
-                            <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/y6HUdcc1cRLU0EuIhexsqZeZUOw.jpg" class="h-16 rounded object-cover" alt="Row Card">
+                            <img src="/brand-logo.png" class="h-16 rounded object-contain" alt="Crystal Stream">
+                            <img src="/brand-logo.png" class="h-16 rounded object-contain border border-cs-gold/30" alt="Crystal Stream">
+                            <img src="/brand-logo.png" class="h-16 rounded object-contain" alt="Crystal Stream">
+                            <img src="/brand-logo.png" class="h-16 rounded object-contain" alt="Crystal Stream">
                         </div>
                     </div>
                 </div>
@@ -453,11 +422,11 @@
                         <!-- Featured Hero -->
                         <div class="px-2 mt-2">
                             <div class="relative rounded-lg overflow-hidden h-24">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/kG3N8oQ10qiw2MsnSHFGJpQNyEy.jpg" class="w-full h-full object-cover" alt="Mobile Hero">
+                                <img src="/og.png" class="w-full h-full object-cover" alt="Crystal Stream preview artwork">
                                 <div class="absolute inset-0 bg-gradient-to-t from-cs-bg to-transparent flex items-end p-2">
                                     <div>
                                         <div class="text-white text-[9px] font-bold mb-0.5">ظلال المدينة</div>
-                                        <button class="px-2 py-0.5 bg-cs-gold text-cs-bg rounded text-[7px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="6"></span>تشغيل</button>
+                                        <span class="px-2 py-0.5 bg-cs-gold text-cs-bg rounded text-[7px] font-bold flex items-center gap-1"><span class="iconify" data-icon="solar:play-bold" data-width="6"></span>تشغيل</span>
                                     </div>
                                 </div>
                             </div>
@@ -466,20 +435,20 @@
                         <div class="mt-2 px-2">
                             <div class="text-cs-mut text-[7px] font-bold mb-1">الأكثر رواجاً</div>
                             <div class="flex gap-1 overflow-hidden">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/5GjWHaN6XW9RbeUqqYbzfKSThqX.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/30MlKsvnIuZ3Zcu9KvsxhyHF7S9.jpg" class="w-8 h-12 rounded object-cover border border-cs-gold/40" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/39BWHFc5J2Pp7gHcykwOkm3tWTA.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/4lbvwb2OGsfv3SNjLSDPZP4hNMY.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain border border-cs-gold/40" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
                             </div>
                         </div>
                         <!-- Row 2 -->
                         <div class="mt-2 px-2">
                             <div class="text-cs-mut text-[7px] font-bold mb-1">حصرياتنا</div>
                             <div class="flex gap-1 overflow-hidden">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/jMOf0SSthlNp5uXhEXz4e3tqDX5.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/y6HUdcc1cRLU0EuIhexsqZeZUOw.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/3BjLdTWRiHc1ISIZMFvToOmghOM.jpg" class="w-8 h-12 rounded object-cover border border-cs-gold/40" alt="Row">
-                                <img src="https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/7wIBfBl2gejt6xHxNSK0reVIm7E.jpg" class="w-8 h-12 rounded object-cover" alt="Row">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain border border-cs-gold/40" alt="Crystal Stream">
+                                <img src="/brand-logo.png" class="w-8 h-12 rounded object-contain" alt="Crystal Stream">
                             </div>
                         </div>
                         <!-- Bottom Nav -->
@@ -497,82 +466,20 @@
     </div>
 </section>
 
-<!-- ===== PRICING (Advanced & Aligned IPTV PLANS) ===== -->
-<section id="pricing" class="relative py-24 md:py-36 overflow-hidden rv">
+<!-- ===== SUBSCRIPTIONS PREVIEW ===== -->
+<section id="pricing" class="relative py-24 md:py-32 overflow-hidden rv">
     <div class="absolute inset-0 bg-gradient-to-b from-cs-bg via-cs-deep to-cs-bg"></div>
-    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-cs-gold/5 rounded-full blur-[160px]"></div>
-    
     <div class="relative z-10 max-w-5xl mx-auto px-6 md:px-12 text-center">
-        <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-7"><span class="iconify text-cs-gold" data-icon="solar:crown-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">باقات الاشتراك</span></div>
-        <h2 class="text-3xl md:text-5xl lg:text-[56px] font-bold text-white mb-5 leading-tight">باقات تناسب<br><span class="gshim">احتياجاتك</span></h2>
-        <p class="text-cs-mut text-base md:text-lg max-w-xl mx-auto mb-14 leading-relaxed">اختر الباقة المناسبة لك واستمتع بآلاف القنوات والأفلام بجودة 4K.</p>
-        
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10 items-stretch">
-            <!-- 3 Months -->
-            <div class="price-card glass rounded-2xl p-8 text-right">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-cs-gold/5 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="relative z-10 flex-grow">
-                    <h3 class="text-cs-txt font-bold text-xl mb-2 flex items-center gap-2">
-                        <span class="iconify text-cs-gold" data-icon="solar:medal-ribbons-star-bold" data-width="24"></span> 3 أشهر
-                    </h3>
-                    <p class="text-cs-mut-d text-xs mb-6">تجربة مثالية لفصل كامل</p>
-                    <div class="mb-8 flex items-end gap-1">
-                        <span class="text-5xl font-extrabold text-white font-inter tracking-tight">149</span>
-                        <span class="text-cs-mut text-sm mb-2">ر.س</span>
-                    </div>
-                    <ul class="space-y-4 mb-8 text-[13px]">
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>أكثر من 10,000 قناة</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>VOD أفلام ومسلسلات</li>
-                        <li class="flex items-center gap-3 text-cs-mut-d"><span class="check-icon" style="background:rgba(74,99,128,.2)"><span class="iconify text-cs-mut-d" data-icon="solar:close-circle-linear" data-width="14"></span></span>جهاز واحد فقط</li>
-                    </ul>
-                </div>
-                <button onclick="openPay('3 أشهر','149')" class="w-full py-3.5 border border-cs-bdr text-cs-txt rounded-xl font-semibold text-sm hover:bg-cs-card-h hover:border-cs-gold/30 transition-all active:scale-95">اشترك الآن</button>
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 glass-g rounded-full mb-7"><span class="iconify text-cs-gold" data-icon="solar:crown-bold" data-width="14"></span><span class="text-cs-gold text-[11px] font-bold uppercase tracking-widest">الاشتراكات</span></div>
+        <h2 class="text-3xl md:text-5xl font-bold text-white mb-4">خيارات مرنة، تفاصيل واضحة</h2>
+        <p class="text-cs-mut text-sm md:text-base max-w-2xl mx-auto mb-10 leading-relaxed">استعرض المدد والمزايا والتنبيهات التجريبية في صفحة واحدة مخصصة، من دون تكرار الأسعار أو عرض أزرار دفع غير جاهزة هنا.</p>
+        <div class="preview-panel rounded-3xl p-6 md:p-9">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-7">
+                <article class="preview-step rounded-2xl p-5"><span class="preview-number mb-4"><span class="iconify" data-icon="solar:calendar-minimalistic-bold" data-width="17"></span></span><h3 class="text-white font-bold">مدة مرنة</h3><p class="text-cs-mut text-xs mt-2">خيارات شهرية ونصف سنوية وسنوية.</p></article>
+                <article class="preview-step rounded-2xl p-5"><span class="preview-number mb-4"><span class="iconify" data-icon="solar:shield-check-bold" data-width="17"></span></span><h3 class="text-white font-bold">توضيح كامل</h3><p class="text-cs-mut text-xs mt-2">المزايا وحدود الأجهزة قبل الاختيار.</p></article>
+                <article class="preview-step rounded-2xl p-5"><span class="preview-number mb-4"><span class="iconify" data-icon="solar:card-bold" data-width="17"></span></span><h3 class="text-white font-bold">الدفع لاحقاً</h3><p class="text-cs-mut text-xs mt-2">لا تتم أي عملية دفع في النسخة الحالية.</p></article>
             </div>
-            <!-- 6 Months -->
-            <div class="price-card featured rounded-2xl p-8 text-right transform md:-translate-y-4">
-                <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1.5 bg-cs-gold text-cs-bg text-[10px] font-bold uppercase tracking-wider rounded-full shadow-lg shadow-cs-gold/30 z-20">الأكثر طلباً</div>
-                <div class="absolute top-0 right-0 w-40 h-40 bg-cs-gold/10 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="relative z-10 flex-grow">
-                    <h3 class="text-cs-gold font-bold text-xl mb-2 flex items-center gap-2">
-                        <span class="iconify text-cs-gold" data-icon="solar:gift-bold" data-width="24"></span> 6 أشهر
-                    </h3>
-                    <p class="text-cs-gold-d text-xs mb-6">القيمة الأفضل لنصف سنة</p>
-                    <div class="mb-8 flex items-end gap-1">
-                        <span class="text-5xl font-extrabold text-white font-inter tracking-tight">249</span>
-                        <span class="text-cs-mut text-sm mb-2">ر.س</span>
-                    </div>
-                    <ul class="space-y-4 mb-8 text-[13px]">
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>أكثر من 15,000 قناة</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>جودة 4K & FHD</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>Anti-Freeze Server</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>جهازين متزامنين</li>
-                    </ul>
-                </div>
-                <button onclick="openPay('6 أشهر','249')" class="w-full py-3.5 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/20">اشترك الآن</button>
-            </div>
-            <!-- 12 Months -->
-            <div class="price-card glass rounded-2xl p-8 text-right">
-                <div class="absolute top-0 right-0 w-32 h-32 bg-cs-gold/5 rounded-full blur-3xl pointer-events-none"></div>
-                <div class="relative z-10 flex-grow">
-                    <h3 class="text-cs-txt font-bold text-xl mb-2 flex items-center gap-2">
-                        <span class="iconify text-cs-gold" data-icon="solar:cup-star-bold" data-width="24"></span> 12 شهر
-                    </h3>
-                    <p class="text-cs-mut-d text-xs mb-6">اشتراك السنة الكاملة</p>
-                    <div class="mb-8 flex items-end gap-1">
-                        <span class="text-5xl font-extrabold text-white font-inter tracking-tight">399</span>
-                        <span class="text-cs-mut text-sm mb-2">ر.س</span>
-                    </div>
-                    <ul class="space-y-4 mb-8 text-[13px]">
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>أكثر من 20,000 قناة</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>VOD مكتبة ضخمة</li>
-                        <li class="flex items-center gap-3 text-cs-txt"><span class="check-icon"><span class="iconify text-cs-gold" data-icon="solar:check-circle-bold" data-width="14"></span></span>أولوية في الدعم</li>
-                    </ul>
-                </div>
-                <button onclick="openPay('12 شهر','399')" class="w-full py-3.5 border border-cs-bdr text-cs-txt rounded-xl font-semibold text-sm hover:bg-cs-card-h hover:border-cs-gold/30 transition-all active:scale-95">اشترك الآن</button>
-            </div>
-        </div>
-        <div class="inline-flex items-center gap-2 px-5 py-2.5 glass-g rounded-full text-cs-gold text-xs font-medium">
-            <span class="iconify" data-icon="solar:shield-check-bold" data-width="15"></span>الدفع الآمن — ضمان استرجاع الأموال لمدة 7 أيام
+            <a class="preview-cta" href="/subscriptions"><span class="iconify" data-icon="solar:ticket-sale-bold" data-width="18"></span>عرض خيارات الاشتراك</a>
         </div>
     </div>
 </section>
@@ -588,67 +495,13 @@
             </div>
         </div>
         <div class="flex items-center gap-5 text-[11px] text-cs-mut-d">
-            <a href="#" class="hover:text-cs-gold transition-colors">الخصوصية</a>
-            <a href="#" class="hover:text-cs-gold transition-colors">الشروط</a>
-            <a href="#" class="hover:text-cs-gold transition-colors">تواصل معنا</a>
-            <a href="#" class="hover:text-cs-gold transition-colors">المساعدة</a>
+            <a href="/legal" class="hover:text-cs-gold transition-colors">الخصوصية والشروط</a>
+            <a href="/contact" class="hover:text-cs-gold transition-colors">تواصل معنا</a>
+            <a href="/support" class="hover:text-cs-gold transition-colors">المساعدة</a>
         </div>
-        <div class="flex items-center gap-4">
-            <a href="#" class="text-cs-mut-d hover:text-cs-gold transition-colors"><span class="iconify" data-icon="mdi:facebook" data-width="18"></span></a>
-            <a href="#" class="text-cs-mut-d hover:text-cs-gold transition-colors"><span class="iconify" data-icon="mdi:telegram" data-width="18"></span></a>
-            <a href="#" class="text-cs-mut-d hover:text-cs-gold transition-colors"><span class="iconify" data-icon="mdi:whatsapp" data-width="18"></span></a>
-        </div>
+        <p class="text-[10px] text-cs-mut-d">نسخة تجريبية — لا توجد مدفوعات فعّالة</p>
     </div>
 </footer>
-
-<!-- ===== PAYMENT MODAL ===== -->
-<div id="payM" class="fixed inset-0 z-[300] hidden items-center justify-center p-4">
-    <div class="mgl absolute inset-0 bg-black/60" onclick="closePay()"></div>
-    <div class="relative glass rounded-2xl max-w-sm w-full p-8 text-center transform scale-95 opacity-0 transition-all duration-300" id="payC">
-        <div class="w-14 h-14 glass-g rounded-xl flex items-center justify-center mx-auto mb-5"><span class="iconify text-cs-gold" data-icon="solar:earth-bold" data-width="28"></span></div>
-        <h3 class="text-lg font-bold text-white mb-2">سيتم تحويلك للدفع الآمن</h3>
-        <p class="text-cs-mut text-[13px] mb-5 leading-relaxed">لضمان أمان بياناتك الدفعية، سيتم فتح صفحة الدفع الآمنة في متصفح جهازك.</p>
-        <div class="glass rounded-xl p-4 mb-6 text-right">
-            <div class="flex justify-between text-sm mb-2"><span class="text-white font-semibold" id="mp">6 أشهر</span><span class="text-cs-mut">الباقة</span></div>
-            <div class="flex justify-between text-sm"><span class="text-cs-gold font-bold" id="mr">249 ر.س</span><span class="text-cs-mut">السعر</span></div>
-        </div>
-        <button onclick="closePay()" class="w-full py-3.5 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 mb-3 shadow-lg shadow-cs-gold/15">متابعة للدفع الآمن</button>
-        <button onclick="closePay()" class="text-cs-mut text-sm hover:text-white transition-colors">إلغاء</button>
-    </div>
-</div>
-
-<!-- ===== LOGIN MODAL ===== -->
-<div id="loginM" class="fixed inset-0 z-[300] hidden items-center justify-center p-4">
-    <div class="mgl absolute inset-0 bg-black/60" onclick="closeLogin()"></div>
-    <div class="relative glass rounded-2xl max-w-sm w-full p-8 text-center transform scale-95 opacity-0 transition-all duration-300" id="loginC">
-        <div class="w-14 h-14 glass-g rounded-xl flex items-center justify-center mx-auto mb-5">
-            <img src="/brand-logo.png" class="w-8 h-8 object-contain rounded">
-        </div>
-        <h3 class="text-lg font-bold text-white mb-2">تسجيل الدخول</h3>
-        <p class="text-cs-mut text-[13px] mb-5 leading-relaxed">اختر طريقة الدخول المفضلة لديك لمتابعة المشاهدة.</p>
-        
-        <button class="w-full flex items-center justify-center gap-3 glass text-white py-3 rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95 mb-3">
-            <span class="iconify" data-icon="logos:google-icon" data-width="20"></span>
-            الدخول عبر جوجل
-        </button>
-        <button class="w-full flex items-center justify-center gap-3 glass text-white py-3 rounded-xl font-semibold text-sm hover:bg-cs-card-h transition-all active:scale-95 mb-3">
-            <span class="iconify" data-icon="mdi:apple" data-width="22"></span>
-            الدخول عبر آبل
-        </button>
-        
-        <div class="flex items-center gap-2 mb-6">
-            <div class="flex-1 h-px bg-cs-bdr"></div>
-            <span class="text-cs-mut-d text-xs">أو</span>
-            <div class="flex-1 h-px bg-cs-bdr"></div>
-        </div>
-        
-        <input type="email" placeholder="البريد الإلكتروني" class="w-full glass bg-transparent text-white px-4 py-3 rounded-xl text-sm mb-3 outline-none border border-cs-bdr focus:border-cs-gold/50 transition-colors">
-        <input type="password" placeholder="كلمة المرور" class="w-full glass bg-transparent text-white px-4 py-3 rounded-xl text-sm mb-6 outline-none border border-cs-bdr focus:border-cs-gold/50 transition-colors">
-        
-        <button onclick="closeLogin()" class="w-full py-3.5 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm hover:bg-cs-gold-l transition-all active:scale-95 mb-3 shadow-lg shadow-cs-gold/15">تسجيل الدخول</button>
-        <button onclick="closeLogin()" class="text-cs-mut text-sm hover:text-white transition-colors">إغلاق</button>
-    </div>
-</div>
 
 </div>
 
@@ -656,23 +509,23 @@
     // Splash Out
     setTimeout(() => {
         document.getElementById('splash').classList.add('out');
-    }, 4500);
+    }, 1400);
 
-    // Content Rows Generator (Mock Content)
+    // Local fallback cards keep the layout usable if the public metadata service is unavailable.
     const mockImages = [
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/5GjWHaN6XW9RbeUqqYbzfKSThqX.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/30MlKsvnIuZ3Zcu9KvsxhyHF7S9.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/39BWHFc5J2Pp7gHcykwOkm3tWTA.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/jMOf0SSthlNp5uXhEXz4e3tqDX5.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/y6HUdcc1cRLU0EuIhexsqZeZUOw.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/3BjLdTWRiHc1ISIZMFvToOmghOM.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/7wIBfBl2gejt6xHxNSK0reVIm7E.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/hjrgOWoruk9ea0tXaN8l2gtmkeH.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/2sDgNilJGVFpl1x4DMzYHjk0L0f.jpg",
-        "https://darkslategray-lemur-637746.hostingersite.com/wp-content/uploads/2026/07/4lbvwb2OGsfv3SNjLSDPZP4hNMY.jpg"
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png",
+        "/brand-logo.png"
     ];
 
-    // Generate Top 10 Style
+    // Generate Top 10 fallback style
     function generateTop10(rowId, count) {
         const row = document.getElementById(rowId);
         let html = '';
@@ -717,11 +570,70 @@
         }
         row.innerHTML = html;
     }
-    
+
+    function escapeHtml(value) {
+        return String(value)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    function renderTrendingTop10(items) {
+        const row = document.getElementById('top10-row');
+        if (!row || !Array.isArray(items) || items.length === 0) return;
+        row.innerHTML = items.slice(0, 10).map((item, index) => `
+            <a class="top10-item" href="${escapeHtml(item.tmdbUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(item.title)} على TMDB">
+                <span class="top10-num">${index + 1}</span>
+                <div class="top10-poster">
+                    <img src="${escapeHtml(item.posterUrl)}" class="w-full h-full object-cover" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                </div>
+            </a>
+        `).join('');
+    }
+
+    function renderTrendingRow(rowId, items) {
+        const row = document.getElementById(rowId);
+        if (!row || !Array.isArray(items) || items.length === 0) return;
+        row.innerHTML = items.map((item) => `
+            <a class="c3d flex-shrink-0 w-[140px] md:w-[180px]" href="${escapeHtml(item.tmdbUrl)}" target="_blank" rel="noopener noreferrer" aria-label="معلومات ${escapeHtml(item.title)} على TMDB">
+                <div class="c3di relative rounded-xl overflow-hidden cursor-pointer">
+                    <img src="${escapeHtml(item.posterUrl)}" class="w-full h-[210px] md:h-[270px] object-cover" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                    <div class="cov absolute inset-0 flex flex-col justify-end p-3">
+                        <div class="cinf">
+                            <h3 class="text-white font-bold text-sm mb-1">${escapeHtml(item.title)}</h3>
+                            <div class="flex items-center gap-2 text-[10px] text-cs-mut">
+                                <span class="text-green-400">${escapeHtml(item.rating.toFixed(1))}/10</span>
+                                ${item.year ? `<span>${escapeHtml(item.year)}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="cplay absolute top-3 left-3 w-8 h-8 bg-cs-gold/90 rounded-full flex items-center justify-center text-cs-bg">
+                            <span class="iconify" data-icon="solar:info-circle-bold" data-width="17"></span>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        `).join('');
+    }
+
+    async function loadTrendingContent() {
+        try {
+            const response = await fetch('/api/trending', { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error(`Trending request failed: ${response.status}`);
+            const data = await response.json();
+            renderTrendingTop10(data.movies);
+            renderTrendingRow('r1', data.movies);
+            renderTrendingRow('r2', data.tvShows);
+        } catch (error) {
+            console.warn('Trending metadata is unavailable; showing local fallback cards.', error);
+        }
+    }
+
     generateTop10('top10-row', 10);
     generateContent('r1', 10);
     generateContent('r2', 10);
-    generateContent('r3', 10);
+    void loadTrendingContent();
 
     // Reveal on Scroll
     const rvObserver = new IntersectionObserver((entries) => {
@@ -733,86 +645,6 @@
     }, { threshold: 0.1 });
 
     document.querySelectorAll('.rv').forEach(el => rvObserver.observe(el));
-
-    // Modals
-    function openPay(plan, price) {
-        document.getElementById('mp').innerText = plan;
-        document.getElementById('mr').innerText = price + ' ر.س';
-        const modal = document.getElementById('payM');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        setTimeout(() => {
-            document.getElementById('payC').style.transform = 'scale(1)';
-            document.getElementById('payC').style.opacity = '1';
-        }, 50);
-    }
-    function closePay() {
-        const modal = document.getElementById('payM');
-        document.getElementById('payC').style.transform = 'scale(0.95)';
-        document.getElementById('payC').style.opacity = '0';
-        setTimeout(() => {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }, 300);
-    }
-    function openLogin() {
-        const modal = document.getElementById('loginM');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        setTimeout(() => {
-            document.getElementById('loginC').style.transform = 'scale(1)';
-            document.getElementById('loginC').style.opacity = '1';
-        }, 50);
-    }
-    function closeLogin() {
-        const modal = document.getElementById('loginM');
-        document.getElementById('loginC').style.transform = 'scale(0.95)';
-        document.getElementById('loginC').style.opacity = '0';
-        setTimeout(() => {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }, 300);
-    }
-
-    const activationForm = document.getElementById('device-activation-form');
-    activationForm?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        window.top.location.href = '/manage-playlist';
-        return;
-        const status = document.getElementById('activation-status');
-        const button = document.getElementById('activation-submit');
-        const virtualMac = document.getElementById('activation-mac').value.trim().toUpperCase().replaceAll('-', ':');
-        const deviceKey = document.getElementById('activation-key').value.trim().toUpperCase();
-
-        status.className = 'rounded-xl border border-cs-gold/30 bg-cs-gold/5 px-4 py-3 text-sm text-center text-cs-gold';
-        status.textContent = 'جاري التحقق من الاشتراك وتفعيل الجهاز…';
-        button.disabled = true;
-        button.classList.add('opacity-60', 'cursor-wait');
-
-        try {
-            const response = await fetch('http://localhost:3002/v1/device-activations', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ virtualMac, deviceKey })
-            });
-            if (!response.ok) throw new Error(String(response.status));
-            const result = await response.json();
-            status.className = 'rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-4 py-3 text-sm text-center text-emerald-300';
-            status.textContent = result.disconnectedDevices > 0
-                ? 'تم تفعيل الجهاز وفصل الجهاز السابق بنجاح.'
-                : 'تم تفعيل الجهاز بنجاح. افتح التطبيق لبدء المشاهدة.';
-        } catch (error) {
-            status.className = 'rounded-xl border border-red-400/30 bg-red-400/5 px-4 py-3 text-sm text-center text-red-300';
-            status.textContent = error.message === '404'
-                ? 'بيانات الجهاز غير مسجلة. افتح التطبيق أولاً ثم أعد المحاولة.'
-                : 'تعذر التفعيل. تحقق من البيانات ومن صلاحية اشتراكك ثم أعد المحاولة.';
-        } finally {
-            button.disabled = false;
-            button.classList.remove('opacity-60', 'cursor-wait');
-        }
-    });
 </script>
 </body>
 </html>

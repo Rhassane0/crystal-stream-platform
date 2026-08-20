@@ -1,5 +1,24 @@
 # Crystal Stream Progress
 
+## Hosted staging checkpoint (2026-08-20)
+
+- Created separate Vercel staging projects for the Nest API and Next.js web app
+  under the `Digi Fallah` team.
+- Provisioned `crystal-stream-staging-cache` on the free 30 MB Redis plan in
+  `dub1` and connected it only to the API production/preview environments.
+- Deployed the API to `https://crystal-stream-staging-api.vercel.app` with
+  hosted Supabase, Redis sessions/cache, production JWKS verification, disabled
+  demo auth, and request-driven workers disabled for serverless execution.
+- Deployed the no-index website to
+  `https://crystal-stream-staging-web.vercel.app` and verified all primary
+  static routes, CORS, `robots.txt`, and security/privacy headers.
+- Fixed the Vercel CommonJS runtime boundary by loading the ESM-only `jose`
+  package dynamically. API typecheck and all 70 active tests pass.
+- Built and signature-verified cloud-configured mobile and Android TV debug
+  APKs. They can run on another PC/device without this repository or local
+  services.
+- No commit or push was made for this checkpoint.
+
 ## Completed Tasks
 - Built the current web prototype around `apps/web/public/crystal-stream.html` with pages for downloads, manage playlist/device activation, support, legal, and contact.
 - Added Android mobile prototype using a WebView that loads `apps/android/app/src/main/assets/crystal_stream_mobile.html`.
@@ -319,3 +338,18 @@
 - Cloud database traffic uses the Supavisor session pooler with encrypted client mode. Removed the API's development-only `ssl: false` override so a hosted `DATABASE_URL` controls its required transport security instead of silently disabling it.
 - Fixed optional hosted-JWKS configuration so a blank `SUPABASE_JWT_SECRET` is normalized to unset rather than failing startup. Added regression coverage and upgraded the two PGlite service fixtures to match the local Supabase Auth seed schema.
 - Live staging runtime smoke passed: the API started against hosted Postgres, `/v1/health/ready` returned HTTP 200, and the hosted Supabase JWKS endpoint returned HTTP 200. Remote verification still reports 18 private/forced-RLS tables, zero browser/mobile grants, zero cloud users, and zero IPTV credentials.
+
+## Staging website discovery/auth/download checkpoint (2026-08-20)
+
+- Added a server-only, hourly cached TMDB trending endpoint and connected the Arabic homepage to ten current movies and ten current TV shows. Browser responses contain only normalized public metadata; the TMDB read token is stored as a sensitive Vercel environment variable and is never exposed through a `NEXT_PUBLIC_` variable.
+- Replaced misleading mock “exclusive” content copy with clearly labelled movie/TV discovery rows. Cards open TMDB information pages rather than implying that Crystal Stream supplies or streams those titles. The homepage includes the approved TMDB logo and required non-endorsement notice.
+- The device activation form now renders only after Supabase confirms a signed-in session. While the session is loading or signed out, the Virtual MAC and Device Key fields are absent; the API continues to require a valid bearer token independently of the UI.
+- Published the existing cloud-configured Android mobile and Android TV debug APKs on the staging downloads page. The deployed files match the locally signature-verified artifacts byte-for-byte: mobile 16,943,452 bytes and TV 21,230,286 bytes.
+- Web typecheck, ESLint, test command, local production build, Vercel production build, live trending/API checks, signed-out initial HTML check, and full cloud APK hash checks passed. The staging alias is `https://crystal-stream-staging-web.vercel.app`.
+- This remains a test deployment. The pasted TMDB credential must be rotated, and a commercial TMDB license/approval plus content-rights review is required before a client-facing commercial launch. No Git commit or push was made.
+- Consolidated the homepage after review: removed the duplicate activation form, duplicate APK controls, repeated detailed price cards, fake checkout/login modals, inactive search/social links, and the mock live-channel row. Activation, Downloads, and Subscriptions are now concise overview panels that link to their dedicated pages.
+- Added top-level iframe navigation so internal homepage links update the real browser route instead of trapping a full site page inside the homepage iframe. The hero, desktop/mobile navigation, footer, activation preview, Downloads preview, and Subscriptions preview now use real destinations; showcase-only controls are no longer interactive buttons.
+- Reduced the desktop splash delay from 4.5 seconds to 1.4 seconds. Live verification passed for the consolidated homepage, all six linked internal routes, and both Android APK files. No Git commit or push was made.
+- Split the signed-out device-management experience into distinct Sign in and Create account tabs. Registration now has its own email, new-password, and password-confirmation fields, blocks mismatched passwords locally, preserves Supabase email verification/redirect behavior, and displays errors separately from success notices.
+- Restyled the shared React page header to match the homepage navigation language: a full-width translucent navy bar, compact stacked Crystal Stream brand, centered rounded navigation pill, language control, and outlined account icon. Removed duplicate Account and Contact links from the primary pill; both remain reachable through their dedicated account action/footer locations.
+- Web typecheck, ESLint, test command, local/Vercel production builds, live bundled-registration checks, shared-header asset checks, and all five primary routes passed. No fake Supabase user was created during validation, and no Git commit or push was made.

@@ -15,9 +15,34 @@ describe('validateEnvironment', () => {
   });
 
   it('treats a blank optional JWT secret as unset', () => {
+    expect(validateEnvironment({ SUPABASE_JWT_SECRET: '' })).toMatchObject({
+      SUPABASE_JWT_SECRET: undefined,
+    });
+  });
+
+  it('requires a strong key when production remote preview is enabled', () => {
+    expect(() =>
+      validateEnvironment({
+        NODE_ENV: 'production',
+        SUPABASE_URL: 'https://project.supabase.co',
+        REDIS_URL: 'rediss://redis.example.test:6380',
+        IPTV_REMOTE_PREVIEW_ENABLED: 'true',
+      }),
+    ).toThrow('IPTV_REMOTE_PREVIEW_KEY');
+
     expect(
-      validateEnvironment({ SUPABASE_JWT_SECRET: '' }),
-    ).toMatchObject({ SUPABASE_JWT_SECRET: undefined });
+      validateEnvironment({
+        NODE_ENV: 'production',
+        SUPABASE_URL: 'https://project.supabase.co',
+        REDIS_URL: 'rediss://redis.example.test:6380',
+        IPTV_REMOTE_PREVIEW_ENABLED: 'true',
+        IPTV_REMOTE_PREVIEW_KEY: 'p'.repeat(32),
+        BACKGROUND_WORKERS_ENABLED: 'false',
+      }),
+    ).toMatchObject({
+      IPTV_REMOTE_PREVIEW_ENABLED: 'true',
+      BACKGROUND_WORKERS_ENABLED: 'false',
+    });
   });
 
   it('bounds database pool and query timeout settings', () => {

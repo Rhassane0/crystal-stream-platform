@@ -14,6 +14,7 @@ supabase/.branches/
 supabase/.temp/
 .idea/
 .vscode/
+.vercel/
 local.properties
 .gradle/
 **/build/

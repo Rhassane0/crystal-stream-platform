@@ -288,9 +288,15 @@ describe('IptvController debug preview', () => {
     ]);
   });
 
-  it('cannot be enabled in production', async () => {
-    const previous = process.env.NODE_ENV;
+  it('requires the configured staging key in production', async () => {
+    const previous = {
+      nodeEnv: process.env.NODE_ENV,
+      enabled: process.env.IPTV_REMOTE_PREVIEW_ENABLED,
+      key: process.env.IPTV_REMOTE_PREVIEW_KEY,
+    };
     process.env.NODE_ENV = 'production';
+    process.env.IPTV_REMOTE_PREVIEW_ENABLED = 'true';
+    process.env.IPTV_REMOTE_PREVIEW_KEY = 'p'.repeat(32);
     try {
       await expect(
         controller.previewManualPlaylist({
@@ -300,9 +306,27 @@ describe('IptvController debug preview', () => {
           password: 'secret',
         }),
       ).rejects.toBeInstanceOf(ForbiddenException);
+
+      await expect(
+        controller.previewManualPlaylist(
+          {
+            type: 'xtream',
+            host: 'https://provider.example',
+            username: 'viewer',
+            password: 'secret',
+          },
+          'p'.repeat(32),
+        ),
+      ).resolves.toEqual(expect.objectContaining({ provider: 'xtream' }));
     } finally {
-      if (previous === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = previous;
+      for (const [key, value] of Object.entries({
+        NODE_ENV: previous.nodeEnv,
+        IPTV_REMOTE_PREVIEW_ENABLED: previous.enabled,
+        IPTV_REMOTE_PREVIEW_KEY: previous.key,
+      })) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   });
 });
