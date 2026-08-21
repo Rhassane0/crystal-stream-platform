@@ -68,6 +68,29 @@ describe('validateEnvironment', () => {
     );
   });
 
+  it('requires explicit Stripe and IPTV configuration for hosted test checkout', () => {
+    const base = {
+      NODE_ENV: 'production',
+      SUPABASE_URL: 'https://project.supabase.co',
+      REDIS_URL: 'rediss://redis.example.test:6380',
+      TEST_CHECKOUT_ENABLED: 'true',
+    };
+    expect(() => validateEnvironment(base)).toThrow('PAYMENT_PROVIDER');
+    expect(
+      validateEnvironment({
+        ...base,
+        PAYMENT_PROVIDER: 'stripe',
+        STRIPE_SECRET_KEY: 'sk_test_configured',
+        TEST_IPTV_HOST: 'https://provider.example.test',
+        TEST_IPTV_USERNAME: 'test-user',
+        TEST_IPTV_PASSWORD: 'test-password',
+      }),
+    ).toMatchObject({
+      PAYMENT_PROVIDER: 'stripe',
+      TEST_CHECKOUT_ENABLED: 'true',
+    });
+  });
+
   it.each([
     [{ SUPABASE_URL: 'http://project.example.test' }, 'SUPABASE_URL'],
     [

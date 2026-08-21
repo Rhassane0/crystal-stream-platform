@@ -23,26 +23,48 @@ describe('PlayerSessionStore', () => {
   it('refreshes an active player session without a database lookup', async () => {
     await store.activate('first-token', session('first-device'));
 
+    const refreshed = await store.validateAndRefresh('first-token');
+    expect(refreshed.deviceId).toBe('first-device');
+    expect(refreshed.expiresInSeconds).toBeGreaterThan(0);
+  });
+
+  it('keeps sessions for different activated devices independent', async () => {
+    await store.activate('first-token', session('first-device'));
+    await store.activate('second-token', session('second-device'));
+
     await expect(
       store.validateAndRefresh('first-token'),
+    ).resolves.toMatchObject({ deviceId: 'first-device' });
+    await expect(
+      store.validateAndRefresh('second-token'),
     ).resolves.toMatchObject({
-      deviceId: 'first-device',
-      expiresInSeconds: expect.any(Number),
+      deviceId: 'second-device',
     });
   });
 
-  it('atomically replaces the previous account session', async () => {
+  it('atomically rotates the previous session for the same device', async () => {
     await store.activate('first-token', session('first-device'));
-    await store.activate('second-token', session('second-device'));
+    await store.activate('second-token', session('first-device'));
 
     await expect(
       store.validateAndRefresh('first-token'),
     ).rejects.toBeInstanceOf(UnauthorizedPlayerSessionError);
     await expect(
       store.validateAndRefresh('second-token'),
-    ).resolves.toMatchObject({
-      deviceId: 'second-device',
-    });
+    ).resolves.toMatchObject({ deviceId: 'first-device' });
+  });
+
+  it('revokes one device without interrupting another device', async () => {
+    await store.activate('first-token', session('first-device'));
+    await store.activate('second-token', session('second-device'));
+    await store.revokeDevice(session('first-device').accountId, 'first-device');
+
+    await expect(
+      store.validateAndRefresh('first-token'),
+    ).rejects.toBeInstanceOf(UnauthorizedPlayerSessionError);
+    await expect(
+      store.validateAndRefresh('second-token'),
+    ).resolves.toMatchObject({ deviceId: 'second-device' });
   });
 
   it('propagates account revocation immediately', async () => {

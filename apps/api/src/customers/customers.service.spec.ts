@@ -55,6 +55,7 @@ describe('CustomersService', () => {
     const migrationsDirectory = join(root, 'supabase', 'migrations');
     for (const file of (await readdir(migrationsDirectory))
       .filter((name) => name.endsWith('.sql'))
+      .filter((name) => !name.includes('app_download'))
       .sort()) {
       await database.exec(
         await readFile(join(migrationsDirectory, file), 'utf8'),
@@ -72,6 +73,38 @@ describe('CustomersService', () => {
   afterAll(async () => database.close());
 
   it('returns only the authenticated customer dashboard data', async () => {
+    await database.exec(`
+      update app_private.plans
+         set max_devices = 2
+       where id = '20000000-0000-4000-8000-000000000001';
+
+      insert into app_private.devices (
+        id, user_id, platform, name, identifier_hash, virtual_mac,
+        device_key_hash, claimed_at
+      ) values
+        (
+          '70000000-0000-4000-8000-000000000001',
+          '${userId}', 'android', 'Living room phone', decode(repeat('71', 32), 'hex'),
+          '02:71:00:00:00:01', decode(repeat('81', 32), 'hex'), now()
+        ),
+        (
+          '70000000-0000-4000-8000-000000000002',
+          '${userId}', 'android_tv', 'Living room TV', decode(repeat('72', 32), 'hex'),
+          '02:72:00:00:00:02', decode(repeat('82', 32), 'hex'), now()
+        );
+
+      insert into app_private.subscription_devices (
+        subscription_id, device_id, activated_by_user_id
+      ) values
+        (
+          '60000000-0000-4000-8000-000000000001',
+          '70000000-0000-4000-8000-000000000001', '${userId}'
+        ),
+        (
+          '60000000-0000-4000-8000-000000000001',
+          '70000000-0000-4000-8000-000000000002', '${userId}'
+        );
+    `);
     const dashboard = await service.getDashboard(userId);
 
     expect(dashboard.profile.display_name).toBe('Demo Customer');
@@ -79,6 +112,11 @@ describe('CustomersService', () => {
     expect(dashboard.subscriptions[0]).toMatchObject({
       status: 'active',
       plan_name_en: 'Fake Xtream 30-day plan',
+      max_devices: 2,
+      devices: [
+        expect.objectContaining({ name: 'Living room phone' }),
+        expect.objectContaining({ name: 'Living room TV' }),
+      ],
     });
     expect(dashboard.orders).toHaveLength(1);
     expect(dashboard.orders[0]).toMatchObject({

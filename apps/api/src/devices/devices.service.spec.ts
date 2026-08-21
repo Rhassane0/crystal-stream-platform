@@ -13,8 +13,9 @@ describe('DevicesService', () => {
   const userId = '10000000-0000-4000-8000-000000000001';
   let database: PGlite;
   let service: DevicesService;
+  let sessionStore: PlayerSessionStore;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     database = new PGlite();
     await database.exec(`
       create role anon nologin;
@@ -58,6 +59,7 @@ describe('DevicesService', () => {
     const migrationsDirectory = join(root, 'supabase', 'migrations');
     const migrationFiles = (await readdir(migrationsDirectory))
       .filter((name) => name.endsWith('.sql'))
+      .filter((name) => !name.includes('app_download'))
       .sort();
     for (const migrationFile of migrationFiles) {
       await database.exec(
@@ -88,16 +90,15 @@ describe('DevicesService', () => {
         }
       },
     } as unknown as DatabaseService;
-    service = new DevicesService(
-      adapter,
-      new PlayerSessionStore(
-        new ConfigService({ PLAYER_SESSION_TTL_SECONDS: 120 }),
-      ),
-      { enqueue: jest.fn() } as unknown as CatalogQueueService,
+    sessionStore = new PlayerSessionStore(
+      new ConfigService({ PLAYER_SESSION_TTL_SECONDS: 120 }),
     );
+    service = new DevicesService(adapter, sessionStore, {
+      enqueue: jest.fn(),
+    } as unknown as CatalogQueueService);
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await database.close();
   });
 
@@ -152,5 +153,113 @@ describe('DevicesService', () => {
       [first.deviceId],
     );
     expect(firstStoredSession.rows[0].revoked_at).not.toBeNull();
+  });
+
+  it('treats activation of the same device as an idempotent verification', async () => {
+    const device = await service.bootstrap({
+      installationId: 'android-device-idempotent-1234',
+      platform: 'android',
+      name: 'Idempotent Android phone',
+    });
+
+    const first = await service.activateForUser(userId, device);
+    const second = await service.activateForUser(userId, device);
+
+    expect(second).toMatchObject({
+      bindingId: first.bindingId,
+      disconnectedDevices: 0,
+      deviceId: device.deviceId,
+    });
+    const bindings = await database.query<{ count: number }>(
+      `select count(*)::integer as count
+         from app_private.subscription_devices
+        where subscription_id = $1 and revoked_at is null`,
+      [first.subscriptionId],
+    );
+    expect(bindings.rows[0].count).toBe(1);
+  });
+
+  it('honors max_devices and replaces only the oldest device at capacity', async () => {
+    await database.query(
+      `update app_private.plans
+          set max_devices = 2
+        where id = '20000000-0000-4000-8000-000000000001'`,
+    );
+    const first = await service.bootstrap({
+      installationId: 'android-device-capacity-first',
+      platform: 'android',
+      name: 'First capacity phone',
+    });
+    const firstActivation = await service.activateForUser(userId, first);
+    const firstSession = await service.issueSession(undefined, first);
+    await database.query(
+      `update app_private.subscription_devices
+          set activated_at = now() - interval '1 hour'
+        where id = $1`,
+      [firstActivation.bindingId],
+    );
+
+    const second = await service.bootstrap({
+      installationId: 'android-device-capacity-second',
+      platform: 'android_tv',
+      name: 'Second capacity device',
+    });
+    const secondActivation = await service.activateForUser(userId, second);
+    const secondSession = await service.issueSession(undefined, second);
+
+    expect(secondActivation.disconnectedDevices).toBe(0);
+    await expect(
+      sessionStore.validateAndRefresh(firstSession.accessToken),
+    ).resolves.toMatchObject({ deviceId: first.deviceId });
+    await expect(
+      sessionStore.validateAndRefresh(secondSession.accessToken),
+    ).resolves.toMatchObject({ deviceId: second.deviceId });
+
+    const third = await service.bootstrap({
+      installationId: 'android-device-capacity-third',
+      platform: 'android',
+      name: 'Third capacity phone',
+    });
+    const thirdActivation = await service.activateForUser(userId, third);
+
+    expect(thirdActivation.disconnectedDevices).toBe(1);
+    await expect(service.issueSession(undefined, first)).rejects.toThrow(
+      'Device is not activated',
+    );
+    await expect(service.issueSession(undefined, third)).resolves.toMatchObject(
+      { status: 'active' },
+    );
+    await expect(
+      sessionStore.validateAndRefresh(firstSession.accessToken),
+    ).rejects.toBeInstanceOf(Error);
+    await expect(
+      sessionStore.validateAndRefresh(secondSession.accessToken),
+    ).resolves.toMatchObject({ deviceId: second.deviceId });
+
+    const activeBindings = await database.query<{ device_id: string }>(
+      `select device_id
+         from app_private.subscription_devices
+        where revoked_at is null
+        order by device_id`,
+    );
+    expect(activeBindings.rows.map((row) => row.device_id).sort()).toEqual(
+      [second.deviceId, third.deviceId].sort(),
+    );
+  });
+
+  it('bounds repeated bootstrap writes for one installation identity', async () => {
+    const input = {
+      installationId: 'android-device-bootstrap-rate-limit',
+      platform: 'android' as const,
+      name: 'Rate-limited Android phone',
+    };
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const result = await service.bootstrap(input);
+      expect(typeof result.virtualMac).toBe('string');
+    }
+    await expect(service.bootstrap(input)).rejects.toMatchObject({
+      status: 429,
+    });
   });
 });

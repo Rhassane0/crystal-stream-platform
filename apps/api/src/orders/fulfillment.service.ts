@@ -19,6 +19,7 @@ interface PaidOrderRow {
 
 interface CredentialRow {
   id: string;
+  provider_expires_at: Date | null;
 }
 
 interface SubscriptionRow {
@@ -95,7 +96,11 @@ export class FulfillmentService {
         `insert into app_private.subscriptions (
            user_id, order_id, plan_id, credential_id, status, starts_at, ends_at
          ) values (
-           $1, $2, $3, $4, 'active', now(), now() + make_interval(days => $5)
+           $1, $2, $3, $4, 'active', now(),
+           least(
+             now() + make_interval(days => $5),
+             coalesce($6::timestamptz, now() + make_interval(days => $5))
+           )
          )
          returning id, starts_at, ends_at`,
         [
@@ -104,6 +109,7 @@ export class FulfillmentService {
           order.plan_id,
           credential.id,
           order.duration_days,
+          credential.provider_expires_at,
         ],
       );
       const subscription = subscriptionResult.rows[0];
@@ -182,7 +188,7 @@ export class FulfillmentService {
     orderId: string,
   ): Promise<CredentialRow | undefined> {
     const result = await client.query<CredentialRow>(
-      `select id
+      `select id, provider_expires_at
          from app_private.iptv_credentials
         where reserved_order_id = $1
           and status = 'reserved'

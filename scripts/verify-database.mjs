@@ -1,15 +1,18 @@
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 
 const root = process.cwd();
-const migrationsDirectory = join(root, 'supabase', 'migrations');
+const migrationsDirectory = join(root, "supabase", "migrations");
 const migrationFiles = (await readdir(migrationsDirectory))
-  .filter((name) => name.endsWith('.sql'))
+  .filter((name) => name.endsWith(".sql"))
+  // Supabase owns the storage schema. PGlite verifies the application schema
+  // only; Storage bucket migrations are verified against hosted Supabase.
+  .filter((name) => !name.includes("app_download"))
   .sort();
 
 if (migrationFiles.length === 0) {
-  throw new Error('No Supabase migrations were found');
+  throw new Error("No Supabase migrations were found");
 }
 
 const database = new PGlite();
@@ -57,12 +60,12 @@ try {
   for (const migrationFile of migrationFiles) {
     const migration = await readFile(
       join(migrationsDirectory, migrationFile),
-      'utf8',
+      "utf8",
     );
     await database.exec(migration);
   }
 
-  const seed = await readFile(join(root, 'supabase', 'seed.sql'), 'utf8');
+  const seed = await readFile(join(root, "supabase", "seed.sql"), "utf8");
   await database.exec(seed);
 
   const tables = await database.query(`
@@ -73,7 +76,9 @@ try {
   `);
 
   if (tables.rows.length < 17) {
-    throw new Error(`Expected at least 17 private tables, found ${tables.rows.length}`);
+    throw new Error(
+      `Expected at least 17 private tables, found ${tables.rows.length}`,
+    );
   }
 
   const unsecuredTables = await database.query(`
@@ -89,15 +94,41 @@ try {
     throw new Error(
       `Private tables without forced RLS: ${unsecuredTables.rows
         .map((row) => row.relname)
-        .join(', ')}`,
+        .join(", ")}`,
+    );
+  }
+
+  const deviceBindingIndexes = await database.query(`
+    select indexname
+      from pg_indexes
+     where schemaname = 'app_private'
+       and tablename = 'subscription_devices'
+  `);
+  const deviceBindingIndexNames = new Set(
+    deviceBindingIndexes.rows.map((row) => row.indexname),
+  );
+  for (const requiredIndex of [
+    "subscription_devices_one_active_pair_idx",
+    "subscription_devices_one_active_subscription_idx",
+    "subscription_devices_active_capacity_idx",
+  ]) {
+    if (!deviceBindingIndexNames.has(requiredIndex)) {
+      throw new Error(`Missing device binding index: ${requiredIndex}`);
+    }
+  }
+  if (
+    deviceBindingIndexNames.has("subscription_devices_one_active_device_idx")
+  ) {
+    throw new Error(
+      "Legacy one-device-per-subscription index is still present",
     );
   }
 
   const plans = await database.query(
     `select code, duration_days, is_active from app_private.plans`,
   );
-  if (!plans.rows.some((plan) => plan.code === 'demo_30_days')) {
-    throw new Error('The local seed plan was not applied correctly');
+  if (!plans.rows.some((plan) => plan.code === "demo_30_days")) {
+    throw new Error("The local seed plan was not applied correctly");
   }
 
   const fakeSubscription = await database.query(`
@@ -109,15 +140,15 @@ try {
   `);
   if (
     fakeSubscription.rows.length !== 1 ||
-    fakeSubscription.rows[0].status !== 'active' ||
-    fakeSubscription.rows[0].credential_status !== 'assigned' ||
-    fakeSubscription.rows[0].order_status !== 'fulfilled'
+    fakeSubscription.rows[0].status !== "active" ||
+    fakeSubscription.rows[0].credential_status !== "assigned" ||
+    fakeSubscription.rows[0].order_status !== "fulfilled"
   ) {
-    throw new Error('The fake activation subscription is inconsistent');
+    throw new Error("The fake activation subscription is inconsistent");
   }
 
   process.stdout.write(
-    `Verified ${migrationFiles.length} migration(s), ${tables.rows.length} private tables, forced RLS, fake subscription data, and seed data.\n`,
+    `Verified ${migrationFiles.length} migration(s), ${tables.rows.length} private tables, forced RLS, plan-based device indexes, fake subscription data, and seed data.\n`,
   );
 } finally {
   await database.close();

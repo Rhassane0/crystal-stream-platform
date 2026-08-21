@@ -1,24 +1,48 @@
-import { Controller, Headers, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Headers,
+  HttpCode,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { PaymentWebhookService } from './payment-webhook.service';
 import { TestCheckoutService } from './test-checkout.service';
 import { CustomerAuthGuard } from '../auth/customer-auth.guard';
 import type { AuthenticatedRequest } from '../auth/customer-auth.guard';
+import { PaymentProcessingService } from './payment-processing.service';
 
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly webhooks: PaymentWebhookService, private readonly checkout: TestCheckoutService) {}
+  constructor(
+    private readonly webhooks: PaymentWebhookService,
+    private readonly processing: PaymentProcessingService,
+    private readonly checkout: TestCheckoutService,
+  ) {}
 
   @Post('test-checkout')
   @UseGuards(CustomerAuthGuard)
   async testCheckout(@Req() request: AuthenticatedRequest) {
-    try {
-      return await this.checkout.create(request.authenticatedUser!.id, request.authenticatedUser!.email);
-    } catch (error) {
-      console.error('Test checkout failed', error);
-      throw error;
+    return this.checkout.create(
+      request.authenticatedUser!.id,
+      request.authenticatedUser!.email,
+    );
+  }
+
+  @Post('test-checkout/confirm')
+  @UseGuards(CustomerAuthGuard)
+  confirmTestCheckout(
+    @Req() request: AuthenticatedRequest,
+    @Body('sessionId') sessionId?: string,
+  ) {
+    if (!sessionId) {
+      throw new BadRequestException('Stripe Checkout Session is required');
     }
+    return this.checkout.confirm(request.authenticatedUser!.id, sessionId);
   }
 
   @Post('webhook')
@@ -27,9 +51,20 @@ export class PaymentsController {
     @Req() request: RawBodyRequest<FastifyRequest>,
     @Headers('stripe-signature') signature?: string,
   ) {
-    const event = this.webhooks.verify(request.rawBody ?? Buffer.alloc(0), signature);
+    const event = this.webhooks.verify(
+      request.rawBody ?? Buffer.alloc(0),
+      signature,
+    );
     const payment = this.webhooks.extract(event);
     if (!payment) return { accepted: false, ignored: true };
-    return this.webhooks.accept(payment);
+    const accepted = await this.webhooks.accept(payment);
+    try {
+      await this.processing.process(payment);
+      await this.webhooks.markProcessed(payment.eventId);
+    } catch (error) {
+      await this.webhooks.markFailed(payment.eventId, error);
+      throw error;
+    }
+    return { ...accepted, fulfilled: true };
   }
 }

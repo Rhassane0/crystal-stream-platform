@@ -54,6 +54,7 @@ const environmentSchema = z
     STRIPE_SECRET_KEY: z.string().startsWith('sk_').optional(),
     STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
     PAYMENT_PROVIDER: z.enum(['disabled', 'stripe']).default('disabled'),
+    TEST_CHECKOUT_ENABLED: z.enum(['true', 'false']).default('false'),
     RESEND_API_KEY: z.string().startsWith('re_').optional(),
     EMAIL_FROM: z.string().email().default('onboarding@resend.dev'),
     EMAIL_PROVIDER: z.enum(['disabled', 'resend']).default('disabled'),
@@ -129,13 +130,43 @@ const environmentSchema = z
     }
     if (
       environment.PAYMENT_PROVIDER === 'stripe' &&
-      !environment.STRIPE_WEBHOOK_SECRET
+      !environment.STRIPE_WEBHOOK_SECRET &&
+      environment.TEST_CHECKOUT_ENABLED !== 'true'
     ) {
       context.addIssue({
         code: 'custom',
         path: ['STRIPE_WEBHOOK_SECRET'],
         message: 'Production Stripe webhooks require a signing secret',
       });
+    }
+    if (environment.TEST_CHECKOUT_ENABLED === 'true') {
+      if (environment.PAYMENT_PROVIDER !== 'stripe') {
+        context.addIssue({
+          code: 'custom',
+          path: ['PAYMENT_PROVIDER'],
+          message: 'Test checkout requires the Stripe payment provider',
+        });
+      }
+      if (!environment.STRIPE_SECRET_KEY) {
+        context.addIssue({
+          code: 'custom',
+          path: ['STRIPE_SECRET_KEY'],
+          message: 'Test checkout requires a Stripe secret key',
+        });
+      }
+      for (const key of [
+        'TEST_IPTV_HOST',
+        'TEST_IPTV_USERNAME',
+        'TEST_IPTV_PASSWORD',
+      ] as const) {
+        if (!environment[key]) {
+          context.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Test checkout requires a temporary IPTV credential',
+          });
+        }
+      }
     }
     if (
       environment.EMAIL_PROVIDER === 'resend' &&

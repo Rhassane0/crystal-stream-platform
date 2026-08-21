@@ -31,7 +31,16 @@ interface DeviceRow {
 interface SubscriptionRow {
   id: string;
   ends_at: Date;
+  max_devices: number;
   source_type: 'xtream' | 'm3u' | 'direct_url';
+}
+
+interface ActiveBindingRow {
+  id: string;
+  subscription_id: string;
+  device_id: string;
+  user_id: string;
+  activated_at: Date;
 }
 
 interface BindingRow {
@@ -52,6 +61,19 @@ export class DevicesService {
   ) {}
 
   async bootstrap(input: BootstrapDeviceDto) {
+    if (
+      !(await this.playerSessions.consumeRateLimit(
+        'bootstrap',
+        input.installationId,
+        20,
+        60,
+      ))
+    ) {
+      throw new HttpException(
+        'Too many device registration attempts',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const identity = deriveDeviceIdentity(input.installationId);
     const result = await this.database.query<DeviceRow>(
       `insert into app_private.devices (
@@ -105,8 +127,9 @@ export class DevicesService {
       await this.ensureProfile(client, userId);
       const device = await this.lockDevice(client, input);
       const subscriptions = await client.query<SubscriptionRow>(
-        `select s.id, s.ends_at, c.source_type
+        `select s.id, s.ends_at, p.max_devices, c.source_type
            from app_private.subscriptions s
+           join app_private.plans p on p.id = s.plan_id
            join app_private.orders o on o.id = s.order_id
            join app_private.iptv_credentials c on c.id = s.credential_id
           where s.user_id = $1
@@ -133,28 +156,57 @@ export class DevicesService {
       }
       const subscription = subscriptions.rows[0];
 
-      const oldBindings = await client.query<{ id: string }>(
-        `select id
-           from app_private.subscription_devices
-          where revoked_at is null
-            and (subscription_id = $1 or device_id = $2)
-          for update`,
+      const activeBindings = await client.query<ActiveBindingRow>(
+        `select sd.id, sd.subscription_id, sd.device_id, s.user_id, sd.activated_at
+           from app_private.subscription_devices sd
+           join app_private.subscriptions s on s.id = sd.subscription_id
+          where sd.revoked_at is null
+            and (sd.subscription_id = $1 or sd.device_id = $2)
+          order by sd.subscription_id, sd.activated_at, sd.id
+          for update of sd`,
         [subscription.id, device.id],
       );
-      const oldBindingIds = oldBindings.rows.map((row) => row.id);
-      if (oldBindingIds.length > 0) {
+      const currentBinding = activeBindings.rows.find(
+        (binding) =>
+          binding.subscription_id === subscription.id &&
+          binding.device_id === device.id,
+      );
+      const bindingsOnOtherSubscriptions = activeBindings.rows.filter(
+        (binding) =>
+          binding.device_id === device.id &&
+          binding.subscription_id !== subscription.id,
+      );
+      const otherDevicesOnSubscription = activeBindings.rows.filter(
+        (binding) =>
+          binding.subscription_id === subscription.id &&
+          binding.device_id !== device.id,
+      );
+      const overflowCount = Math.max(
+        0,
+        otherDevicesOnSubscription.length - (subscription.max_devices - 1),
+      );
+      const bindingsToRevoke = [
+        ...bindingsOnOtherSubscriptions,
+        ...otherDevicesOnSubscription.slice(0, overflowCount),
+      ].filter(
+        (binding, index, bindings) =>
+          bindings.findIndex((candidate) => candidate.id === binding.id) ===
+          index,
+      );
+      const revokedBindingIds = bindingsToRevoke.map((binding) => binding.id);
+      if (revokedBindingIds.length > 0) {
         await client.query(
           `update app_private.device_sessions
               set revoked_at = now(), revoke_reason = 'device_replaced'
             where subscription_device_id = any($1::uuid[])
               and revoked_at is null`,
-          [oldBindingIds],
+          [revokedBindingIds],
         );
         await client.query(
           `update app_private.subscription_devices
               set revoked_at = now(), revoke_reason = 'device_replaced'
             where id = any($1::uuid[])`,
-          [oldBindingIds],
+          [revokedBindingIds],
         );
       }
 
@@ -165,26 +217,58 @@ export class DevicesService {
           where id = $2`,
         [userId, device.id],
       );
-      const binding = await client.query<{ id: string }>(
-        `insert into app_private.subscription_devices (
-           subscription_id, device_id, activated_by_user_id
-         ) values ($1, $2, $3)
-         returning id`,
-        [subscription.id, device.id, userId],
-      );
+      const bindingId = currentBinding
+        ? (
+            await client.query<{ id: string }>(
+              `update app_private.subscription_devices
+                  set last_verified_at = now()
+                where id = $1
+                returning id`,
+              [currentBinding.id],
+            )
+          ).rows[0].id
+        : (
+            await client.query<{ id: string }>(
+              `insert into app_private.subscription_devices (
+                 subscription_id, device_id, activated_by_user_id
+               ) values ($1, $2, $3)
+               returning id`,
+              [subscription.id, device.id, userId],
+            )
+          ).rows[0].id;
 
       return {
         status: 'active' as const,
         subscriptionId: subscription.id,
         deviceId: device.id,
-        bindingId: binding.rows[0].id,
-        disconnectedDevices: oldBindingIds.length,
+        bindingId,
+        disconnectedDevices: bindingsToRevoke.length,
         expiresAt: subscription.ends_at,
         sourceType: subscription.source_type,
+        revokedDevices: bindingsToRevoke.map((binding) => ({
+          accountId: binding.user_id,
+          deviceId: binding.device_id,
+        })),
       };
     });
-    await this.playerSessions.revokeAccount(userId, 'device_replaced');
-    return activation;
+    await Promise.all(
+      activation.revokedDevices.map(({ accountId, deviceId }) =>
+        this.playerSessions.revokeDevice(
+          accountId,
+          deviceId,
+          'device_replaced',
+        ),
+      ),
+    );
+    return {
+      status: activation.status,
+      subscriptionId: activation.subscriptionId,
+      deviceId: activation.deviceId,
+      bindingId: activation.bindingId,
+      disconnectedDevices: activation.disconnectedDevices,
+      expiresAt: activation.expiresAt,
+      sourceType: activation.sourceType,
+    };
   }
 
   async issueSession(userId: string | undefined, input: DeviceCredentialsDto) {
@@ -267,8 +351,14 @@ export class DevicesService {
       subscriptionId: issued.subscriptionId,
       expiresAt: issued.expiresAt,
     });
-    const { deviceId: _deviceId, ...response } = issued;
-    return response;
+    return {
+      status: issued.status,
+      accessToken: issued.accessToken,
+      expiresAt: issued.expiresAt,
+      accountId: issued.accountId,
+      subscriptionId: issued.subscriptionId,
+      sourceType: issued.sourceType,
+    };
   }
 
   private ensureProfile(client: PoolClient, userId: string): Promise<unknown> {

@@ -17,14 +17,14 @@ export const metadata: Metadata = {
     title: "CRYSTAL STREAM - IPTV",
     description: "تجربة مشاهدة موحدة عبر جميع الشاشات.",
     images: [
-      { url: "/og.png", width: 1536, height: 1024, alt: "Crystal Stream" },
+      { url: "/brand-logo.png", width: 512, height: 512, alt: "Crystal Stream" },
     ],
   },
   twitter: {
     card: "summary_large_image",
     title: "CRYSTAL STREAM - IPTV",
     description: "تجربة مشاهدة موحدة عبر جميع الشاشات.",
-    images: ["/og.png"],
+    images: ["/brand-logo.png"],
   },
   robots: {
     index: false,

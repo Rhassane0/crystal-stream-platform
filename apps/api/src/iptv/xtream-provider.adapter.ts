@@ -69,6 +69,12 @@ interface XtreamShortEpg {
   epg_listings?: XtreamEpgEntry[];
 }
 
+export interface XtreamCredentialStatus {
+  active: boolean;
+  expiresAt?: Date;
+  maxConnections?: number;
+}
+
 @Injectable()
 export class XtreamProviderAdapter {
   private static readonly MAX_JSON_BYTES = 128 * 1024 * 1024;
@@ -280,16 +286,45 @@ export class XtreamProviderAdapter {
     credential: Extract<IptvCredential, { type: 'xtream' }>,
   ): Promise<boolean> {
     try {
-      const response = await this.request<Record<string, unknown>>(
-        credential,
-        '',
-      );
-      const userInfo = response.user_info as
-        { auth?: number; status?: string } | undefined;
-      return userInfo?.auth !== 0 && userInfo?.status !== 'Disabled';
+      return (await this.inspectCredential(credential)).active;
     } catch {
       return false;
     }
+  }
+
+  async inspectCredential(
+    credential: Extract<IptvCredential, { type: 'xtream' }>,
+  ): Promise<XtreamCredentialStatus> {
+    const response = await this.request<Record<string, unknown>>(
+      credential,
+      '',
+    );
+    const userInfo = response.user_info as
+      | {
+          auth?: number;
+          status?: string;
+          exp_date?: string | number;
+          max_connections?: string | number;
+        }
+      | undefined;
+    const expiresAtSeconds = Number(userInfo?.exp_date);
+    const expiresAt =
+      Number.isSafeInteger(expiresAtSeconds) && expiresAtSeconds > 0
+        ? new Date(expiresAtSeconds * 1000)
+        : undefined;
+    const maxConnections = Number(userInfo?.max_connections);
+    const inactiveStatuses = new Set(['disabled', 'expired', 'banned']);
+    return {
+      active:
+        userInfo?.auth !== 0 &&
+        !inactiveStatuses.has(userInfo?.status?.toLowerCase() ?? '') &&
+        (!expiresAt || expiresAt.getTime() > Date.now()),
+      expiresAt,
+      maxConnections:
+        Number.isSafeInteger(maxConnections) && maxConnections > 0
+          ? maxConnections
+          : undefined,
+    };
   }
 
   async fetchSeriesDetail(

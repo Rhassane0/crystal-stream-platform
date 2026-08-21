@@ -22,8 +22,8 @@ Status: accepted product scope. The hosted staging schema implements the foundat
 | IPTV inventory | `iptv_providers`, encrypted `iptv_credentials` | Admin import batches, validation status/history, key rotation runbook, provider-expiry reconciliation |
 | Subscriptions | `subscriptions` | Renewal/extension history, grace periods, suspension reasons, refund/cancellation effects |
 | Device identity | `devices` with Virtual MAC, identifier hash, Device Key hash | Add replacement counters/cooldowns and user-visible device naming/history |
-| Subscription-device binding | `subscription_devices` with activation/revocation history | Replace the one-device-only unique rule with transactional enforcement of each plan's `max_devices` |
-| Activation security | Device Key verification exists | Add bounded activation-attempt records, IP/device hashes, throttling, lockouts, and alerts |
+| Subscription-device binding | `subscription_devices` with activation/revocation history; the API now locks the subscription and enforces each plan's `max_devices`, replacing the oldest active device only at capacity | Add customer-controlled removal/naming and configurable replacement cooldowns |
+| Activation security | Device Key verification plus Redis-backed activation/session/bootstrap throttling with hashed rate-limit subjects | Add bounded durable attempt records, IP hashes, adaptive lockouts, and alerts |
 | Player sessions | Hashed/revocable `device_sessions` | Enforce `max_connections`, add active stream leases, stale-session cleanup, and immediate global revocation |
 | Playlist sources | Encrypted `playlists`; managed credential relation exists | Decide production policy for bring-your-own Xtream/M3U and explicit cloud-sync consent |
 | Favorites/settings | `playlist_preferences` JSON | Normalize favorites, hidden groups, and per-title resume progress when sync/query volume requires it |

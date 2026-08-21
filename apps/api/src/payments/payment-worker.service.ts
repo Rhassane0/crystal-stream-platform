@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
-import { FulfillmentService } from '../orders/fulfillment.service';
 import { VerifiedPaymentEvent } from './payment-webhook.service';
+import { PaymentProcessingService } from './payment-processing.service';
 
 interface ClaimedEventRow {
   id: string;
@@ -23,7 +23,7 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly database: DatabaseService,
-    private readonly fulfillment: FulfillmentService,
+    private readonly processing: PaymentProcessingService,
     private readonly config: ConfigService,
   ) {}
 
@@ -46,8 +46,7 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
     const event = await this.claim();
     if (!event) return false;
     try {
-      await this.recordPayment(event.payload);
-      await this.fulfillment.fulfillPaidOrder(event.payload.orderId);
+      await this.processing.process(event.payload);
       await this.database.query(
         `update app_private.payment_events
             set processed_at = now(), processing_error = null
@@ -83,50 +82,6 @@ export class PaymentWorkerService implements OnModuleInit, OnModuleDestroy {
        returning e.id::text, e.payload`,
     );
     return result.rows[0] ?? null;
-  }
-
-  private async recordPayment(payment: VerifiedPaymentEvent): Promise<void> {
-    await this.database.withTransaction(async (client) => {
-      const orderResult = await client.query<{
-        id: string;
-        amount_minor: string;
-        currency: string;
-        status: string;
-      }>(
-        `select id, amount_minor, currency, status
-           from app_private.orders where id = $1 for update`,
-        [payment.orderId],
-      );
-      const order = orderResult.rows[0];
-      if (!order) throw new Error('Stripe payment references an unknown order');
-      if (
-        Number(order.amount_minor) !== payment.amountMinor ||
-        order.currency !== payment.currency
-      ) {
-        throw new Error('Stripe payment total does not match the order');
-      }
-      await client.query(
-        `insert into app_private.payments
-           (order_id, provider, provider_payment_id, status, currency, amount_minor, authorized_at, paid_at)
-         values ($1, 'stripe', $2, 'paid', $3, $4, now(), now())
-         on conflict (provider, provider_payment_id) do update
-           set status = 'paid', paid_at = coalesce(app_private.payments.paid_at, now()), updated_at = now()`,
-        [
-          payment.orderId,
-          payment.paymentId,
-          payment.currency,
-          payment.amountMinor,
-        ],
-      );
-      if (order.status !== 'fulfilled') {
-        await client.query(
-          `update app_private.orders
-              set status = 'paid', paid_at = coalesce(paid_at, now()), updated_at = now()
-            where id = $1`,
-          [payment.orderId],
-        );
-      }
-    });
   }
 
   private safeError(error: unknown): string {

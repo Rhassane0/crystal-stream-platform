@@ -1,6 +1,6 @@
 # Crystal Stream — current project status
 
-Last reviewed: 2026-08-20
+Last reviewed: 2026-08-21
 Branch: `main`
 Status: working prototype with a public no-index Vercel staging website/API,
 hosted Supabase, managed Redis, validated Xtream/M3U ingestion, and Android
@@ -35,7 +35,7 @@ playback; not production-ready and not published to the stores.
   - `POST /v1/devices/bootstrap` — register/resolve a device identity and find the paid subscription fixture.
   - `POST /v1/device-activations` — activate a subscription for a Virtual MAC + Device Key.
   - `POST /v1/device-sessions` — issue/poll a revocable player session.
-- Activation checks subscription/order status, expiry, matching device identity, and one-device policy. When a second device is activated, the previous session is revoked/rotated.
+- Activation checks subscription/order status, expiry, matching device identity, and the selected plan's `max_devices` limit. Same-device activation is idempotent; when capacity is reached, only the oldest active device binding and its player session are revoked.
 - Subscription start/expiry is tied to payment/fulfillment, not first app use.
 - Order inventory reservation and fulfillment services model transactional, idempotent allocation of one IPTV credential per paid order.
 - `ALLOW_DEMO_AUTH=true` is supported only for local fake-data testing; the default is false.
@@ -47,8 +47,11 @@ playback; not production-ready and not published to the stores.
 - Private tables have RLS enabled and forced; indexes and foreign-key indexes were added for expected lookup paths.
 - `supabase/seed.sql` contains fake credentials and a fulfilled subscription for local tests only. It contains no real customer/provider data.
 - `scripts/verify-database.mjs` checks migrations, private-table protection, forced RLS, and seed consistency.
-- The hosted `crystal-stream-staging` Supabase project has all six current migrations and 18 empty private tables. The local fake seed was intentionally not uploaded. The public staging API passes live readiness checks against hosted Postgres and managed Redis, so cloud-configured APKs no longer depend on the development PC/LAN.
-- The staging website is deployed at `https://crystal-stream-staging-web.vercel.app`. Its server-only TMDB route supplies cached public trending metadata, signed-out users cannot see device-activation inputs, and the Downloads page serves the cloud-configured Android mobile and TV debug APKs directly.
+- The hosted `crystal-stream-staging` Supabase project has all ten current migrations and 18 private tables. It now contains the single paid/fulfilled physical-device QA subscription; the local fake seed was not uploaded. Plan-based multi-device enforcement is live, and the public staging API passes readiness checks against hosted Postgres and managed Redis, so cloud-configured APKs do not depend on the development PC/LAN.
+- The staging website is deployed at `https://crystal-stream-staging-web.vercel.app`. Its server-only TMDB route supplies cached public trending metadata, signed-out users cannot see device-activation inputs, and the Downloads page serves the cloud-configured Android mobile and TV debug APKs from the public `app-downloads` Supabase Storage bucket.
+- Hosted staging now has an unclaimed Stripe sandbox with a signed webhook and an authenticated return-confirmation recovery path. A confirmed test payment provisions the temporary provider credential into the encrypted private inventory, fulfills a one-day/one-device subscription, and caps access at the provider-reported expiry. Provider credentials are never emailed or returned to the browser/client.
+- The complete hosted flow has now passed on a real Android phone: sandbox payment, fulfillment, website device activation, managed catalog, and provider playback. Hosted state contains one fulfilled paid order, one active subscription, and one active phone binding.
+- Remote IPTV preview remains disabled on hosted staging. The mobile APK in Supabase Storage now preserves the active WebView/native-player state across rotation and uses the full viewport on short landscape screens; the TV APK was not changed.
 - The accepted production data scope and its implemented/partial/missing status are tracked in `docs/data-model-requirements.md`. It explicitly includes device replacement, plan device limits, connection enforcement, activation throttling, consent/retention, administrator authorization, provider health, and preference/progress synchronization.
 
 ### Security already implemented
@@ -66,11 +69,11 @@ playback; not production-ready and not published to the stores.
 - Customer authentication, account recovery, MFA, JWT/session exchange, and authorization guards are not production-complete.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
 - Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, bounded authenticated title/metadata search, short EPG, provider fallback behavior, and circuit breaking are implemented. Standard-M3U XMLTV guide ingestion remains pending because an M3U playlist does not always include an EPG source.
-- Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Phone and TV player controls now pass live-provider emulator interaction, including TV remote focus, Play/Pause, overlay auto-hide/restore, audio/subtitle availability, aspect modes, classified errors, and retry. The public HTTPS API, database, Redis, CORS, and protected preview boundary pass staging checks. Short-EPG content validation, hosted managed activation with a fulfilled staging subscription, and real-device performance testing remain pending.
+- Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Managed activation, catalog loading, and smooth playback now pass on a real phone; the updated APK still needs a hardware rotation/reinstall retest plus longer stability testing. TV remote focus and playback pass emulator interaction but still need physical-TV QA. Short-EPG content validation also remains pending.
 - The mobile catalog is no longer static when a provider preview or managed catalog is available; static rows remain only as an offline/empty fallback.
-- Web checkout, signed/idempotent payment webhooks, refunds, chargebacks, subscription fulfillment, and WhatsApp/email delivery are pending.
+- A Stripe sandbox checkout, signed/idempotent webhook, authenticated return recovery, and one-time staging fulfillment path are implemented for QA. Production payment-provider selection, live checkout, refunds, chargebacks, reconciliation, durable worker/replay operations, and WhatsApp/email delivery remain pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
-- Rate limiting, abuse detection, CSRF/CORS review, request validation hardening, audit logs, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending. Provider URL checks reject private/loopback/link-local targets by default; an outbound firewall is still required to cover DNS rebinding and deployment-level egress policy.
+- Basic Redis-backed activation, bootstrap, player-session, and heartbeat rate limits are implemented with hashed subjects. Durable abuse history, adaptive lockouts, CSRF/CORS review, request validation hardening, complete audit coverage, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending. Provider URL checks reject private/loopback/link-local targets by default; an outbound firewall is still required to cover DNS rebinding and deployment-level egress policy.
 - Arabic/English runtime i18n, accessibility, RTL QA, and Android TV remote-focus QA on real hardware need completion.
 - iOS/tvOS projects, signing, entitlements, App Store/Apple TV packaging, store review, and direct-download policy decisions are pending.
 - Copyright/licensing evidence, payment-provider approval, privacy policy, retention policy, and final legal/support copy must be completed before accepting real payments or content.
@@ -78,11 +81,12 @@ playback; not production-ready and not published to the stores.
 
 ## Exact next implementation sequence
 
-1. Test the cloud-configured APKs on real phone/TV hardware, then confirm the hosted managed activation path after creating a fulfilled staging subscription: device bootstrap → signed-in web activation → client session issuance → authenticated catalog.
+1. Install the updated mobile APK over the current app and verify portrait → landscape → portrait while browsing and during playback. The catalog/player must remain active with no login/splash reset; then continue a 30–60 minute phone playback/resume test. Repeat later with a multi-device plan to prove same-device idempotency, capacity accounting, and oldest-device replacement against hosted services.
 2. Test a standards-compliant M3U host in addition to the two validated Xtream hosts, then run the same category/paging/playback matrix on real ARM hardware.
-3. Validate the new player controls/short EPG on real streams, add standard-M3U XMLTV ingestion, run server-side search capacity/load tests, add a deployment egress firewall, and remove local debug-preview configuration before release.
+3. Without requiring physical hardware, add playback-bound concurrent-stream leases for `plans.max_connections`, standard-M3U XMLTV ingestion, server-side search/capacity tests, deployment egress controls, and production observability/backup runbooks.
+4. On real devices, validate player controls, short EPG, audio/subtitle availability, TV remote focus, playback start time, long-playback stability, and low-memory behavior.
 
-After those two steps, implement payments/webhooks and delivery, the admin inventory dashboard, production security/observability/load tests, and then iOS/tvOS/store distribution.
+After those steps, add playback-bound concurrent-stream leases for `plans.max_connections`, implement payments/webhooks and delivery, the admin inventory dashboard, production security/observability/load tests, and then iOS/tvOS/store distribution.
 
 ## Local run and validation
 

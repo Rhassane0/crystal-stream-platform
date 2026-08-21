@@ -10,7 +10,10 @@ import { DatabaseService } from '../database/database.service';
 
 export interface VerifiedPaymentEvent {
   eventId: string;
-  eventType: 'checkout.session.completed' | 'payment_intent.succeeded';
+  eventType:
+    | 'checkout.session.completed'
+    | 'checkout.session.async_payment_succeeded'
+    | 'payment_intent.succeeded';
   orderId: string;
   paymentId: string;
   amountMinor: number;
@@ -28,13 +31,17 @@ export class PaymentWebhookService {
     private readonly database: DatabaseService,
     config: ConfigService,
   ) {
-    this.stripe = new Stripe(config.get<string>('STRIPE_SECRET_KEY') ?? 'sk_test_unconfigured');
+    this.stripe = new Stripe(
+      config.get<string>('STRIPE_SECRET_KEY') ?? 'sk_test_unconfigured',
+    );
     this.webhookSecret = config.get<string>('STRIPE_WEBHOOK_SECRET');
   }
 
   verify(rawBody: Buffer, signature?: string): Stripe.Event {
     if (rawBody.byteLength > PaymentWebhookService.MAX_PAYLOAD_BYTES) {
-      throw new PayloadTooLargeException('Payment webhook payload is too large');
+      throw new PayloadTooLargeException(
+        'Payment webhook payload is too large',
+      );
     }
     if (!signature || !this.webhookSecret) {
       throw new UnauthorizedException('Payment webhook signature is invalid');
@@ -51,7 +58,10 @@ export class PaymentWebhookService {
   }
 
   extract(event: Stripe.Event): VerifiedPaymentEvent | null {
-    if (event.type === 'checkout.session.completed') {
+    if (
+      event.type === 'checkout.session.completed' ||
+      event.type === 'checkout.session.async_payment_succeeded'
+    ) {
       const session = event.data.object;
       if (session.payment_status !== 'paid') return null;
       return this.toPaymentEvent({
@@ -60,10 +70,11 @@ export class PaymentWebhookService {
         paymentId:
           typeof session.payment_intent === 'string'
             ? session.payment_intent
-            : session.payment_intent?.id ?? session.id,
+            : (session.payment_intent?.id ?? session.id),
         amountMinor: session.amount_total,
         currency: session.currency,
-        customerEmail: session.customer_details?.email ?? session.customer_email,
+        customerEmail:
+          session.customer_details?.email ?? session.customer_email,
       });
     }
     if (event.type === 'payment_intent.succeeded') {
@@ -85,8 +96,13 @@ export class PaymentWebhookService {
     duplicate: boolean;
   }> {
     const payload = JSON.stringify(payment);
-    if (Buffer.byteLength(payload, 'utf8') > PaymentWebhookService.MAX_PAYLOAD_BYTES) {
-      throw new PayloadTooLargeException('Payment webhook payload is too large');
+    if (
+      Buffer.byteLength(payload, 'utf8') >
+      PaymentWebhookService.MAX_PAYLOAD_BYTES
+    ) {
+      throw new PayloadTooLargeException(
+        'Payment webhook payload is too large',
+      );
     }
     const result = await this.database.query<{ provider_event_id: string }>(
       `insert into app_private.payment_events
@@ -100,6 +116,31 @@ export class PaymentWebhookService {
     return { accepted, duplicate: !accepted };
   }
 
+  markProcessed(eventId: string): Promise<unknown> {
+    return this.database.query(
+      `update app_private.payment_events
+          set processed_at = now(), processing_error = null
+        where provider = 'stripe' and provider_event_id = $1`,
+      [eventId],
+    );
+  }
+
+  markFailed(eventId: string, error: unknown): Promise<unknown> {
+    const message =
+      error instanceof Error ? error.message : 'Payment processing failed';
+    return this.database.query(
+      `update app_private.payment_events
+          set processing_error = $2
+        where provider = 'stripe' and provider_event_id = $1`,
+      [
+        eventId,
+        message
+          .replace(/(sk_|pk_|whsec_)[A-Za-z0-9_]+/g, '[REDACTED]')
+          .slice(0, 500),
+      ],
+    );
+  }
+
   private toPaymentEvent(input: {
     event: Stripe.Event;
     orderId?: string;
@@ -111,7 +152,11 @@ export class PaymentWebhookService {
     if (!input.orderId || !/^[0-9a-f-]{36}$/i.test(input.orderId)) {
       throw new BadRequestException('Stripe event is missing a valid order_id');
     }
-    if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor! < 0 || !input.currency) {
+    if (
+      !Number.isSafeInteger(input.amountMinor) ||
+      input.amountMinor! < 0 ||
+      !input.currency
+    ) {
       throw new BadRequestException('Stripe event has invalid payment totals');
     }
     return {

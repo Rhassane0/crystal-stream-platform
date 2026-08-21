@@ -39,6 +39,7 @@ local previous = redis.call('GET', KEYS[1])
 if previous and previous ~= ARGV[1] then
   redis.call('HSET', ARGV[2] .. previous, 'state', 'revoked', 'revokeReason', 'session_rotated')
   redis.call('EXPIRE', ARGV[2] .. previous, 60)
+  redis.call('SREM', ARGV[8], previous)
 end
 redis.call('HSET', KEYS[2],
   'accountId', ARGV[3],
@@ -48,6 +49,9 @@ redis.call('HSET', KEYS[2],
   'state', 'active')
 redis.call('EXPIRE', KEYS[2], ARGV[7])
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[7])
+redis.call('SADD', ARGV[8], ARGV[1])
+local accountTtl = redis.call('TTL', ARGV[8])
+if accountTtl < tonumber(ARGV[7]) then redis.call('EXPIRE', ARGV[8], ARGV[7]) end
 return previous
 `;
 
@@ -55,17 +59,18 @@ const VALIDATE_SCRIPT = `
 local values = redis.call('HMGET', KEYS[1], 'accountId', 'deviceId', 'subscriptionId', 'hardExpiresAt', 'state')
 if not values[1] then return {0, 'missing'} end
 if values[5] ~= 'active' then return {0, 'revoked'} end
-local active = redis.call('GET', ARGV[1] .. values[1] .. ':active')
+local active = redis.call('GET', ARGV[1] .. values[1] .. ':device:' .. values[2] .. ':active')
 if active ~= ARGV[2] then return {0, 'replaced'} end
 local remaining = math.floor((tonumber(values[4]) - tonumber(ARGV[3])) / 1000)
 if remaining <= 0 then
   redis.call('HSET', KEYS[1], 'state', 'revoked', 'revokeReason', 'expired')
-  redis.call('DEL', ARGV[1] .. values[1] .. ':active')
+  redis.call('DEL', ARGV[1] .. values[1] .. ':device:' .. values[2] .. ':active')
+  redis.call('SREM', ARGV[1] .. values[1] .. ':tokens', ARGV[2])
   return {0, 'expired'}
 end
 local ttl = math.min(remaining, tonumber(ARGV[4]))
 redis.call('EXPIRE', KEYS[1], ttl)
-redis.call('EXPIRE', ARGV[1] .. values[1] .. ':active', ttl)
+redis.call('EXPIRE', ARGV[1] .. values[1] .. ':device:' .. values[2] .. ':active', ttl)
 return {1, values[1], values[2], values[3], values[4], ttl}
 `;
 
@@ -74,9 +79,25 @@ local active = redis.call('GET', KEYS[1])
 if active then
   redis.call('HSET', ARGV[1] .. active, 'state', 'revoked', 'revokeReason', ARGV[2])
   redis.call('EXPIRE', ARGV[1] .. active, 60)
+  redis.call('SREM', KEYS[2], active)
   redis.call('DEL', KEYS[1])
 end
 return active
+`;
+
+const REVOKE_ACCOUNT_SCRIPT = `
+local tokens = redis.call('SMEMBERS', KEYS[1])
+for _, token in ipairs(tokens) do
+  local sessionKey = ARGV[1] .. token
+  local deviceId = redis.call('HGET', sessionKey, 'deviceId')
+  redis.call('HSET', sessionKey, 'state', 'revoked', 'revokeReason', ARGV[2])
+  redis.call('EXPIRE', sessionKey, 60)
+  if deviceId then
+    redis.call('DEL', ARGV[3] .. ':device:' .. deviceId .. ':active')
+  end
+end
+redis.call('DEL', KEYS[1])
+return #tokens
 `;
 
 const RATE_LIMIT_SCRIPT = `
@@ -90,7 +111,8 @@ export class PlayerSessionStore implements OnModuleDestroy {
   private readonly redis?: Redis;
   private readonly ttlSeconds: number;
   private readonly memorySessions = new Map<string, MemorySession>();
-  private readonly memoryActiveByAccount = new Map<string, string>();
+  private readonly memoryActiveByDevice = new Map<string, string>();
+  private readonly memoryTokensByAccount = new Map<string, Set<string>>();
   private readonly memoryRateLimits = new Map<string, MemoryRateLimit>();
   private readonly counters = new Map<string, number>();
   private readonly sessionPrefix = 'player:session:';
@@ -125,7 +147,7 @@ export class PlayerSessionStore implements OnModuleDestroy {
       this.redis!.eval(
         ACTIVATE_SCRIPT,
         2,
-        this.accountKey(session.accountId),
+        this.deviceKey(session.accountId, session.deviceId),
         this.sessionKey(tokenHash),
         tokenHash,
         this.sessionPrefix,
@@ -134,6 +156,7 @@ export class PlayerSessionStore implements OnModuleDestroy {
         session.subscriptionId,
         session.expiresAt.getTime().toString(),
         ttl.toString(),
+        this.accountTokensKey(session.accountId),
       ),
     );
     this.increment('activations');
@@ -178,11 +201,50 @@ export class PlayerSessionStore implements OnModuleDestroy {
     reason = 'device_replaced',
   ): Promise<void> {
     if (!this.redis) {
-      const active = this.memoryActiveByAccount.get(accountId);
+      const tokens = this.memoryTokensByAccount.get(accountId);
+      if (tokens) {
+        for (const token of tokens) {
+          const session = this.memorySessions.get(token);
+          if (session) {
+            session.state = 'revoked';
+            this.memoryActiveByDevice.delete(
+              this.memoryDeviceKey(accountId, session.deviceId),
+            );
+          }
+        }
+        this.memoryTokensByAccount.delete(accountId);
+      }
+      this.increment('revocations');
+      return;
+    }
+    await this.withRedis(() =>
+      this.redis!.eval(
+        REVOKE_ACCOUNT_SCRIPT,
+        1,
+        this.accountTokensKey(accountId),
+        this.sessionPrefix,
+        reason,
+        this.accountPrefix + accountId,
+      ),
+    );
+    this.increment('revocations');
+  }
+
+  async revokeDevice(
+    accountId: string,
+    deviceId: string,
+    reason = 'device_replaced',
+  ): Promise<void> {
+    if (!this.redis) {
+      const deviceKey = this.memoryDeviceKey(accountId, deviceId);
+      const active = this.memoryActiveByDevice.get(deviceKey);
       if (active) {
         const session = this.memorySessions.get(active);
         if (session) session.state = 'revoked';
-        this.memoryActiveByAccount.delete(accountId);
+        this.memoryActiveByDevice.delete(deviceKey);
+        const tokens = this.memoryTokensByAccount.get(accountId);
+        tokens?.delete(active);
+        if (tokens?.size === 0) this.memoryTokensByAccount.delete(accountId);
       }
       this.increment('revocations');
       return;
@@ -190,8 +252,9 @@ export class PlayerSessionStore implements OnModuleDestroy {
     await this.withRedis(() =>
       this.redis!.eval(
         REVOKE_SCRIPT,
-        1,
-        this.accountKey(accountId),
+        2,
+        this.deviceKey(accountId, deviceId),
+        this.accountTokensKey(accountId),
         this.sessionPrefix,
         reason,
       ),
@@ -205,7 +268,7 @@ export class PlayerSessionStore implements OnModuleDestroy {
     limit: number,
     windowSeconds: number,
   ): Promise<boolean> {
-    const key = `player:rate:${scope}:${subject}`;
+    const key = this.rateLimitKey(scope, subject);
     if (!this.redis) {
       const now = Date.now();
       const current = this.memoryRateLimits.get(key);
@@ -268,7 +331,7 @@ export class PlayerSessionStore implements OnModuleDestroy {
       lines.push(
         '# HELP player_session_memory_active_sessions Active sessions in the local fallback.',
         '# TYPE player_session_memory_active_sessions gauge',
-        `player_session_memory_active_sessions ${this.memoryActiveByAccount.size}`,
+        `player_session_memory_active_sessions ${this.memoryActiveByDevice.size}`,
       );
     }
     return `${lines.join('\n')}\n`;
@@ -284,17 +347,23 @@ export class PlayerSessionStore implements OnModuleDestroy {
     session: PlayerSession,
     ttl: number,
   ) {
-    const previous = this.memoryActiveByAccount.get(session.accountId);
+    const deviceKey = this.memoryDeviceKey(session.accountId, session.deviceId);
+    const previous = this.memoryActiveByDevice.get(deviceKey);
     if (previous) {
       const oldSession = this.memorySessions.get(previous);
       if (oldSession) oldSession.state = 'revoked';
+      this.memoryTokensByAccount.get(session.accountId)?.delete(previous);
     }
     this.memorySessions.set(tokenHash, {
       ...session,
       state: 'active',
       idleExpiresAt: Date.now() + ttl * 1000,
     });
-    this.memoryActiveByAccount.set(session.accountId, tokenHash);
+    this.memoryActiveByDevice.set(deviceKey, tokenHash);
+    const accountTokens =
+      this.memoryTokensByAccount.get(session.accountId) ?? new Set<string>();
+    accountTokens.add(tokenHash);
+    this.memoryTokensByAccount.set(session.accountId, accountTokens);
   }
 
   private validateInMemory(tokenHash: string): ValidatedPlayerSession {
@@ -302,12 +371,18 @@ export class PlayerSessionStore implements OnModuleDestroy {
     if (!session || session.state !== 'active') {
       throw new UnauthorizedPlayerSessionError('revoked');
     }
-    if (this.memoryActiveByAccount.get(session.accountId) !== tokenHash) {
+    const deviceKey = this.memoryDeviceKey(session.accountId, session.deviceId);
+    if (this.memoryActiveByDevice.get(deviceKey) !== tokenHash) {
       throw new UnauthorizedPlayerSessionError('replaced');
     }
     const ttl = this.effectiveTtl(session.expiresAt);
     if (ttl <= 0 || session.idleExpiresAt <= Date.now()) {
-      this.memoryActiveByAccount.delete(session.accountId);
+      this.memoryActiveByDevice.delete(deviceKey);
+      const accountTokens = this.memoryTokensByAccount.get(session.accountId);
+      accountTokens?.delete(tokenHash);
+      if (accountTokens?.size === 0) {
+        this.memoryTokensByAccount.delete(session.accountId);
+      }
       throw new UnauthorizedPlayerSessionError('expired');
     }
     session.idleExpiresAt = Date.now() + ttl * 1000;
@@ -340,8 +415,25 @@ export class PlayerSessionStore implements OnModuleDestroy {
     return `${this.sessionPrefix}${tokenHash}`;
   }
 
-  private accountKey(accountId: string): string {
-    return `${this.accountPrefix}${accountId}:active`;
+  private deviceKey(accountId: string, deviceId: string): string {
+    return `${this.accountPrefix}${accountId}:device:${deviceId}:active`;
+  }
+
+  private accountTokensKey(accountId: string): string {
+    return `${this.accountPrefix}${accountId}:tokens`;
+  }
+
+  private memoryDeviceKey(accountId: string, deviceId: string): string {
+    return `${accountId}:${deviceId}`;
+  }
+
+  private rateLimitKey(scope: string, subject: string): string {
+    const subjectHash = createHash('sha256')
+      .update(scope)
+      .update('\0')
+      .update(subject)
+      .digest('hex');
+    return `player:rate:${scope}:${subjectHash}`;
   }
 
   private increment(counter: string): void {

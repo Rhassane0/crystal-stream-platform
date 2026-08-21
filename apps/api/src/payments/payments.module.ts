@@ -4,13 +4,19 @@ import { PaymentWebhookService } from './payment-webhook.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentWorkerService } from './payment-worker.service';
 import { TestCheckoutService } from './test-checkout.service';
+import { PaymentProcessingService } from './payment-processing.service';
 import { IptvModule } from '../iptv/iptv.module';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [OrdersModule, IptvModule, AuthModule],
   controllers: [PaymentsController],
-  providers: [PaymentWebhookService, PaymentWorkerService, TestCheckoutService],
+  providers: [
+    PaymentWebhookService,
+    PaymentProcessingService,
+    PaymentWorkerService,
+    TestCheckoutService,
+  ],
   exports: [PaymentWebhookService],
 })
 export class PaymentsModule {}

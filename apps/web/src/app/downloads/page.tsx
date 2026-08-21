@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { PageIntro, SiteFooter, SiteHeader, useSiteLanguage } from "@/components/site-chrome";
 
+const androidDownloadBaseUrl =
+  "https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads";
+
 const androidDownloads = [
   {
     format: "APK · 16.2 MB",
-    href: "/downloads/crystal-stream-mobile-debug.apk",
+    href: `${androidDownloadBaseUrl}/crystal-stream-mobile-debug.apk`,
     name: "Android Mobile",
     subtitle: { ar: "هاتف وجهاز لوحي", en: "Phone and tablet" },
     symbol: "A",
   },
   {
     format: "APK · 20.2 MB",
-    href: "/downloads/crystal-stream-tv-debug.apk",
+    href: `${androidDownloadBaseUrl}/crystal-stream-tv-debug.apk`,
     name: "Android TV",
     subtitle: { ar: "تلفاز وTV Box", en: "Television and TV box" },
     symbol: "TV",

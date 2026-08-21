@@ -38,6 +38,22 @@ The former local test user is not in hosted Supabase. Hosted business tables
 also start empty, so managed activation requires a staging subscription fixture
 or the future checkout/fulfillment flow.
 
+### Stripe sandbox purchase
+
+The staging dashboard now exposes a Stripe sandbox button only when the signed-in
+account has no subscription. It never performs a live charge.
+
+1. Sign in at `https://crystal-stream-staging-web.vercel.app/manage-playlist`.
+2. Open the dashboard and select **Stripe sandbox payment — no real charge**.
+3. On Stripe Checkout, use test card `4242 4242 4242 4242`, any future expiry,
+   any three-digit CVC, and valid-looking billing details.
+4. After Stripe redirects to the dashboard, wait for the fulfilled subscription
+   to appear. Both the signed webhook and authenticated return confirmation are
+   idempotent, so either may complete first without creating duplicates.
+5. Do not expect or request Xtream/M3U credentials. They remain encrypted in the
+   server-only private inventory. The customer activates only with the Virtual
+   MAC and Device Key displayed by the app.
+
 Before testing email confirmation or password recovery, add these entries under
 Supabase Dashboard > Authentication > URL Configuration:
 

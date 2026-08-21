@@ -118,6 +118,33 @@ describe('XtreamProviderAdapter', () => {
     );
   });
 
+  it('reads the provider expiry and connection allowance without exposing credentials', async () => {
+    const expiresAtSeconds = Math.floor(Date.now() / 1000) + 3600;
+    const fetcher = jest.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            user_info: {
+              auth: 1,
+              status: 'Active',
+              exp_date: String(expiresAtSeconds),
+              max_connections: '1',
+            },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    await expect(
+      adapter(fetcher).inspectCredential(credential),
+    ).resolves.toEqual({
+      active: true,
+      expiresAt: new Date(expiresAtSeconds * 1000),
+      maxConnections: 1,
+    });
+  });
+
   it('pages one provider category and reports its complete item count', async () => {
     const fetcher = jest.fn((input: RequestInfo | URL) => {
       const url = requestUrl(input);

@@ -13,8 +13,12 @@
         @media (min-width: 768px){ .cr-wrap{padding:20px} }
         
         /* PHONE FRAME */
-        .phone-frame{width:100%;max-width:420px;height:100vh;background:#070E1A;position:relative;overflow:hidden;box-shadow:0 0 50px rgba(0,0,0,.8)}
+        .phone-frame{width:100%;max-width:420px;height:100vh;height:100dvh;background:#070E1A;position:relative;overflow:hidden;box-shadow:0 0 50px rgba(0,0,0,.8)}
         @media (min-width: 768px){ .phone-frame{height:880px;border-radius:40px;border:8px solid #0F172A;border-top-width:12px;border-bottom-width:12px} }
+        @media (orientation:landscape) and (max-height:600px){
+            .cr-wrap{width:100vw;min-height:100vh;min-height:100dvh;padding:0}
+            .phone-frame{width:100vw;max-width:none;height:100vh;height:100dvh;border:0;border-radius:0}
+        }
         
         /* SCREENS SYSTEM */
         .app-screen{position:absolute;inset:0;z-index:10;opacity:0;visibility:hidden;transition:opacity .18s ease;background-color:#070E1A !important;background-image:radial-gradient(circle at 15% 20%,rgba(42,80,130,0.15),transparent 40%),radial-gradient(circle at 85% 80%,rgba(197,160,89,0.08),transparent 40%),linear-gradient(to bottom right,#070E1A,#0A1628)}
