@@ -1,7 +1,7 @@
 # Crystal Stream — current project status
 
 Last reviewed: 2026-08-21
-Branch: `main`
+Branch: `codex/hosted-activation-rotation`
 Status: working prototype with a public no-index Vercel staging website/API,
 hosted Supabase, managed Redis, validated Xtream/M3U ingestion, and Android
 playback; not production-ready and not published to the stores.
@@ -24,7 +24,7 @@ playback; not production-ready and not published to the stores.
 - The prototype UI is Arabic-first and accepts Xtream (`username/password/host`) and M3U/direct URL input through native-only provider calls. Valid catalogs are normalized into separate Live TV, Movies, and Series indexes with searchable package browsing, category paging, quality badges, persistent provider-scoped favorites/resume state, and native Media3 playback with audio/subtitle/aspect controls.
 - A “subscribe now”/website route is present conceptually so a user without a subscription can purchase on the web.
 - `DeviceIdentityProvider` derives a stable locally-administered virtual MAC and device key from the Android installation identifier. It is designed to remain stable for the same app installation and is covered by unit tests.
-- `MainActivity` bootstraps the device and polls the API for activation/session state. The Android app does not let the customer create or edit provider playlists.
+- `MainActivity` supports two independent paths: managed Crystal Stream activation/session polling and personal direct-provider playback. Personal Xtream/M3U use does not require a website purchase or device activation, and personal credentials are not sent to the Crystal Stream API or persisted by the app.
 - Android 15 emulator testing was completed against two real Xtream hosts. Catalog loading, far-end category paging, series episode retrieval, and native live/VOD/episode playback are implemented. The emulator's goldfish codec/GPU path is not a valid release-performance target; real ARM hardware testing remains required.
 - The Android TV module now has a native Compose for TV flow: device bootstrap/activation identity, Xtream and direct-M3U preview, managed catalog refresh/heartbeat, package-scoped Live TV/Movies/Series browsing, series episode resolution, Settings/provider switching, focusable remote navigation, and a shared Media3 player screen. The TV debug APK compiles and assembles, and its initial focus plus Down/Right/Select navigation were verified on an Android 16 1080p Leanback AVD. Physical-TV remote and long-playback QA remain required.
 
@@ -47,11 +47,11 @@ playback; not production-ready and not published to the stores.
 - Private tables have RLS enabled and forced; indexes and foreign-key indexes were added for expected lookup paths.
 - `supabase/seed.sql` contains fake credentials and a fulfilled subscription for local tests only. It contains no real customer/provider data.
 - `scripts/verify-database.mjs` checks migrations, private-table protection, forced RLS, and seed consistency.
-- The hosted `crystal-stream-staging` Supabase project has all ten current migrations and 18 private tables. It now contains the single paid/fulfilled physical-device QA subscription; the local fake seed was not uploaded. Plan-based multi-device enforcement is live, and the public staging API passes readiness checks against hosted Postgres and managed Redis, so cloud-configured APKs do not depend on the development PC/LAN.
+- The hosted `crystal-stream-staging` Supabase project has all ten current migrations and 18 private tables. The prior physical-device QA purchase was reset for a clean recording: the account/profile/device identity remain, while orders, subscriptions, and active bindings are empty and one credential is available. The local fake seed was not uploaded. Plan-based multi-device enforcement is live, and the public staging API passes readiness checks against hosted Postgres and managed Redis, so cloud-configured APKs do not depend on the development PC/LAN.
 - The staging website is deployed at `https://crystal-stream-staging-web.vercel.app`. Its server-only TMDB route supplies cached public trending metadata, signed-out users cannot see device-activation inputs, and the Downloads page serves the cloud-configured Android mobile and TV debug APKs from the public `app-downloads` Supabase Storage bucket.
 - Hosted staging now has an unclaimed Stripe sandbox with a signed webhook and an authenticated return-confirmation recovery path. A confirmed test payment provisions the temporary provider credential into the encrypted private inventory, fulfills a one-day/one-device subscription, and caps access at the provider-reported expiry. Provider credentials are never emailed or returned to the browser/client.
-- The complete hosted flow has now passed on a real Android phone: sandbox payment, fulfillment, website device activation, managed catalog, and provider playback. Hosted state contains one fulfilled paid order, one active subscription, and one active phone binding.
-- Remote IPTV preview remains disabled on hosted staging. The mobile APK in Supabase Storage now preserves the active WebView/native-player state across rotation and uses the full viewport on short landscape screens; the TV APK was not changed.
+- The complete hosted flow has passed on a real Android phone: sandbox payment, fulfillment, website device activation, managed catalog, and provider playback. Its business state is currently reset so the same sandbox flow can be recorded again without creating a second test account.
+- Remote IPTV preview remains disabled on hosted staging. The mobile APK in Supabase Storage preserves the active WebView/native-player state across rotation, uses the full viewport on short landscape screens, and also connects directly from the phone to a customer's own Xtream/M3U provider; the TV APK was not changed.
 - The accepted production data scope and its implemented/partial/missing status are tracked in `docs/data-model-requirements.md`. It explicitly includes device replacement, plan device limits, connection enforcement, activation throttling, consent/retention, administrator authorization, provider health, and preference/progress synchronization.
 
 ### Security already implemented
@@ -70,7 +70,7 @@ playback; not production-ready and not published to the stores.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
 - Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, bounded authenticated title/metadata search, short EPG, provider fallback behavior, and circuit breaking are implemented. Standard-M3U XMLTV guide ingestion remains pending because an M3U playlist does not always include an EPG source.
 - Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Managed activation, catalog loading, and smooth playback now pass on a real phone; the updated APK still needs a hardware rotation/reinstall retest plus longer stability testing. TV remote focus and playback pass emulator interaction but still need physical-TV QA. Short-EPG content validation also remains pending.
-- The mobile catalog is no longer static when a provider preview or managed catalog is available; static rows remain only as an offline/empty fallback.
+- The mobile catalog is no longer static when a personal playlist or managed catalog is available; static rows remain only as an offline/empty fallback. Personal IPTV is direct from Android and deliberately bypasses Crystal Stream purchasing/activation; the debug APK allows HTTP providers, while release builds currently require HTTPS.
 - A Stripe sandbox checkout, signed/idempotent webhook, authenticated return recovery, and one-time staging fulfillment path are implemented for QA. Production payment-provider selection, live checkout, refunds, chargebacks, reconciliation, durable worker/replay operations, and WhatsApp/email delivery remain pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
 - Basic Redis-backed activation, bootstrap, player-session, and heartbeat rate limits are implemented with hashed subjects. Durable abuse history, adaptive lockouts, CSRF/CORS review, request validation hardening, complete audit coverage, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending. Provider URL checks reject private/loopback/link-local targets by default; an outbound firewall is still required to cover DNS rebinding and deployment-level egress policy.
@@ -81,8 +81,8 @@ playback; not production-ready and not published to the stores.
 
 ## Exact next implementation sequence
 
-1. Install the updated mobile APK over the current app and verify portrait → landscape → portrait while browsing and during playback. The catalog/player must remain active with no login/splash reset; then continue a 30–60 minute phone playback/resume test. Repeat later with a multi-device plan to prove same-device idempotency, capacity accounting, and oldest-device replacement against hosted services.
-2. Test a standards-compliant M3U host in addition to the two validated Xtream hosts, then run the same category/paging/playback matrix on real ARM hardware.
+1. Install the updated mobile APK over the current app, record the reset Stripe sandbox → fulfillment → website activation → managed playback sequence, and verify portrait → landscape → portrait while browsing and during playback. The catalog/player must remain active with no login/splash reset.
+2. On the same phone, verify the independent personal Xtream and standards-compliant direct-M3U paths without a purchase, then run the category/paging/search/series/playback matrix and a 30–60 minute stability test. Do not play the one-connection test provider through managed and personal modes simultaneously.
 3. Without requiring physical hardware, add playback-bound concurrent-stream leases for `plans.max_connections`, standard-M3U XMLTV ingestion, server-side search/capacity tests, deployment egress controls, and production observability/backup runbooks.
 4. On real devices, validate player controls, short EPG, audio/subtitle availability, TV remote focus, playback start time, long-playback stability, and low-memory behavior.
 

@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -37,6 +38,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.mediaplayer.auth.SecureAuthSessionStore
 import com.example.mediaplayer.auth.StoredAuthSession
+import com.example.mediaplayer.device.DeviceIdentity
 import com.example.mediaplayer.device.DeviceIdentityProvider
 import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
@@ -48,6 +50,7 @@ import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
+import com.mediaplayer.core.network.PersonalIptvClient
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
@@ -79,12 +82,13 @@ class MainActivity : ComponentActivity() {
   private lateinit var playerErrorRow: LinearLayout
   private lateinit var mediaPlayer: MediaPlayerEngine
   private lateinit var sessionStore: SecureAuthSessionStore
+  private lateinit var deviceIdentity: DeviceIdentity
   private var signInDialog: AlertDialog? = null
   private val mainHandler = Handler(Looper.getMainLooper())
   private val networkExecutor = Executors.newSingleThreadExecutor()
   private val sessionGeneration = AtomicInteger(0)
   @Volatile private var playerSessionToken: String? = null
-  @Volatile private var debugPreviewRequest: IptvPreviewRequest? = null
+  @Volatile private var personalPlaylistRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
   @Volatile private var episodeItems: Map<String, CatalogEpisode> = emptyMap()
@@ -111,12 +115,15 @@ class MainActivity : ComponentActivity() {
       allowLocalHttp = BuildConfig.DEBUG,
     )
   }
+  private val personalIptv by lazy {
+    PersonalIptvClient(allowCleartext = BuildConfig.DEBUG)
+  }
 
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
-    val deviceIdentity = DeviceIdentityProvider.fromContext(this)
+    deviceIdentity = DeviceIdentityProvider.fromContext(this)
     sessionStore = SecureAuthSessionStore(this)
     mediaPlayer = MediaPlayerEngine(this)
     mediaPlayer.player.addListener(object : Player.Listener {
@@ -177,6 +184,9 @@ class MainActivity : ComponentActivity() {
       settings.mediaPlaybackRequiresUserGesture = false
       addJavascriptInterface(NativePlaybackBridge(), "CrystalPlayer")
       webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+          request.url.scheme != "file"
+
         override fun onPageFinished(view: WebView, url: String) {
           super.onPageFinished(view, url)
           view.evaluateJavascript(
@@ -184,7 +194,7 @@ class MainActivity : ComponentActivity() {
             null,
           )
           view.evaluateJavascript(
-            "window.setNativeCapabilities && window.setNativeCapabilities(${BuildConfig.DEBUG})",
+            "window.setNativeCapabilities && window.setNativeCapabilities(true)",
             null,
           )
           // The managed session callback must run after the HTML functions exist.
@@ -400,7 +410,9 @@ class MainActivity : ComponentActivity() {
     if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
     try {
       val playerSession = api.issueDeviceSession(DeviceSessionRequest(virtualMac, deviceKey))
+      if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
       playerSessionToken = playerSession.accessToken
+      personalPlaylistRequest = null
       currentLibraryScope = "subscription:${playerSession.subscriptionId}"
       showActivationState("active")
       showSignedInControls(true)
@@ -591,15 +603,17 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun previewIptv() {
-      if (!BuildConfig.DEBUG) return
-      loadDebugPreview(null)
+    fun useManagedActivation() {
+      personalPlaylistRequest = null
+      catalogItems = emptyMap()
+      episodeStreams = emptyMap()
+      episodeItems = emptyMap()
+      resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
     }
 
     @JavascriptInterface
-    fun previewXtream(host: String, username: String, password: String) {
-      if (!BuildConfig.DEBUG) return
-      loadDebugPreview(
+    fun loadPersonalXtream(host: String, username: String, password: String) {
+      loadPersonalPlaylist(
         IptvPreviewRequest(
           type = "xtream",
           host = host,
@@ -610,31 +624,32 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun previewM3u(url: String) {
-      if (!BuildConfig.DEBUG) return
-      loadDebugPreview(IptvPreviewRequest(type = "m3u", url = url))
+    fun loadPersonalM3u(url: String) {
+      loadPersonalPlaylist(IptvPreviewRequest(type = "m3u", url = url))
     }
 
     @JavascriptInterface
     fun loadCatalogPage(kind: String, categoryId: String?, offset: Int) {
       if (kind !in setOf("live", "vod", "series") || offset < 0) return
       val token = playerSessionToken
-      val previewRequest = debugPreviewRequest
-      if (token == null && categoryId == null) {
-        showPlaylistLoadState("error", "Choose a provider category to load more preview items.")
+      val personalRequest = personalPlaylistRequest
+      val generation = sessionGeneration.get()
+      if (token == null && personalRequest == null) return
+      if (token == null && personalRequest?.type == "xtream" && categoryId == null) {
+        showPlaylistLoadState("error", "Choose a provider category to load more personal items.")
         return
       }
       networkExecutor.execute {
         try {
           val page = if (token != null) {
             api.getCatalog(token, kind, offset, 300, categoryId)
-          } else if (previewRequest == null) {
-            api.getConfiguredDebugIptvPage(kind, categoryId!!, offset, 300)
           } else {
-            api.previewIptvPage(previewRequest, kind, categoryId!!, offset, 300)
+            personalIptv.loadCatalogPage(personalRequest!!, kind, categoryId, offset, 300)
           }
+          if (generation != sessionGeneration.get()) return@execute
           showCatalogPageStatus(page)
         } catch (error: Exception) {
+          if (generation != sessionGeneration.get()) return@execute
           Log.w(
             LOG_TAG,
             "Catalog page failed (${error::class.java.simpleName}, status=" +
@@ -642,7 +657,7 @@ class MainActivity : ComponentActivity() {
           )
           mainHandler.post {
             webView.evaluateJavascript(
-              "window.onCatalogPageFailed && window.onCatalogPageFailed(${JSONObject.quote(previewErrorMessage(error))})",
+              "window.onCatalogPageFailed && window.onCatalogPageFailed(${JSONObject.quote(personalPlaylistErrorMessage(error))})",
               null,
             )
           }
@@ -655,12 +670,21 @@ class MainActivity : ComponentActivity() {
       if (kind !in setOf("live", "vod", "series") || offset < 0) return
       val normalized = query.trim()
       if (normalized.isEmpty()) return
-      val token = playerSessionToken ?: return
+      val token = playerSessionToken
+      val personalRequest = personalPlaylistRequest
+      val generation = sessionGeneration.get()
+      if (token == null && personalRequest == null) return
       networkExecutor.execute {
         try {
-          val result = api.getCatalog(token, kind, offset, 300, null, normalized)
+          val result = if (token != null) {
+            api.getCatalog(token, kind, offset, 300, null, normalized)
+          } else {
+            personalIptv.searchCatalog(personalRequest!!, kind, normalized, offset, 300)
+          }
+          if (generation != sessionGeneration.get()) return@execute
           showCatalogSearchStatus(result, normalized)
         } catch (error: Exception) {
+          if (generation != sessionGeneration.get()) return@execute
           Log.w(
             LOG_TAG,
             "Catalog search failed (${error::class.java.simpleName}, status=" +
@@ -668,7 +692,7 @@ class MainActivity : ComponentActivity() {
           )
           mainHandler.post {
             webView.evaluateJavascript(
-              "window.onCatalogSearchFailed && window.onCatalogSearchFailed(${JSONObject.quote(previewErrorMessage(error))})",
+              "window.onCatalogSearchFailed && window.onCatalogSearchFailed(${JSONObject.quote(personalPlaylistErrorMessage(error))})",
               null,
             )
           }
@@ -707,14 +731,14 @@ class MainActivity : ComponentActivity() {
     fun openSeries(seriesId: String) {
       if (!seriesId.matches(Regex("^[0-9]+$"))) return
       val token = playerSessionToken
-      if (token == null && !BuildConfig.DEBUG) return
+      val personalRequest = personalPlaylistRequest
+      if (token == null && personalRequest?.type != "xtream") return
       networkExecutor.execute {
         try {
           val detail = if (token != null) {
             api.getSeriesDetail(seriesId, token)
           } else {
-            debugPreviewRequest?.let { api.getDebugSeriesDetail(seriesId, it) }
-              ?: api.getConfiguredDebugSeriesDetail(seriesId)
+            personalIptv.getSeriesDetail(personalRequest!!, seriesId)
           }
           episodeStreams = detail.episodes.associate { it.id to it.streamUrl }
           episodeItems = detail.episodes.associateBy(CatalogEpisode::id)
@@ -843,13 +867,12 @@ class MainActivity : ComponentActivity() {
     }
     val requestedId = item.id
     val token = playerSessionToken
-    val previewRequest = debugPreviewRequest
+    val personalRequest = personalPlaylistRequest
     networkExecutor.execute {
       val guide = try {
         when {
           token != null -> api.getChannelEpg(requestedId, token)
-          previewRequest != null -> api.getDebugEpg(requestedId, previewRequest)
-          BuildConfig.DEBUG -> api.getConfiguredDebugEpg(requestedId)
+          personalRequest != null -> personalIptv.getShortEpg(personalRequest, requestedId)
           else -> ChannelEpg(requestedId)
         }
       } catch (error: Exception) {
@@ -1071,7 +1094,7 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  private fun libraryScopeForPreview(request: IptvPreviewRequest): String {
+  private fun libraryScopeForPersonalPlaylist(request: IptvPreviewRequest): String {
     val source = listOf(
       request.type,
       request.host.orEmpty(),
@@ -1080,40 +1103,44 @@ class MainActivity : ComponentActivity() {
       request.url.orEmpty(),
     ).joinToString("|")
     val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray())
-    return "preview:" + digest.take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return "personal:" + digest.take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
   }
 
-  private fun loadDebugPreview(request: IptvPreviewRequest?) {
-    debugPreviewRequest = request
-    currentLibraryScope = request?.let(::libraryScopeForPreview) ?: "preview:configured"
-    showPlaylistLoadState("loading", "Checking the provider and loading a safe preview…")
+  private fun loadPersonalPlaylist(request: IptvPreviewRequest) {
+    val generation = sessionGeneration.incrementAndGet()
+    playerSessionToken = null
+    personalPlaylistRequest = request
+    currentLibraryScope = libraryScopeForPersonalPlaylist(request)
+    catalogItems = emptyMap()
+    episodeStreams = emptyMap()
+    episodeItems = emptyMap()
+    showPlaylistLoadState("loading", "Connecting directly to your playlist provider…")
     networkExecutor.execute {
       try {
-        val catalog = request?.let(api::previewIptv) ?: api.getConfiguredDebugIptvPreview()
-        if (catalog.items.isEmpty()) throw IOException("Empty catalog preview")
+        val catalog = personalIptv.loadCatalog(request)
+        if (generation != sessionGeneration.get()) return@execute
+        if (catalog.items.isEmpty()) throw IOException("Empty personal catalog")
         showCatalogStatus(catalog)
       } catch (error: Exception) {
+        if (generation != sessionGeneration.get()) return@execute
         Log.w(
           LOG_TAG,
-          "IPTV preview failed (${error::class.java.simpleName}, status=" +
-            ((error as? ApiException)?.statusCode?.toString() ?: "none") + ")",
+          "Personal IPTV load failed (${error::class.java.simpleName})",
         )
-        showPlaylistLoadState("error", previewErrorMessage(error))
+        showPlaylistLoadState("error", personalPlaylistErrorMessage(error))
       }
     }
   }
 
-  private fun previewErrorMessage(error: Exception): String = when (error) {
+  private fun personalPlaylistErrorMessage(error: Exception): String = when (error) {
     is ApiException -> when (error.statusCode) {
       400 -> "Check the server URL, username, password, or M3U URL."
-      403 -> "The local IPTV preview is disabled on this API."
-      413 -> "This M3U playlist is too large for the safe preview. Try its Xtream login."
-      429 -> "Too many preview attempts. Wait a moment and try again."
       503 -> "The IPTV provider rejected or timed out the request."
-      else -> "The local API could not load this playlist (HTTP ${error.statusCode})."
+      else -> "The playlist provider could not be reached (HTTP ${error.statusCode})."
     }
-    is SocketTimeoutException -> "The provider is responding slowly. Try again; repeated previews are cached."
-    is IOException -> "Cannot reach the local API. Start it on port 3002 and try again."
+    is SocketTimeoutException -> "The provider is responding slowly. Try again."
+    is IllegalArgumentException -> error.message ?: "Check the playlist server URL."
+    is IOException -> error.message ?: "Cannot reach the playlist provider."
     else -> "The playlist response could not be read."
   }
 
@@ -1132,7 +1159,7 @@ class MainActivity : ComponentActivity() {
   private fun signOutDevice() {
     sessionGeneration.incrementAndGet()
     playerSessionToken = null
-    debugPreviewRequest = null
+    personalPlaylistRequest = null
     catalogItems = emptyMap()
     episodeStreams = emptyMap()
     episodeItems = emptyMap()

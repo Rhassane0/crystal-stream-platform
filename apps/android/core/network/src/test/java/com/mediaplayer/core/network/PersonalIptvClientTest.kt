@@ -1,0 +1,71 @@
+package com.mediaplayer.core.network
+
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class PersonalIptvClientTest {
+  @Test
+  fun `parses direct M3U entries without sending them through the platform API`() {
+    val client = PersonalIptvClient(allowCleartext = true)
+
+    val items = client.parseM3u(
+      """
+        #EXTM3U
+        #EXTINF:-1 tvg-id="news-1" tvg-name="News One" tvg-logo="https://img.example/news.png" group-title="News",News fallback
+        /live/customer/token/101.ts
+        #EXTINF:-1 group-title="Movies",Movie One
+        http://media.example/movie/customer/token/202.mp4
+      """.trimIndent(),
+      "http://provider.example:8080/get.php?username=customer&password=token".toHttpUrl(),
+    )
+
+    assertEquals(2, items.size)
+    assertEquals("News One", items[0].title)
+    assertEquals("News", items[0].categoryId)
+    assertEquals("http://provider.example:8080/live/customer/token/101.ts", items[0].streamUrl)
+    assertEquals("live", items[0].kind)
+    assertEquals("vod", items[1].kind)
+  }
+
+  @Test
+  fun `ignores unsupported playlist schemes and malformed logos`() {
+    val client = PersonalIptvClient(allowCleartext = true)
+
+    val items = client.parseM3u(
+      """
+        #EXTM3U
+        #EXTINF:-1 tvg-logo="javascript:alert(1)",Unsafe scheme
+        file:///sdcard/video.ts
+        #EXTINF:-1 tvg-logo="not a url",Playable
+        https://media.example/live.ts
+      """.trimIndent(),
+      "https://provider.example/list.m3u".toHttpUrl(),
+    )
+
+    assertEquals(1, items.size)
+    assertEquals("Playable", items.single().title)
+    assertNull(items.single().logoUrl)
+  }
+
+  @Test
+  fun `production policy requires HTTPS while staging debug can use HTTP providers`() {
+    assertThrows(IllegalArgumentException::class.java) {
+      PersonalIptvClient(allowCleartext = false)
+        .validatePersonalUrl("http://provider.example:8080")
+    }
+
+    PersonalIptvClient(allowCleartext = true)
+      .validatePersonalUrl("http://provider.example:8080")
+  }
+
+  @Test
+  fun `rejects embedded URL user info`() {
+    assertThrows(IllegalArgumentException::class.java) {
+      PersonalIptvClient(allowCleartext = true)
+        .validatePersonalUrl("https://user:password@provider.example")
+    }
+  }
+}
