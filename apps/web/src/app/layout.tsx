@@ -1,29 +1,39 @@
 import type { Metadata } from "next";
-import { Manrope, Noto_Kufi_Arabic } from "next/font/google";
+import { Alexandria, Inter, Readex_Pro } from "next/font/google";
 import "./globals.css";
 
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-latin" });
-const notoKufi = Noto_Kufi_Arabic({
-  subsets: ["arabic"],
-  variable: "--font-arabic",
+const alexandria = Alexandria({
+  subsets: ["arabic", "latin"],
+  variable: "--font-display",
 });
+const readex = Readex_Pro({
+  subsets: ["arabic", "latin"],
+  variable: "--font-body",
+});
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "CRYSTAL STREAM - IPTV",
-  description: "منصة Crystal Stream للمشاهدة وإدارة الحساب وتحميل التطبيقات.",
+  title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+  description:
+    "مشغّل وسائط لقوائمك الشخصية والمرخّصة مع تطبيقات للهاتف والتلفاز وإدارة آمنة للأجهزة.",
   openGraph: {
-    title: "CRYSTAL STREAM - IPTV",
-    description: "تجربة مشاهدة موحدة عبر جميع الشاشات.",
+    title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+    description: "مشغّل وسائط لقوائمك الشخصية والمرخّصة عبر الهاتف والتلفاز.",
     images: [
-      { url: "/brand-logo.png", width: 512, height: 512, alt: "Crystal Stream" },
+      {
+        url: "/brand-logo.png",
+        width: 512,
+        height: 512,
+        alt: "Crystal Stream",
+      },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "CRYSTAL STREAM - IPTV",
-    description: "تجربة مشاهدة موحدة عبر جميع الشاشات.",
+    title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+    description: "مشغّل وسائط لقوائمك الشخصية والمرخّصة عبر الهاتف والتلفاز.",
     images: ["/brand-logo.png"],
   },
   robots: {
@@ -47,7 +57,8 @@ export default function RootLayout({
     <html
       lang="ar"
       dir="rtl"
-      className={`${manrope.variable} ${notoKufi.variable}`}
+      data-scroll-behavior="smooth"
+      className={`${alexandria.variable} ${readex.variable} ${inter.variable}`}
       suppressHydrationWarning
     >
       <body>{children}</body>

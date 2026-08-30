@@ -1,358 +1,220 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MemberLoader } from "@/components/member-loader";
+import { MemberPlanTickets } from "@/components/member-plan-tickets";
+import { MemberShowcase } from "@/components/member-showcase";
 import {
-  PageIntro,
   SiteFooter,
   SiteHeader,
   useSiteLanguage,
 } from "@/components/site-chrome";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
-
-type Dashboard = {
-  profile: {
-    display_name: string | null;
-    locale: "ar" | "en";
-    email: string | null;
-  };
-  subscriptions: Array<{
-    id: string;
-    status: string;
-    starts_at: string;
-    ends_at: string;
-    plan_name_ar: string;
-    plan_name_en: string;
-    max_devices: number;
-    devices?: Array<{
-      id: string;
-      name: string;
-      platform: string;
-      activated_at: string;
-    }>;
-  }>;
-  orders: Array<{
-    id: string;
-    status: string;
-    currency: string;
-    amount_minor: number;
-    paid_at: string | null;
-    fulfilled_at: string | null;
-    created_at: string;
-    plan_name_ar: string;
-    plan_name_en: string;
-  }>;
-};
-
-function formatDate(value: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-    new Date(value),
+function SolarIcon({ name, size = 18 }: { name: string; size?: number }) {
+  return (
+    <span
+      className="solar-icon"
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        WebkitMaskImage: `url("https://api.iconify.design/solar/${name}.svg")`,
+        maskImage: `url("https://api.iconify.design/solar/${name}.svg")`,
+      }}
+    />
   );
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { language, setLanguage, direction } = useSiteLanguage();
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [message, setMessage] = useState("Loading your account…");
+  const [loaderVisible, setLoaderVisible] = useState(true);
+  const [sessionReady, setSessionReady] = useState(false);
   const isArabic = language === "ar";
-  const locale = isArabic ? "ar-MA" : "en";
-  const nameFor = (ar: string, en: string) => (isArabic ? ar : en);
+  const finishLoader = useCallback(() => setLoaderVisible(false), []);
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const supabase = createSupabaseBrowserClient();
-        const { data } = await supabase.auth.getSession();
-        if (!data.session) {
-          if (!cancelled)
-            setMessage(
-              isArabic
-                ? "سجّل الدخول لعرض حسابك."
-                : "Sign in to view your account.",
-            );
-          return;
-        }
-        let paymentConfirmed = false;
-        const parameters = new URLSearchParams(window.location.search);
-        const checkoutSessionId = parameters.get("session_id");
-        if (parameters.get("payment") === "success" && checkoutSessionId) {
-          const confirmation = await fetch(
-            `${apiBaseUrl}/v1/payments/test-checkout/confirm`,
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${data.session.access_token}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ sessionId: checkoutSessionId }),
-            },
-          );
-          if (!confirmation.ok) {
-            const body = (await confirmation.json().catch(() => null)) as {
-              message?: string;
-            } | null;
-            throw new Error(
-              body?.message ??
-                (isArabic
-                  ? "تم الدفع، لكن تعذّر تفعيل الاشتراك."
-                  : "Payment succeeded, but subscription activation failed."),
-            );
-          }
-          paymentConfirmed = true;
-          window.history.replaceState({}, "", "/dashboard");
-        }
-        let response = await fetch(`${apiBaseUrl}/v1/me/dashboard`, {
-          headers: { Authorization: `Bearer ${data.session.access_token}` },
-        });
-        if (response.status === 401) {
-          const { data: refreshed, error: refreshError } =
-            await supabase.auth.refreshSession();
-          if (refreshError || !refreshed.session) {
-            await supabase.auth.signOut();
-            throw new Error(
-              isArabic
-                ? "انتهت جلسة الدخول. سجّل الدخول مرة أخرى."
-                : "Your session expired. Please sign in again.",
-            );
-          }
-          response = await fetch(`${apiBaseUrl}/v1/me/dashboard`, {
-            headers: {
-              Authorization: `Bearer ${refreshed.session.access_token}`,
-            },
-          });
-        }
-        if (response.status === 401) {
-          await supabase.auth.signOut({ scope: "local" });
-          throw new Error(
-            isArabic
-              ? "انتهت جلسة الدخول. سجّل الدخول مرة أخرى."
-              : "Your session expired. Please sign in again.",
-          );
-        }
-        if (!response.ok) {
-          const body = (await response.json().catch(() => null)) as {
-            message?: string;
-          } | null;
-          throw new Error(
-            body?.message ??
-              (isArabic
-                ? "تعذّر تحميل بيانات الحساب."
-                : "Unable to load account data"),
-          );
-        }
-        const result = (await response.json()) as Dashboard;
-        if (!cancelled) {
-          setDashboard(result);
-          setMessage(
-            paymentConfirmed
-              ? isArabic
-                ? "تم تأكيد الدفع التجريبي وتفعيل الاشتراك."
-                : "Test payment confirmed and subscription activated."
-              : "",
-          );
-        }
-      } catch (error) {
-        if (!cancelled)
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : "Unable to load account data",
-          );
+    const parameters = window.location.search;
+    if (parameters.includes("payment=success")) {
+      router.replace(`/profile${parameters}`);
+      return;
+    }
+
+    const supabase = createSupabaseBrowserClient();
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!data.session) {
+        router.replace("/manage-playlist");
+        return;
       }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [isArabic]);
-
-  async function signOut() {
-    const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signOut();
-    setDashboard(null);
-    setMessage(isArabic ? "تم تسجيل الخروج." : "You have been signed out.");
-  }
-
-  async function requestPasswordReset() {
-    const email = dashboard?.profile.email;
-    if (!email) return;
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      setSessionReady(true);
     });
-    setMessage(
-      error
-        ? error.message
-        : isArabic
-          ? "تم إرسال رابط إعادة تعيين كلمة المرور."
-          : "Password reset link sent.",
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!session) router.replace("/manage-playlist");
+      },
     );
-  }
-
-  async function startTestCheckout() {
-    setMessage(
-      isArabic
-        ? "جارٍ إنشاء الدفع التجريبي…"
-        : "Creating your Stripe test checkout…",
-    );
-    try {
-      const supabase = createSupabaseBrowserClient();
-      const { data } = await supabase.auth.getSession();
-      if (!data.session)
-        throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in first.");
-      const response = await fetch(`${apiBaseUrl}/v1/payments/test-checkout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${data.session.access_token}` },
-      });
-      const result = (await response.json()) as {
-        checkoutUrl?: string;
-        message?: string;
-      };
-      if (!response.ok || !result.checkoutUrl)
-        throw new Error(result.message ?? "Unable to create checkout");
-      window.location.assign(result.checkoutUrl);
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Unable to create checkout",
-      );
-    }
-  }
+    return () => listener.subscription.unsubscribe();
+  }, [router]);
 
   return (
-    <main className="site-shell" dir={direction}>
-      <SiteHeader language={language} setLanguage={setLanguage} />
-      <PageIntro
-        eyebrow={isArabic ? "حسابي" : "My account"}
-        title={
-          dashboard?.profile.display_name ??
-          (isArabic ? "لوحة العميل" : "Customer dashboard")
-        }
-        description={
-          dashboard?.profile.email ??
-          (isArabic
-            ? "تابع اشتراكاتك وأجهزتك وطلباتك."
-            : "Track subscriptions, devices, and order history.")
-        }
-      />
-      <section className="page-content dashboard-content">
-        {dashboard && dashboard.subscriptions.length === 0 && (
-          <button className="gold-button" onClick={startTestCheckout}>
-            {isArabic
-              ? "دفع تجريبي عبر Stripe — بدون رسوم حقيقية"
-              : "Stripe sandbox payment — no real charge"}
-          </button>
-        )}
-        {!dashboard ? (
-          <div className="dashboard-empty">
-            <p>{message}</p>
-            <Link className="gold-button" href="/manage-playlist">
-              {isArabic ? "تسجيل الدخول" : "Sign in"}
-            </Link>
-          </div>
-        ) : (
-          <>
-            <div className="dashboard-actions">
-              <Link className="outline-button" href="/manage-playlist">
-                {isArabic ? "تفعيل جهاز" : "Activate a device"}
-              </Link>
-              <button className="outline-button" onClick={requestPasswordReset}>
-                {isArabic ? "إعادة تعيين كلمة المرور" : "Reset password"}
-              </button>
-              <button className="outline-button" onClick={signOut}>
-                {isArabic ? "تسجيل الخروج" : "Sign out"}
-              </button>
-            </div>
-            {message && <p className="form-success">{message}</p>}
-            <section className="dashboard-section">
-              <h2>{isArabic ? "الاشتراكات" : "Subscriptions"}</h2>
-              <div className="dashboard-grid">
-                {dashboard.subscriptions.length === 0 ? (
-                  <p>
-                    {isArabic
-                      ? "لا توجد اشتراكات بعد."
-                      : "No subscriptions yet."}
-                  </p>
+    <main className="site-shell member-dashboard" dir={direction}>
+      {loaderVisible && <MemberLoader onComplete={finishLoader} />}
+      {sessionReady && (
+        <>
+          <SiteHeader language={language} setLanguage={setLanguage} />
+          <MemberShowcase language={language} />
+
+          <section className="member-activation-preview" id="activate">
+            <div className="activation-preview-copy">
+              <span>
+                <SolarIcon name="key-square-2-bold" size={14} />
+                {isArabic ? "تفعيل الجهاز" : "DEVICE ACTIVATION"}
+              </span>
+              <h2>
+                {isArabic ? (
+                  <>
+                    فعّل جهازك في <em>ثوانٍ</em>
+                  </>
                 ) : (
-                  dashboard.subscriptions.map((subscription) => {
-                    const devices = subscription.devices ?? [];
-                    return (
-                      <article className="dashboard-card" key={subscription.id}>
-                        <span
-                          className={`status status-${subscription.status}`}
-                        >
-                          {subscription.status}
-                        </span>
-                        <h3>
-                          {nameFor(
-                            subscription.plan_name_ar,
-                            subscription.plan_name_en,
-                          )}
-                        </h3>
-                        <p>
-                          {isArabic ? "ينتهي في" : "Ends"}:{" "}
-                          {formatDate(subscription.ends_at, locale)}
-                        </p>
-                        <p>
-                          {isArabic ? "الأجهزة المفعّلة" : "Active devices"}:{" "}
-                          {devices.length} / {subscription.max_devices}
-                        </p>
-                        {devices.length === 0 ? (
-                          <p>
-                            {isArabic
-                              ? "لا يوجد جهاز مفعّل"
-                              : "No active device"}
-                          </p>
-                        ) : (
-                          <ul className="dashboard-device-list">
-                            {devices.map((device) => (
-                              <li key={device.id}>
-                                <strong>{device.name}</strong>
-                                <span>
-                                  {device.platform.replaceAll("_", " ")}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </article>
-                    );
-                  })
+                  <>
+                    Activate in <em>seconds</em>
+                  </>
                 )}
+              </h2>
+              <p>
+                {isArabic
+                  ? "راجع اشتراكك في صفحة ملفك الشخصي، ثم اربط تطبيق Crystal Stream بعنوان MAC ومفتاح الجهاز."
+                  : "Review your subscription on your profile, then connect the Crystal Stream app using its MAC address and device key."}
+              </p>
+              <ol>
+                <li>
+                  <b>01</b>
+                  {isArabic
+                    ? "افتح التطبيق على جهازك"
+                    : "Open the app on your device"}
+                </li>
+                <li>
+                  <b>02</b>
+                  {isArabic
+                    ? "انسخ MAC ومفتاح الجهاز"
+                    : "Copy the MAC and device key"}
+                </li>
+                <li>
+                  <b>03</b>
+                  {isArabic
+                    ? "أكمل التفعيل من حسابك"
+                    : "Complete activation from your account"}
+                </li>
+              </ol>
+            </div>
+            <div className="activation-code-card">
+              <div className="activation-tv">
+                <span>CRYSTAL STREAM</span>
+                <SolarIcon name="tv-bold" size={44} />
+                <p>
+                  {isArabic
+                    ? "جهاز بانتظار التفعيل"
+                    : "Device awaiting activation"}
+                </p>
+                <strong>02:AB:CD:EF</strong>
+                <small>CS-1234-ABCD</small>
               </div>
-            </section>
-            <section className="dashboard-section">
-              <h2>{isArabic ? "سجل الطلبات" : "Order history"}</h2>
-              <div className="dashboard-table">
-                <div className="dashboard-row dashboard-heading">
-                  <span>{isArabic ? "الخطة" : "Plan"}</span>
-                  <span>{isArabic ? "الحالة" : "Status"}</span>
-                  <span>{isArabic ? "المبلغ" : "Amount"}</span>
-                  <span>{isArabic ? "التاريخ" : "Date"}</span>
+              <Link className="member-gold-button" href="/manage-playlist">
+                <SolarIcon name="key-square-2-bold" />
+                {isArabic ? "تفعيل الآن" : "Activate now"}
+              </Link>
+            </div>
+          </section>
+
+          <section className="member-download-preview" id="download">
+            <div className="ticket-heading">
+              <span>
+                <SolarIcon name="download-minimalistic-bold" size={14} />
+                {isArabic ? "تحميل التطبيق" : "DOWNLOAD APPS"}
+              </span>
+              <h2>
+                {isArabic ? (
+                  <>
+                    شاهد على <em>جهازك</em>
+                  </>
+                ) : (
+                  <>
+                    Watch on your <em>device</em>
+                  </>
+                )}
+              </h2>
+              <p>
+                {isArabic
+                  ? "حمّل تطبيق Crystal Stream على جهازك المفضّل وسجّل دخولك بحسابك."
+                  : "Download Crystal Stream on your preferred device and sign in with your account."}
+              </p>
+            </div>
+            <div className="download-preview-grid">
+              <article>
+                <div>
+                  <SolarIcon name="smartphone-2-bold" size={34} />
                 </div>
-                {dashboard.orders.map((order) => (
-                  <div className="dashboard-row" key={order.id}>
-                    <span>
-                      {nameFor(order.plan_name_ar, order.plan_name_en)}
-                    </span>
-                    <span>{order.status}</span>
-                    <span>
-                      {new Intl.NumberFormat(locale, {
-                        style: "currency",
-                        currency: order.currency,
-                      }).format(order.amount_minor / 100)}
-                    </span>
-                    <span>{formatDate(order.created_at, locale)}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
-      </section>
-      <SiteFooter language={language} />
+                <small>ANDROID</small>
+                <h3>Android Mobile</h3>
+                <p>{isArabic ? "للهاتف واللوحي" : "Phone and tablet"}</p>
+                <Link href="/downloads">
+                  {isArabic ? "تحميل التطبيق" : "Download"}
+                  <SolarIcon name="download-minimalistic-bold" size={16} />
+                </Link>
+              </article>
+              <article className="featured">
+                <div>
+                  <SolarIcon name="tv-bold" size={34} />
+                </div>
+                <small>ANDROID TV</small>
+                <h3>Android TV</h3>
+                <p>{isArabic ? "للشاشة الكبيرة" : "For the big screen"}</p>
+                <Link href="/downloads">
+                  {isArabic ? "تحميل التطبيق" : "Download"}
+                  <SolarIcon name="download-minimalistic-bold" size={16} />
+                </Link>
+              </article>
+              <article>
+                <div>
+                  <SolarIcon name="monitor-smartphone-bold" size={34} />
+                </div>
+                <small>WEB</small>
+                <h3>{isArabic ? "إدارة الحساب" : "Account web"}</h3>
+                <p>
+                  {isArabic ? "الاشتراك والأجهزة" : "Subscriptions and devices"}
+                </p>
+                <Link href="/profile">
+                  {isArabic ? "فتح الملف" : "Open profile"}
+                  <SolarIcon name="user-circle-bold" size={16} />
+                </Link>
+              </article>
+            </div>
+          </section>
+
+          <MemberPlanTickets language={language} />
+
+          <section className="member-help-strip">
+            <div>
+              <SolarIcon name="question-circle-bold" size={25} />
+              <span>
+                <strong>{isArabic ? "تحتاج مساعدة؟" : "Need help?"}</strong>
+                <small>
+                  {isArabic
+                    ? "الدعم وإجابات الأسئلة الشائعة في مكان واحد."
+                    : "Support and common answers in one place."}
+                </small>
+              </span>
+            </div>
+            <Link className="member-ghost-button" href="/support">
+              {isArabic ? "مركز المساعدة" : "Help center"}
+            </Link>
+          </section>
+          <SiteFooter language={language} />
+        </>
+      )}
     </main>
   );
 }

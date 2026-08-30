@@ -2,6 +2,8 @@ package com.example.mediaplayer
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -11,6 +13,7 @@ import android.os.Looper
 import android.text.InputType
 import android.text.TextUtils
 import android.util.Log
+import android.util.Rational
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -149,6 +152,7 @@ class MainActivity : ComponentActivity() {
           if (::playerStatusView.isInitialized && mediaPlayer.player.playbackState == Player.STATE_READY) {
             playerStatusView.text = if (isPlaying) "PLAYING" else "PAUSED"
           }
+          updatePictureInPictureParams()
         }
       }
 
@@ -158,6 +162,14 @@ class MainActivity : ComponentActivity() {
 
       override fun onPlayerError(error: PlaybackException) {
         Log.e(LOG_TAG, "Playback error code=${error.errorCodeName}", error)
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+          mainHandler.post {
+            playerStatusView.text = "RECOVERING LIVE"
+            mediaPlayer.player.seekToDefaultPosition()
+            mediaPlayer.player.prepare()
+          }
+          return
+        }
         mainHandler.post {
           showPlaybackError(error)
         }
@@ -366,9 +378,50 @@ class MainActivity : ComponentActivity() {
   override fun onStop() {
     if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
       saveCurrentProgress()
-      mediaPlayer.player.pause()
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInPictureInPictureMode) {
+        mediaPlayer.player.pause()
+      }
     }
     super.onStop()
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S) {
+      if (::playerView.isInitialized && playerView.visibility == View.VISIBLE && mediaPlayer.player.isPlaying) {
+        enterPictureInPictureMode(
+          PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build(),
+        )
+      }
+    }
+  }
+
+  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    if (isInPictureInPictureMode) {
+      playerView.useController = false
+      playerChrome.visibility = View.GONE
+    } else {
+      playerView.useController = true
+      if (playerView.visibility == View.VISIBLE) {
+        playerChrome.visibility = View.VISIBLE
+        playerView.showController()
+      }
+    }
+  }
+
+  private fun updatePictureInPictureParams() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !::playerView.isInitialized) return
+    val builder = PictureInPictureParams.Builder()
+      .setAspectRatio(Rational(16, 9))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      builder.setAutoEnterEnabled(
+        playerView.visibility == View.VISIBLE && mediaPlayer.player.isPlaying,
+      )
+    }
+    setPictureInPictureParams(builder.build())
   }
 
   private fun registerDevice(installationId: String) {
@@ -825,6 +878,7 @@ class MainActivity : ComponentActivity() {
     playerView.keepScreenOn = true
     playerChrome.visibility = View.VISIBLE
     playerView.showController()
+    updatePictureInPictureParams()
     if (item?.kind == "live") loadChannelEpg(item)
   }
 
@@ -1180,6 +1234,7 @@ class MainActivity : ComponentActivity() {
     currentPlaybackTitle = null
     currentPlaybackUrl = null
     playerErrorRow.visibility = View.GONE
+    updatePictureInPictureParams()
     showSignedInControls(sessionStore.load() != null)
   }
 

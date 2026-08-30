@@ -1,0 +1,516 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  SiteFooter,
+  SiteHeader,
+  useSiteLanguage,
+} from "@/components/site-chrome";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+
+function SolarIcon({ name, size = 18 }: { name: string; size?: number }) {
+  return (
+    <span
+      className="solar-icon"
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        WebkitMaskImage: `url("https://api.iconify.design/solar/${name}.svg")`,
+        maskImage: `url("https://api.iconify.design/solar/${name}.svg")`,
+      }}
+    />
+  );
+}
+
+const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
+
+type Dashboard = {
+  profile: {
+    display_name: string | null;
+    locale: "ar" | "en";
+    email: string | null;
+  };
+  subscriptions: Array<{
+    id: string;
+    status: string;
+    starts_at: string;
+    ends_at: string;
+    plan_name_ar: string;
+    plan_name_en: string;
+    max_devices: number;
+    devices?: Array<{
+      id: string;
+      name: string;
+      platform: string;
+      activated_at: string;
+    }>;
+  }>;
+  orders: Array<{
+    id: string;
+    status: string;
+    currency: string;
+    amount_minor: number;
+    paid_at: string | null;
+    fulfilled_at: string | null;
+    created_at: string;
+    plan_name_ar: string;
+    plan_name_en: string;
+  }>;
+};
+
+function formatDate(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
+    new Date(value),
+  );
+}
+
+function isSubscriptionActive(
+  subscription: Dashboard["subscriptions"][number],
+) {
+  return (
+    subscription.status === "active" &&
+    new Date(subscription.ends_at).getTime() > Date.now()
+  );
+}
+
+export default function DashboardPage() {
+  const { language, setLanguage, direction } = useSiteLanguage();
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<
+    "loading" | "signedOut" | "signedIn"
+  >("loading");
+  const [message, setMessage] = useState("Loading your account…");
+  const isArabic = language === "ar";
+  const locale = isArabic ? "ar-MA" : "en";
+  const nameFor = (ar: string, en: string) => (isArabic ? ar : en);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          setSessionStatus("signedOut");
+          if (!cancelled)
+            setMessage(
+              isArabic
+                ? "سجّل الدخول لعرض حسابك."
+                : "Sign in to view your account.",
+            );
+          return;
+        }
+        setSessionStatus("signedIn");
+        let paymentConfirmed = false;
+        const parameters = new URLSearchParams(window.location.search);
+        const checkoutSessionId = parameters.get("session_id");
+        if (parameters.get("payment") === "success" && checkoutSessionId) {
+          const confirmation = await fetch(
+            `${apiBaseUrl}/v1/payments/test-checkout/confirm`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${data.session.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ sessionId: checkoutSessionId }),
+            },
+          );
+          if (!confirmation.ok) {
+            const body = (await confirmation.json().catch(() => null)) as {
+              message?: string;
+            } | null;
+            throw new Error(
+              body?.message ??
+                (isArabic
+                  ? "تم الدفع، لكن تعذّر تفعيل الاشتراك."
+                  : "Payment succeeded, but subscription activation failed."),
+            );
+          }
+          paymentConfirmed = true;
+          window.history.replaceState({}, "", "/profile");
+        }
+        let response = await fetch(`${apiBaseUrl}/v1/me/dashboard`, {
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+        });
+        if (response.status === 401) {
+          const { data: refreshed, error: refreshError } =
+            await supabase.auth.refreshSession();
+          if (refreshError || !refreshed.session) {
+            await supabase.auth.signOut();
+            throw new Error(
+              isArabic
+                ? "انتهت جلسة الدخول. سجّل الدخول مرة أخرى."
+                : "Your session expired. Please sign in again.",
+            );
+          }
+          response = await fetch(`${apiBaseUrl}/v1/me/dashboard`, {
+            headers: {
+              Authorization: `Bearer ${refreshed.session.access_token}`,
+            },
+          });
+        }
+        if (response.status === 401) {
+          await supabase.auth.signOut({ scope: "local" });
+          throw new Error(
+            isArabic
+              ? "انتهت جلسة الدخول. سجّل الدخول مرة أخرى."
+              : "Your session expired. Please sign in again.",
+          );
+        }
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as {
+            message?: string;
+          } | null;
+          throw new Error(
+            body?.message ??
+              (isArabic
+                ? "تعذّر تحميل بيانات الحساب."
+                : "Unable to load account data"),
+          );
+        }
+        const result = (await response.json()) as Dashboard;
+        if (!cancelled) {
+          setDashboard(result);
+          setMessage(
+            paymentConfirmed
+              ? isArabic
+                ? "تم تأكيد الدفع التجريبي وتفعيل الاشتراك."
+                : "Test payment confirmed and subscription activated."
+              : "",
+          );
+        }
+      } catch (error) {
+        if (!cancelled)
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Unable to load account data",
+          );
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isArabic]);
+
+  async function signOut() {
+    const supabase = createSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    setDashboard(null);
+    setSessionStatus("signedOut");
+    setMessage(isArabic ? "تم تسجيل الخروج." : "You have been signed out.");
+  }
+
+  async function requestPasswordReset() {
+    const email = dashboard?.profile.email;
+    if (!email) return;
+    const supabase = createSupabaseBrowserClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setMessage(
+      error
+        ? error.message
+        : isArabic
+          ? "تم إرسال رابط إعادة تعيين كلمة المرور."
+          : "Password reset link sent.",
+    );
+  }
+
+  async function startTestCheckout() {
+    setMessage(
+      isArabic
+        ? "جارٍ إنشاء الدفع التجريبي…"
+        : "Creating your Stripe test checkout…",
+    );
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data } = await supabase.auth.getSession();
+      if (!data.session)
+        throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in first.");
+      const response = await fetch(`${apiBaseUrl}/v1/payments/test-checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+      const result = (await response.json()) as {
+        checkoutUrl?: string;
+        message?: string;
+      };
+      if (!response.ok || !result.checkoutUrl)
+        throw new Error(result.message ?? "Unable to create checkout");
+      window.location.assign(result.checkoutUrl);
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unable to create checkout",
+      );
+    }
+  }
+
+  const profileName =
+    dashboard?.profile.display_name ||
+    (isArabic ? "حساب Crystal Stream" : "Crystal Stream account");
+  const profileInitial = (
+    dashboard?.profile.display_name ||
+    dashboard?.profile.email ||
+    "C"
+  )
+    .trim()
+    .charAt(0)
+    .toUpperCase();
+  const activeSubscriptions =
+    dashboard?.subscriptions.filter(isSubscriptionActive) ?? [];
+  const activeDeviceCount = activeSubscriptions.reduce(
+    (total, item) => total + (item.devices?.length ?? 0),
+    0,
+  );
+  const statusLabel = (status: string) =>
+    status === "expired" ? (isArabic ? "منتهي" : "Expired") : status;
+
+  return (
+    <main className="site-shell profile-page" dir={direction}>
+      <SiteHeader language={language} setLanguage={setLanguage} />
+
+      <section className="member-account" id="account">
+        {sessionStatus !== "signedIn" || !dashboard ? (
+          <div className="dashboard-empty member-account-state">
+            <p>{message}</p>
+            {sessionStatus === "signedOut" && (
+              <Link className="gold-button" href="/manage-playlist">
+                {isArabic ? "تسجيل الدخول" : "Sign in"}
+              </Link>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="account-heading">
+              <div>
+                <span>{isArabic ? "حسابي" : "My account"}</span>
+                <h2>{isArabic ? "ملفك الشخصي" : "Your profile"}</h2>
+              </div>
+              <small>
+                {isArabic
+                  ? "كل تفاصيل حسابك في مكان واحد"
+                  : "Everything about your account in one place"}
+              </small>
+            </div>
+
+            <article className="profile-card">
+              <div className="profile-avatar">{profileInitial}</div>
+              <div className="profile-identity">
+                <span>
+                  {isArabic ? "عضو Crystal Stream" : "Crystal Stream member"}
+                </span>
+                <h1>{profileName}</h1>
+                <p>{dashboard.profile.email}</p>
+              </div>
+              <div className="profile-stats">
+                <div>
+                  <strong>{activeSubscriptions.length}</strong>
+                  <span>
+                    {isArabic ? "اشتراك نشط" : "Active subscriptions"}
+                  </span>
+                </div>
+                <div>
+                  <strong>{activeDeviceCount}</strong>
+                  <span>{isArabic ? "جهاز مفعّل" : "Active devices"}</span>
+                </div>
+              </div>
+              <div className="dashboard-actions">
+                <button
+                  className="outline-button"
+                  onClick={requestPasswordReset}
+                >
+                  {isArabic ? "تغيير كلمة المرور" : "Reset password"}
+                </button>
+                <button className="outline-button" onClick={signOut}>
+                  {isArabic ? "تسجيل الخروج" : "Sign out"}
+                </button>
+              </div>
+            </article>
+
+            {message && <p className="form-success">{message}</p>}
+
+            <section className="dashboard-section subscription-overview">
+              <div className="account-heading">
+                <div>
+                  <span>02</span>
+                  <h2>{isArabic ? "اشتراكاتك" : "Your subscriptions"}</h2>
+                </div>
+              </div>
+              <div className="dashboard-grid">
+                {dashboard.subscriptions.length === 0 ? (
+                  <article className="dashboard-card empty-subscription">
+                    <span className="status">
+                      {isArabic ? "لا يوجد اشتراك" : "No subscription"}
+                    </span>
+                    <h3>
+                      {isArabic ? "ابدأ باختيار باقتك" : "Choose your package"}
+                    </h3>
+                    <p>
+                      {isArabic
+                        ? "لا توجد اشتراكات نشطة في حسابك حالياً."
+                        : "There are no active subscriptions on your account."}
+                    </p>
+                    <button className="gold-button" onClick={startTestCheckout}>
+                      {isArabic
+                        ? "دفع Stripe تجريبي — دون رسوم"
+                        : "Stripe sandbox payment — no charge"}
+                    </button>
+                  </article>
+                ) : (
+                  dashboard.subscriptions.map((subscription) => {
+                    const devices = subscription.devices ?? [];
+                    const effectiveStatus = isSubscriptionActive(subscription)
+                      ? "active"
+                      : subscription.status === "active"
+                        ? "expired"
+                        : subscription.status;
+                    return (
+                      <article
+                        className="dashboard-card subscription-ticket"
+                        key={subscription.id}
+                      >
+                        <span className={`status status-${effectiveStatus}`}>
+                          {statusLabel(effectiveStatus)}
+                        </span>
+                        <h3>
+                          {nameFor(
+                            subscription.plan_name_ar,
+                            subscription.plan_name_en,
+                          )}
+                        </h3>
+                        <div className="subscription-dates">
+                          <p>
+                            <small>{isArabic ? "بدأ" : "Started"}</small>
+                            {formatDate(subscription.starts_at, locale)}
+                          </p>
+                          <p>
+                            <small>
+                              {effectiveStatus === "expired"
+                                ? isArabic
+                                  ? "انتهى"
+                                  : "Ended"
+                                : isArabic
+                                  ? "ينتهي"
+                                  : "Ends"}
+                            </small>
+                            {formatDate(subscription.ends_at, locale)}
+                          </p>
+                        </div>
+                        <p>
+                          {isArabic ? "الأجهزة المفعّلة" : "Active devices"}:{" "}
+                          {devices.length} / {subscription.max_devices}
+                        </p>
+                        {devices.length > 0 && (
+                          <ul className="dashboard-device-list">
+                            {devices.map((device) => (
+                              <li key={device.id}>
+                                <strong>{device.name}</strong>
+                                <span>
+                                  {device.platform.replaceAll("_", " ")}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+                {dashboard.subscriptions.length > 0 &&
+                  activeSubscriptions.length === 0 && (
+                    <article className="dashboard-card empty-subscription">
+                      <span className="status status-expired">
+                        {isArabic
+                          ? "لا يوجد اشتراك نشط"
+                          : "No active subscription"}
+                      </span>
+                      <h3>
+                        {isArabic ? "ابدأ اختباراً جديداً" : "Start a new test"}
+                      </h3>
+                      <p>
+                        {isArabic
+                          ? "انتهت اشتراكاتك السابقة. يمكنك الآن تجربة مسار Stripe من جديد."
+                          : "Your previous subscriptions have ended. You can now test the Stripe flow again."}
+                      </p>
+                      <button
+                        className="gold-button"
+                        onClick={startTestCheckout}
+                      >
+                        {isArabic
+                          ? "دفع Stripe تجريبي — دون رسوم"
+                          : "Stripe sandbox payment — no charge"}
+                      </button>
+                    </article>
+                  )}
+              </div>
+            </section>
+
+            <section className="activation-feature">
+              <div className="activation-icon">
+                <SolarIcon name="key-square-2-bold" size={31} />
+              </div>
+              <div>
+                <small>{isArabic ? "ميزة الحساب" : "Account feature"}</small>
+                <h2>
+                  {isArabic ? "تفعيل جهاز جديد" : "Activate a new device"}
+                </h2>
+                <p>
+                  {isArabic
+                    ? "بعد التأكد من اشتراكك، أدخل عنوان MAC ومفتاح الجهاز الظاهرين في تطبيق Crystal Stream."
+                    : "After checking your subscription, enter the MAC address and device key shown in the Crystal Stream app."}
+                </p>
+              </div>
+              <Link className="gold-button large" href="/manage-playlist">
+                {isArabic ? "انتقل إلى التفعيل" : "Go to activation"}
+              </Link>
+            </section>
+
+            <section className="dashboard-section order-history">
+              <div className="account-heading">
+                <div>
+                  <span>04</span>
+                  <h2>{isArabic ? "سجل الطلبات" : "Order history"}</h2>
+                </div>
+              </div>
+              {dashboard.orders.length === 0 ? (
+                <p className="orders-empty">
+                  {isArabic ? "لا توجد طلبات حتى الآن." : "No orders yet."}
+                </p>
+              ) : (
+                <div className="dashboard-table">
+                  <div className="dashboard-row dashboard-heading">
+                    <span>{isArabic ? "الخطة" : "Plan"}</span>
+                    <span>{isArabic ? "الحالة" : "Status"}</span>
+                    <span>{isArabic ? "المبلغ" : "Amount"}</span>
+                    <span>{isArabic ? "التاريخ" : "Date"}</span>
+                  </div>
+                  {dashboard.orders.map((order) => (
+                    <div className="dashboard-row" key={order.id}>
+                      <span>
+                        {nameFor(order.plan_name_ar, order.plan_name_en)}
+                      </span>
+                      <span>{order.status}</span>
+                      <span>
+                        {new Intl.NumberFormat(locale, {
+                          style: "currency",
+                          currency: order.currency,
+                        }).format(order.amount_minor / 100)}
+                      </span>
+                      <span>{formatDate(order.created_at, locale)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </section>
+      <SiteFooter language={language} />
+    </main>
+  );
+}

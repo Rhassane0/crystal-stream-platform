@@ -1,7 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { PageIntro, SiteFooter, SiteHeader, useSiteLanguage } from "@/components/site-chrome";
+import { useRouter } from "next/navigation";
+import {
+  PageIntro,
+  SiteFooter,
+  SiteHeader,
+  useSiteLanguage,
+} from "@/components/site-chrome";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
@@ -10,6 +16,7 @@ type AuthMode = "signIn" | "signUp";
 type MessageTone = "success" | "error";
 
 export default function ManageDevicePage() {
+  const router = useRouter();
   const { language, setLanguage, direction } = useSiteLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,9 +34,11 @@ export default function ManageDevicePage() {
     void supabase.auth.getSession().then(({ data }) => {
       setSessionStatus(data.session ? "signedIn" : "signedOut");
     });
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSessionStatus(session ? "signedIn" : "signedOut");
-    });
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setSessionStatus(session ? "signedIn" : "signedOut");
+      },
+    );
 
     return () => authListener.subscription.unsubscribe();
   }, []);
@@ -39,7 +48,8 @@ export default function ManageDevicePage() {
     ? {
         eyebrow: "إدارة الجهاز",
         title: "سجّل جهاز المشاهدة",
-        description: "سجّل الدخول أولاً، ثم أدخل MAC ومفتاح الجهاز الظاهرين في التطبيق.",
+        description:
+          "سجّل الدخول أولاً، ثم أدخل MAC ومفتاح الجهاز الظاهرين في التطبيق.",
         signIn: "تسجيل الدخول",
         signUp: "إنشاء حساب",
         createAccount: "إنشاء حساب جديد",
@@ -59,7 +69,8 @@ export default function ManageDevicePage() {
     : {
         eyebrow: "Manage device",
         title: "Register your viewing device",
-        description: "Sign in first, then enter the MAC address and device key shown in the app.",
+        description:
+          "Sign in first, then enter the MAC address and device key shown in the app.",
         signIn: "Sign in",
         signUp: "Create account",
         createAccount: "Create a new account",
@@ -91,13 +102,17 @@ export default function ManageDevicePage() {
       const supabase = createSupabaseBrowserClient();
       // Remove a token left by a previous local Supabase instance before creating a new session.
       await supabase.auth.signOut({ scope: "local" });
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
       if (error) throw error;
-      setMessageTone("success");
-      setMessage(isArabic ? "تم تسجيل الدخول. يمكنك تفعيل الجهاز الآن." : "Signed in. You can activate your device now.");
+      router.replace("/dashboard");
     } catch (error) {
       setMessageTone("error");
-      setMessage(error instanceof Error ? error.message : "Authentication failed");
+      setMessage(
+        error instanceof Error ? error.message : "Authentication failed",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -121,14 +136,20 @@ export default function ManageDevicePage() {
       });
       if (error) throw error;
       setMessageTone("success");
-      setMessage(
-        data.session
-          ? isArabic ? "تم إنشاء الحساب وتسجيل الدخول." : "Account created and signed in."
-          : isArabic ? "تحقق من بريدك الإلكتروني لإكمال إنشاء الحساب." : "Check your email to finish creating the account.",
-      );
+      if (data.session) {
+        router.replace("/dashboard");
+      } else {
+        setMessage(
+          isArabic
+            ? "تحقق من بريدك الإلكتروني لإكمال إنشاء الحساب."
+            : "Check your email to finish creating the account.",
+        );
+      }
     } catch (error) {
       setMessageTone("error");
-      setMessage(error instanceof Error ? error.message : "Account creation failed");
+      setMessage(
+        error instanceof Error ? error.message : "Account creation failed",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -144,10 +165,16 @@ export default function ManageDevicePage() {
       });
       if (error) throw error;
       setMessageTone("success");
-      setMessage(isArabic ? "تم إرسال رابط إعادة تعيين كلمة المرور." : "Password reset link sent.");
+      setMessage(
+        isArabic
+          ? "تم إرسال رابط إعادة تعيين كلمة المرور."
+          : "Password reset link sent.",
+      );
     } catch (error) {
       setMessageTone("error");
-      setMessage(error instanceof Error ? error.message : "Password reset failed");
+      setMessage(
+        error instanceof Error ? error.message : "Password reset failed",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -160,7 +187,11 @@ export default function ManageDevicePage() {
     try {
       const accessToken = await getAccessToken();
       if (!accessToken) {
-        throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in before activating a device.");
+        throw new Error(
+          isArabic
+            ? "سجّل الدخول أولاً."
+            : "Sign in before activating a device.",
+        );
       }
       const response = await fetch(`${apiBaseUrl}/v1/device-activations`, {
         method: "POST",
@@ -174,18 +205,28 @@ export default function ManageDevicePage() {
         }),
       });
       if (!response.ok) {
-        throw new Error(response.status === 401 ? "Your sign-in has expired." : "Device activation failed.");
+        throw new Error(
+          response.status === 401
+            ? "Your sign-in has expired."
+            : "Device activation failed.",
+        );
       }
-      const result = await response.json() as { disconnectedDevices: number };
+      const result = (await response.json()) as { disconnectedDevices: number };
       setMessageTone("success");
       setMessage(
         result.disconnectedDevices > 0
-          ? isArabic ? "تم التفعيل وفصل الجهاز السابق." : "Device activated; the previous device was disconnected."
-          : isArabic ? "تم تفعيل الجهاز بنجاح." : "Device activated successfully.",
+          ? isArabic
+            ? "تم التفعيل وفصل الجهاز السابق."
+            : "Device activated; the previous device was disconnected."
+          : isArabic
+            ? "تم تفعيل الجهاز بنجاح."
+            : "Device activated successfully.",
       );
     } catch (error) {
       setMessageTone("error");
-      setMessage(error instanceof Error ? error.message : "Device activation failed");
+      setMessage(
+        error instanceof Error ? error.message : "Device activation failed",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -201,43 +242,232 @@ export default function ManageDevicePage() {
   return (
     <main className="site-shell" dir={direction}>
       <SiteHeader language={language} setLanguage={setLanguage} />
-      <PageIntro eyebrow={copy.eyebrow} title={copy.title} description={copy.description} />
+      <PageIntro
+        eyebrow={copy.eyebrow}
+        title={copy.title}
+        description={copy.description}
+      />
       <section className="page-content manage-layout">
         <div className="device-form">
-          {sessionStatus === "loading" && <p className="form-success" role="status">{copy.checkingSession}</p>}
-          {sessionStatus === "signedOut" && <div className="auth-gateway">
-            <div className="auth-mode-switch" role="tablist" aria-label={copy.authChoice}>
-              <button aria-selected={authMode === "signIn"} className={authMode === "signIn" ? "active" : ""} onClick={() => selectAuthMode("signIn")} role="tab" type="button">{copy.signIn}</button>
-              <button aria-selected={authMode === "signUp"} className={authMode === "signUp" ? "active" : ""} onClick={() => selectAuthMode("signUp")} role="tab" type="button">{copy.signUp}</button>
+          {sessionStatus === "loading" && (
+            <p className="form-success" role="status">
+              {copy.checkingSession}
+            </p>
+          )}
+          {sessionStatus === "signedOut" && (
+            <div className="auth-gateway">
+              <div
+                className="auth-mode-switch"
+                role="tablist"
+                aria-label={copy.authChoice}
+              >
+                <button
+                  aria-selected={authMode === "signIn"}
+                  className={authMode === "signIn" ? "active" : ""}
+                  onClick={() => selectAuthMode("signIn")}
+                  role="tab"
+                  type="button"
+                >
+                  {copy.signIn}
+                </button>
+                <button
+                  aria-selected={authMode === "signUp"}
+                  className={authMode === "signUp" ? "active" : ""}
+                  onClick={() => selectAuthMode("signUp")}
+                  role="tab"
+                  type="button"
+                >
+                  {copy.signUp}
+                </button>
+              </div>
+              {authMode === "signIn" ? (
+                <form onSubmit={signIn}>
+                  <div className="form-heading">
+                    <span>01</span>
+                    <div>
+                      <h2>{copy.signIn}</h2>
+                    </div>
+                  </div>
+                  <label>
+                    {copy.email}
+                    <input
+                      autoComplete="email"
+                      required
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {copy.password}
+                    <input
+                      autoComplete="current-password"
+                      required
+                      type="password"
+                      minLength={8}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    className="gold-button large"
+                    disabled={isSubmitting}
+                    type="submit"
+                  >
+                    {copy.signIn}
+                  </button>
+                  <button
+                    className="text-button"
+                    disabled={isSubmitting}
+                    onClick={() => selectAuthMode("signUp")}
+                    type="button"
+                  >
+                    {copy.needAccount}
+                  </button>
+                  <button
+                    className="text-button"
+                    disabled={isSubmitting || !email}
+                    onClick={requestPasswordReset}
+                    type="button"
+                  >
+                    {copy.forgotPassword}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={signUp}>
+                  <div className="form-heading">
+                    <span>01</span>
+                    <div>
+                      <h2>{copy.createAccount}</h2>
+                    </div>
+                  </div>
+                  <label>
+                    {copy.email}
+                    <input
+                      autoComplete="email"
+                      required
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {copy.password}
+                    <input
+                      autoComplete="new-password"
+                      required
+                      type="password"
+                      minLength={8}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {copy.confirmPassword}
+                    <input
+                      autoComplete="new-password"
+                      required
+                      type="password"
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(event) =>
+                        setConfirmPassword(event.target.value)
+                      }
+                    />
+                  </label>
+                  <button
+                    className="gold-button large"
+                    disabled={isSubmitting}
+                    type="submit"
+                  >
+                    {copy.createAccount}
+                  </button>
+                  <button
+                    className="text-button"
+                    disabled={isSubmitting}
+                    onClick={() => selectAuthMode("signIn")}
+                    type="button"
+                  >
+                    {copy.haveAccount}
+                  </button>
+                </form>
+              )}
             </div>
-            {authMode === "signIn" ? <form onSubmit={signIn}>
-              <div className="form-heading"><span>01</span><div><h2>{copy.signIn}</h2></div></div>
-              <label>{copy.email}<input autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-              <label>{copy.password}<input autoComplete="current-password" required type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-              <button className="gold-button large" disabled={isSubmitting} type="submit">{copy.signIn}</button>
-              <button className="text-button" disabled={isSubmitting} onClick={() => selectAuthMode("signUp")} type="button">{copy.needAccount}</button>
-              <button className="text-button" disabled={isSubmitting || !email} onClick={requestPasswordReset} type="button">{copy.forgotPassword}</button>
-            </form> : <form onSubmit={signUp}>
-              <div className="form-heading"><span>01</span><div><h2>{copy.createAccount}</h2></div></div>
-              <label>{copy.email}<input autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-              <label>{copy.password}<input autoComplete="new-password" required type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-              <label>{copy.confirmPassword}<input autoComplete="new-password" required type="password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-              <button className="gold-button large" disabled={isSubmitting} type="submit">{copy.createAccount}</button>
-              <button className="text-button" disabled={isSubmitting} onClick={() => selectAuthMode("signIn")} type="button">{copy.haveAccount}</button>
-            </form>}
-          </div>}
-          {sessionStatus === "signedIn" && <>
-            <p className="form-success" role="status">✓ {isArabic ? "تم تسجيل الدخول. يمكنك تفعيل الجهاز الآن." : "You are signed in. You can activate your device now."}</p>
-            <form onSubmit={activate}>
-              <div className="form-heading"><span>02</span><div><h2>{copy.activate}</h2></div></div>
-              <label>{copy.mac}<input required value={virtualMac} onChange={(event) => setVirtualMac(event.target.value)} placeholder="02:AB:CD:EF:12:34" /></label>
-              <label>{copy.key}<input required value={deviceKey} onChange={(event) => setDeviceKey(event.target.value)} placeholder="CS-1234-ABCD-5678-EF90" /></label>
-              <button className="gold-button large" disabled={isSubmitting} type="submit">{copy.activate}</button>
-            </form>
-          </>}
-          {message && <p className={`form-message ${messageTone}`} role={messageTone === "error" ? "alert" : "status"}>{message}</p>}
+          )}
+          {sessionStatus === "signedIn" && (
+            <>
+              <p className="form-success" role="status">
+                ✓{" "}
+                {isArabic
+                  ? "تم تسجيل الدخول. يمكنك تفعيل الجهاز الآن."
+                  : "You are signed in. You can activate your device now."}
+              </p>
+              <form onSubmit={activate}>
+                <div className="form-heading">
+                  <span>02</span>
+                  <div>
+                    <h2>{copy.activate}</h2>
+                  </div>
+                </div>
+                <label>
+                  {copy.mac}
+                  <input
+                    required
+                    value={virtualMac}
+                    onChange={(event) => setVirtualMac(event.target.value)}
+                    placeholder="02:AB:CD:EF:12:34"
+                  />
+                </label>
+                <label>
+                  {copy.key}
+                  <input
+                    required
+                    value={deviceKey}
+                    onChange={(event) => setDeviceKey(event.target.value)}
+                    placeholder="CS-1234-ABCD-5678-EF90"
+                  />
+                </label>
+                <button
+                  className="gold-button large"
+                  disabled={isSubmitting}
+                  type="submit"
+                >
+                  {copy.activate}
+                </button>
+              </form>
+            </>
+          )}
+          {message && (
+            <p
+              className={`form-message ${messageTone}`}
+              role={messageTone === "error" ? "alert" : "status"}
+            >
+              {message}
+            </p>
+          )}
         </div>
-        <aside className="rules-card"><span>ONE DEVICE</span><h2>{isArabic ? "قبل المتابعة" : "Before you continue"}</h2><ul><li>✓ <span>{isArabic ? "يمكن ربط جهاز واحد فقط بكل اشتراك." : "Only one active device is allowed per subscription."}</span></li><li>✓ <span>{isArabic ? "لا تشارك مفتاح الجهاز مع أي شخص." : "Never share your device key."}</span></li></ul></aside>
+        <aside className="rules-card">
+          <span>ONE DEVICE</span>
+          <h2>{isArabic ? "قبل المتابعة" : "Before you continue"}</h2>
+          <ul>
+            <li>
+              ✓{" "}
+              <span>
+                {isArabic
+                  ? "يمكن ربط جهاز واحد فقط بكل اشتراك."
+                  : "Only one active device is allowed per subscription."}
+              </span>
+            </li>
+            <li>
+              ✓{" "}
+              <span>
+                {isArabic
+                  ? "لا تشارك مفتاح الجهاز مع أي شخص."
+                  : "Never share your device key."}
+              </span>
+            </li>
+          </ul>
+        </aside>
       </section>
       <SiteFooter language={language} />
     </main>

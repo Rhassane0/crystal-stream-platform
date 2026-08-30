@@ -1,4 +1,320 @@
-# Crystal Stream Progress
+# Crystal Stream Progress and Project Handoff
+
+> **Read this section first when starting a new chat.** It is the authoritative
+> current-state summary. The chronological implementation log is intentionally
+> preserved below as evidence, but older “current state,” “next step,” test-count,
+> deployment, and one-device statements may have been superseded by this section.
+
+## Handoff metadata
+
+- Last consolidated: **2026-08-30**.
+- Repository: `Rhassane0/crystal-stream-platform`.
+- Current branch: `main`.
+- Local and remote `main` matched commit `de57ad1283d2731aec990e7808e47932552ae0b8` before the current UI/player edits began.
+- The temporary feature branch `codex/hosted-activation-rotation` was fully merged, verified tree-identical to `main`, and safely deleted locally and remotely.
+- **The worktree is currently intentionally dirty.** Preserve the user's uncommitted Android changes; do not reset, overwrite, or stage unrelated files.
+- Current local modifications are limited to:
+  - `PROGRESS.md` — this consolidated handoff and the 2026-08-22 checkpoint.
+  - `apps/android/app/src/main/AndroidManifest.xml` — Picture-in-Picture declaration/configuration.
+  - `apps/android/app/src/main/assets/crystal_stream_mobile.html` — activation language-toggle and package-count UI work.
+  - `apps/android/app/src/main/java/com/example/mediaplayer/MainActivity.kt` — Picture-in-Picture lifecycle work.
+  - `apps/android/core/player/src/main/java/com/mediaplayer/core/player/MediaPlayerEngine.kt` — behind-live-window recovery work.
+  - `apps/web/src/components/public-home.tsx`, `apps/web/src/components/home-gateway.tsx`, and `apps/web/src/app/page.tsx` — copyright-safe, player-only public homepage plus session-aware routing that sends authenticated customers to their account home.
+  - `apps/web/src/components/member-showcase.tsx`, `apps/web/src/components/member-loader.tsx`, `apps/web/src/components/member-plan-tickets.tsx`, and `apps/web/src/app/dashboard/page.tsx` — full-viewport signed-in cinematic TMDB metadata experience adapted closely from the supplied `crystal3.html`, including the startup animation, activation/download showcases, and ticket-style plans.
+  - `apps/web/src/app/profile/page.tsx` — separate authenticated profile route containing customer identity, active subscriptions/devices, password/sign-out controls, activation entry point, and order history; these account controls no longer share the dashboard page.
+  - `apps/web/src/app/manage-playlist/page.tsx` — successful sign-in/account creation now opens the dashboard instead of revealing the activation form in place; direct authenticated visits still provide the existing activation form.
+  - `apps/web/src/app/subscriptions/page.tsx` — package and price details now require a signed-in Supabase session.
+  - `apps/web/src/app/api/trending/route.ts` and `apps/web/next.config.ts` — normalized TMDB backdrop support and the matching trusted image host configuration.
+  - `apps/web/src/app/globals.css` and `apps/web/src/app/layout.tsx` — responsive public/member design systems plus player-focused metadata and social copy.
+- The 2026-08-30 web redesign is local only. It has passed web typecheck, ESLint, and a complete Next.js production build, but it has not been committed, pushed, or deployed to Vercel. No database, Supabase, API, Android, APK, or hosted-state mutation was made for this redesign.
+
+## Product definition
+
+Crystal Stream is an Arabic-first IPTV media-player platform with:
+
+1. A customer website for accounts, sandbox/ future real purchases, subscription status, downloads, and device activation.
+2. A managed subscription mode where Crystal Stream assigns an encrypted IPTV credential after payment but never emails or exposes reusable Xtream/M3U credentials to the customer.
+3. A bring-your-own-playlist mode where a user can use personal Xtream credentials or a direct M3U URL without purchasing from Crystal Stream or activating through the website.
+4. Android phone and Android TV clients with native Media3 playback.
+5. A NestJS/Fastify control-plane API backed by PostgreSQL/Supabase and Redis.
+
+Crystal Stream is a player/control platform, not a content owner. Commercial release remains blocked on content-rights evidence, provider/payment approval, legal documents, security review, operational readiness, and store/distribution policy.
+
+## Current system map
+
+| Area | Current implementation | Important boundary |
+| --- | --- | --- |
+| Website | Next.js app in `apps/web`; copyright-safe Arabic-first public player showcase plus Downloads, signed-in package previews/subscriptions, Manage Playlist/device activation, customer dashboard, Support, legal/contact, signup/signin and password recovery | Public `/` presents Crystal Stream only as a media player and shows no catalog, activation form, or package prices; TMDB metadata previews and commercial/account controls are separated into authenticated customer surfaces |
+| API | NestJS 11 + Fastify in `apps/api`; health, auth, customers, devices, sessions, IPTV, orders, payments, notifications and audit modules | Business rules belong in the API/domain layer and must remain portable across hosting providers |
+| Database/Auth | Hosted Supabase staging plus reproducible local Supabase migrations/fake seed | `app_private` is server-only, RLS is enabled/forced, and browser/mobile roles have no table grants |
+| Sessions/cache | Redis via `ioredis`, with deterministic in-memory fallback only for local tests/development | Production requires Redis; raw player tokens are hashed and never persisted in plaintext |
+| Mobile | Android WebView shell with narrow native bridges plus Media3 player | WebView receives display metadata/item IDs only; native memory retains playable URLs and managed session tokens |
+| Android TV | Native Compose for TV activation/catalog/player/settings flow | Physical-TV remote, codec and long-playback QA are still required |
+| Payments | Stripe sandbox checkout, signed webhook, authenticated return confirmation and idempotent fulfillment | No live card, real payout or production payment workflow is enabled |
+| APK delivery | Public `app-downloads` bucket in Supabase Storage | Stable public object links; temporary upload policies must be exact-object policies and removed immediately after uploads |
+
+## Deployment and environment state
+
+- Test website: `https://crystal-stream-staging-web.vercel.app`.
+- Test API: `https://crystal-stream-staging-api.vercel.app`.
+- API readiness: `https://crystal-stream-staging-api.vercel.app/v1/health/ready`.
+- Hosted database/Auth: Supabase project `crystal-stream-staging` (`kccccpvtzuurxjfttkry`, `eu-west-1`, PostgreSQL 17).
+- Hosted Redis: Vercel Marketplace Redis in `dub1`, currently a small free test plan.
+- Mobile/TV downloads are served from the Supabase Storage `app-downloads` bucket through the website Downloads page.
+- The website/API are intentionally `noindex` test deployments. Vercel is acceptable for the current staging phase but is not the intended permanent worker/runtime platform.
+- The deployed staging website still serves the previously published design. The 2026-08-30 homepage/dashboard redesign must be reviewed locally, then committed, pushed, and deployed before it can appear at the staging URL.
+- Local Supabase/Docker remains the reproducible environment for migration verification, fake fixtures and destructive resets. Docker, local API and local web do not need to run for hosted staging or installed cloud-configured APKs.
+- Hosted staging and a future production environment must remain separate. Never apply `supabase/seed.sql` or local fake credentials to hosted production.
+
+### Last verified hosted business state
+
+- On 2026-08-21 the existing staging customer's previous QA order/subscription/binding was deliberately reset so the Stripe sandbox → fulfillment → website activation → app playback flow could be recorded again.
+- The Auth user, customer profile and registered phone identity were preserved.
+- Immediately after that reset, hosted verification showed zero orders, zero subscriptions, zero active device bindings, one available test IPTV credential and zero temporary APK-upload policies.
+- Treat those counts as the **last verified checkpoint**, not a permanent invariant; query hosted state again before another destructive reset or recording.
+- The temporary provider was reported to expire at `2026-08-22T15:50:34Z` with one concurrent connection. Revalidate it before further QA and assume it is unusable after that timestamp.
+
+### Last verified mobile APK delivery
+
+- Latest explicitly uploaded mobile debug APK: 16,977,051 bytes.
+- SHA-256: `14C633F5783C5E78A6392E7DEB2C924DDF4B6F440C801C5E979211876CEAD14C`.
+- This APK contains managed activation, personal Xtream/M3U playback, rotation preservation and bundled local SVG icons.
+- The current uncommitted 2026-08-22 PiP/language/package-label/live-window edits are **not** represented by that uploaded hash until a new build is produced and uploaded.
+- Install updates over the existing app. Do not uninstall during device-identity QA because Android backup is disabled and uninstalling regenerates the installation identity, Virtual MAC and Device Key.
+
+## Implemented user flows
+
+### Managed subscription flow — verified on a real Android phone
+
+1. Customer signs into the staging website with Supabase Auth.
+2. Customer starts Stripe sandbox Checkout using test payment data; no real charge occurs.
+3. Signed webhook and/or authenticated return confirmation records payment and fulfills the order idempotently.
+4. A reserved encrypted IPTV credential is assigned to an active subscription. Its end is capped at the earlier of plan duration and provider expiry.
+5. The app generates/displays a stable installation Virtual MAC and secret Device Key.
+6. The signed-in customer enters that pair on the website activation page.
+7. The API transaction enforces the plan's `max_devices` rule and creates/refreshes the binding.
+8. The app exchanges the activated identity for a short-lived revocable player session.
+9. The app receives a normalized managed catalog and plays provider-backed Live/VOD/series streams natively.
+
+This complete path has passed on a physical phone, including smooth playback. Provider credentials are not emailed or returned to the website. Stream URLs remain native-side and are not injected into the WebView, although a sufficiently modified client can still inspect URLs delivered to the native app; strict anti-extraction would require provider-issued short-lived URLs or an expensive streaming proxy.
+
+### Personal media-player flow — implemented in the mobile APK
+
+- A user can select Xtream and enter a personal host, username and password, or select M3U and enter a direct URL.
+- No Crystal Stream account, purchase, subscription or website device activation is required.
+- Requests go directly from Android to the provider through `PersonalIptvClient`; credentials are held only in active native process memory, are not logged/persisted, and are cleared when modes change or the user signs out.
+- Personal Xtream supports authentication, catalogs, categories, paging, search, series episodes, short EPG and playback.
+- Personal M3U supports bounded 10 MiB download, parsing, categories, paging/search and playback.
+- The debug APK permits HTTP/HTTPS providers because many test IPTV services use cleartext HTTP. Release builds currently require HTTPS until an explicit release cleartext policy is approved.
+- The credential-entry WebView no longer loads third-party executable scripts. The previous external Iconify dependency was replaced with a bundled local SVG renderer.
+
+## Core business and security rules
+
+### Identity and authorization
+
+- Supabase Auth owns website password hashes. Crystal Stream must never store a second customer password or plaintext password.
+- Website customer endpoints require a verified Supabase bearer token and scope all reads/writes to its subject.
+- `ALLOW_DEMO_AUTH` and the demo header are local-only and forbidden in production.
+- Mobile/TV managed playback does not require entering the customer's website password on the device. It uses installation identity + Virtual MAC + Device Key + short-lived player session.
+- Virtual MAC is a display/lookup identifier, not proof of possession. Device Key and installation identifiers are stored only as hashes.
+
+### Subscription and device rules
+
+- Subscription time begins at payment/fulfillment, not first playback.
+- `plans.max_devices` is enforced transactionally while locking the subscription row.
+- Same-device activation is idempotent.
+- Multiple devices are allowed up to the plan limit. At capacity, activating a new device revokes only the oldest active binding/session and preserves binding history.
+- The old historical “one active device per subscription” rule is superseded.
+- `plans.max_connections` is **not yet enforced as playback concurrency**. Device sessions must not be counted as active streams.
+
+### Credentials and catalog security
+
+- Managed Xtream/M3U inventory is encrypted with AES-256-GCM using a random 12-byte IV, authentication tag and purpose-bound AAD. The current database format stores `encryption_key_version`, but application encryption always writes version `1` and decryption still uses only the single configured key; **production key rotation is therefore not implemented yet**.
+- Deterministic keyed fingerprints support duplicate detection without plaintext comparison.
+- Private provider credentials, credential-bearing URLs, raw player tokens, encryption keys and service-role keys must never appear in browser payloads, logs, Git or email.
+- Local development keys may exist only in an ignored local `.env`. Staging may use the deployment platform's encrypted secret store. Production encryption/fingerprint keys must not be committed, baked into images, stored in deployable `.env` files or broadly visible to developers.
+- Production should obtain keys through an external secrets manager or KMS using workload identity and least-privilege permissions. Human access should be denied by default; any necessary break-glass access must be time-limited and audited. The API/worker workload must have only the exact decrypt operations it requires, and key access must be monitored without logging plaintext or key material.
+- Implement a real key lifecycle before production: identify keys by version/ID, encrypt new records with the active version, retain previous versions only for controlled decryption, re-encrypt old records gradually, rotate the HMAC fingerprint key separately, back up/escrow encryption capability safely and document compromise/recovery/revocation procedures.
+- Preferred stronger design: envelope encryption. Keep a non-exportable root key in KMS/HSM, use short-lived AES-GCM data-encryption keys in application memory, and store only ciphertext, IV, tag, encrypted data key and key ID with each record. A secrets manager alone reduces accidental/human exposure but does not protect data from an attacker already executing with the API workload's decrypt permission.
+- Do not place the application master key beside its ciphertext in the same PostgreSQL/Supabase trust boundary merely for convenience. Supabase Vault can serve database-side secret use cases, but the managed IPTV root key should remain in an external security boundary.
+- Provider URLs are checked against loopback, LAN, link-local, metadata, multicast, documentation and mixed public/private DNS targets. Deployment-level egress controls are still required for DNS rebinding defense.
+- Debug remote IPTV preview is disabled in hosted staging; the personal mobile mode is a separate direct-on-device path.
+
+### Payments and fulfillment
+
+- Stripe webhook signatures and payload bounds are implemented.
+- Event idempotency is already implemented through unique `(provider, provider_event_id)` storage plus `ON CONFLICT DO NOTHING`.
+- Payment/order totals and customer ownership are verified; payment upsert, order row locks and fulfillment are idempotent.
+- A durable payment worker with `FOR UPDATE SKIP LOCKED` exists, but timer workers are disabled on Vercel serverless. Production still needs a continuously running worker, dead-letter/replay tools, reconciliation, refunds, disputes and chargeback handling.
+
+### Sessions, heartbeat and rate limiting
+
+- Player-session activation, validation, idle-TTL refresh, same-device rotation, targeted device revocation and account-wide revocation are implemented in Redis Lua scripts.
+- Heartbeats already validate/refresh Redis state without a PostgreSQL write on every ping.
+- Bootstrap, activation, session issuance and heartbeat rate limits use hashed subjects in Redis; configured Redis failures fail closed rather than silently bypassing enforcement.
+- The missing connection-control feature is a playback-bound Redis lease, not another session heartbeat implementation.
+
+### Catalog caching and background work
+
+- Xtream and M3U adapters, bounded requests, paging/search, series details, short Xtream EPG, provider circuit breaking and URL policy are implemented.
+- Fresh catalogs are cached for 5 minutes and stale fallback for 30 minutes.
+- Redis `SET NX` refresh locking already prevents the ordinary same-subscription cache stampede.
+- A custom Redis sorted-set queue, deduplication key, retries/backoff, worker loop and durable `catalog_sync_runs` records already exist.
+- BullMQ is therefore not a missing first implementation. It is a possible future replacement when dedicated workers are deployed, mainly for visibility timeouts, crash recovery, observability, concurrency and dead-letter behavior.
+- Hosted Vercel background workers are disabled, so the current managed request path is still only partially decoupled: a fresh cache is returned immediately; on a miss, one lock winner may synchronously fetch/parse the provider catalog while other requests receive stale data or an in-progress error. This avoids the normal 1,000-fetch stampede while Redis is healthy, but the winning request can still time out on a cold/large catalog.
+- There is a specific Redis-outage risk to correct: the current refresh-lock fallback proceeds as though the lock was acquired after a Redis error. Multiple API instances could therefore refresh the same provider concurrently during a Redis outage. Production must serve stale/fail safely or use a durable fallback lock; it must not allow every request instance to contact the provider.
+- Production target: provider fetch/parse happens only in a dedicated worker. Fulfillment/activation and jittered refresh-ahead scheduling enqueue one deduplicated job. The API reads fresh cache, otherwise returns a last-known-good stale snapshot and enqueues refresh, or returns `202 Catalog preparing` plus `Retry-After` when no snapshot has ever succeeded. A customer request must not wait for a full provider synchronization.
+- Refresh schedules must use jitter rather than putting every catalog on identical 15-minute boundaries. Credentials/subscriptions must still be checked for expiry/revocation before serving stale metadata, and revocation/replacement must invalidate related catalog state.
+- Full catalogs are currently serialized into Redis. This is acceptable for staging but not optimal at scale or on the current 30 MiB plan; durable indexed catalog storage and hot-page caching remain future work.
+
+## Current uncommitted Android UI/player checkpoint (2026-08-22)
+
+The following ideas are present locally but are **not yet accepted as complete**:
+
+- Picture-in-Picture declaration and automatic entry when the user leaves during active playback.
+- Cleaner package-browser counts instead of raw “loaded +N” debug wording.
+- An English/Arabic toggle on the device-activation screen.
+- Automatic recovery from Media3 `ERROR_CODE_BEHIND_LIVE_WINDOW` by seeking to the live edge.
+
+Required corrections before commit/build/upload:
+
+1. Restore `playerChrome.visibility` after leaving PiP, verify `onStop` ordering, use appropriate Android 12+ auto-enter behavior/aspect ratio and test Home/Back/rotation/PiP on a real phone.
+2. Consolidate error handling. `MediaPlayerEngine` currently retries behind-live-window while `MainActivity` has a second listener that can display an error at the same time; the new `onError` callback is currently unused. Add bounded recovery so a permanently bad stream cannot retry forever.
+3. Replace the partial inline activation translation with one centralized translation dictionary, persist the selected locale, update `dir`, translate all activation instructions/statuses and avoid overwriting live native status with generic copy. The current code references a missing `activation-instructions` ID.
+4. Make package counts media-aware. The current label says “Channels” for Live, Movies and Series; use the correct localized noun or a neutral localized “items” label.
+5. Run inline-JavaScript validation, Android unit tests, Kotlin compilation and APK assembly, then perform physical-phone visual/PiP/playback QA before publishing another APK.
+
+## Backend improvement judgment and portable target
+
+| Proposed improvement | Actual status | Optimal next action |
+| --- | --- | --- |
+| Move NestJS away from Vercel | Correct eventual direction; not urgent for staging | Keep Vercel for current tests. Add a deployment-neutral Docker image and separate API/worker entry points before selecting Render, Railway, ECS or another container host |
+| BullMQ catalog synchronization | Custom Redis queue, refresh lock, retries and durable run records already exist | Do not duplicate it now. Later adopt BullMQ or harden the custom queue in a dedicated worker; add crash-safe claims, jitter, concurrency, dead-letter/replay and metrics |
+| Redis-backed heartbeats | Already implemented; heartbeats do not write every ping to PostgreSQL | Implement separate playback stream leases for `max_connections` using atomic Redis Lua + TTL + best-effort release |
+| Stripe webhook idempotency | Already implemented at database, webhook, payment and fulfillment layers | Move accepted events to a continuously running worker; add reconciliation, retry/dead-letter/replay, refund/dispute handling and admin visibility |
+
+The desired future runtime is:
+
+```text
+Next.js website
+      |
+      v
+Stateless NestJS API containers
+      |--------------------|
+      v                    v
+PostgreSQL/Supabase       Redis
+      ^                    |
+      |                    v
+Dedicated worker containers
+  - catalog sync
+  - payment fulfillment/recovery
+  - notification delivery
+```
+
+- API and worker should use the same image with different startup commands.
+- Timer workers must not run inside autoscaled request-serving API replicas.
+- Standard HTTP is sufficient for the current app; WebSockets are not required merely to leave Vercel.
+- Keep Postgres/Supabase and Redis behind interfaces/environment configuration so hosting can change without rewriting business logic.
+- Isolate the optional `@vercel/functions` database-pool hook; it must not become a permanent runtime dependency.
+
+## Prioritized next work
+
+### Phase 0 — protect and finish current local work
+
+1. Review/fix the four Android UI/player issues listed above without touching unrelated user changes.
+2. Validate JavaScript syntax, Android unit tests, Kotlin compilation and debug APK assembly.
+3. Install over the existing phone app and test activation, personal Xtream/M3U, portrait/landscape, PiP entry/exit, live-window recovery, controls and 30–60 minute playback.
+4. Revalidate or replace the expired/expiring temporary provider before attempting another paid-flow recording.
+5. Only after successful QA: update this file/current status, commit to `main`, push, rebuild with hosted public config, replace the mobile Storage object with temporary exact-file policies, remove those policies, and verify the public hash byte-for-byte.
+
+### Phase 1 — enforce real playback concurrency
+
+1. Add a Redis playback-lease service separate from player sessions.
+2. Atomically acquire a lease at playback start against plan `max_connections`.
+3. Refresh only while actually playing, release on stop best-effort, and rely on TTL after crashes/network loss.
+4. Revoke leases on device/subscription/account revocation.
+5. Add Lua concurrency/race tests, multi-device tests, Redis outage behavior and metrics.
+6. Document that direct provider URLs make this soft client enforcement unless the provider supports short-lived tokens or Crystal Stream proxies the stream. Do not introduce a bandwidth-heavy proxy without an explicit business/legal decision.
+
+### Phase 2 — make the backend hosting-neutral before migrating
+
+1. Add a multi-stage production Dockerfile and non-root runtime.
+2. Split `main.ts` API startup from a `worker.ts` process that owns catalog/payment/notification loops.
+3. Ensure serverless staging uses `BACKGROUND_WORKERS_ENABLED=false`; container workers use an explicit worker role rather than timers hidden in API replicas.
+4. Add graceful shutdown, liveness/readiness, structured JSON logs, request/job correlation, metrics and resource limits.
+5. Isolate Vercel-specific pool attachment and document a portable deployment contract.
+6. Test the same image locally before choosing a permanent host. The initial host can be simple; architecture should remain portable to ECS/Kubernetes later.
+
+### Phase 3 — harden catalog scale and workers
+
+1. Decide whether to harden the custom queue or replace it with BullMQ in the dedicated worker.
+2. Add visibility/processing leases so a worker crash cannot lose a claimed job.
+3. Make provider synchronization worker-only in the production/container deployment. Warm the catalog from fulfillment/activation and enqueue refresh-ahead jobs with randomized jitter.
+4. Change the API contract to fresh → stale + deduplicated refresh → `202 Catalog preparing` + `Retry-After`; never make a production customer request wait for full provider fetch/parsing.
+5. Fix Redis-outage locking so multiple API instances cannot stampede the provider. Define whether the safe fallback is durable locking, stale-only service or temporary `503`.
+6. Add bounded concurrency/bulkheads per provider, dead-letter/replay, operator metrics, explicit invalidation on credential revocation/replacement and subscription/provider-expiry checks around stale responses.
+7. Stop treating complete serialized catalogs in small Redis as the long-term durable catalog store. Design indexed durable categories/items keyed by credential/source, store safe stream locators where possible, and use Redis for hot pages/locks rather than every full catalog.
+8. Run capacity tests with very large catalogs, search/paging, simultaneous cold starts, provider timeouts, worker crashes, Redis loss and database pressure.
+9. Add standard-M3U XMLTV ingestion only when an explicit guide source is available.
+
+### Phase 4 — production payments, inventory and operations
+
+1. Run webhook acceptance quickly and process durable events in the payment worker.
+2. Add retry limits, dead-letter/replay, reconciliation, refunds, disputes, chargebacks and provider-expiry reconciliation.
+3. Build a separately authorized admin boundary for inventory import/validation/reservation/revocation, provider health, sync runs, payment events and audit history.
+4. Complete notification templates, delivery preferences, consent/unsubscribe rules and retention cleanup.
+5. Introduce a deployment-neutral `KeyProvider` boundary so local/staging secrets and the future production KMS implementation do not leak into credential-domain logic.
+6. Implement real encryption-key version selection/decryption, staged re-encryption, separately versioned fingerprint keys and startup validation that fails closed when managed credential/payment features are enabled without valid keys.
+7. For production, use workload identity with an external secrets manager/KMS, least-privilege decrypt permissions, access auditing and a documented break-glass procedure. Prefer envelope encryption with a non-exportable root key.
+8. Add key/secrets rotation drills, compromise recovery, secure encryption-key backup/escrow, database backup/restore tests, disaster recovery and audit/retention runbooks.
+
+### Phase 5 — client/product completion and release gates
+
+1. Complete Arabic/English runtime i18n, accessibility, RTL review and real-TV remote/focus QA.
+2. Complete long-playback, low-memory, codec, short-EPG, subtitle/audio and standards-compliant M3U/XMLTV QA on real ARM phone/TV hardware.
+3. Add customer device naming/removal/history and replacement cooldowns.
+4. Decide production policy for personal playlist credential persistence/sync; cloud sync requires explicit consent, encryption and deletion controls.
+5. Finish account deletion/export, versioned Terms/Privacy consent, production email recovery/MFA decision and administrator authorization.
+6. Complete copyright/licensing evidence, TMDB commercial approval/token rotation, payment-provider approval, privacy/retention/legal/support copy, final domains/package IDs/signing keys and store/distribution decisions.
+7. Run production security review, egress/firewall controls, load/failure tests, monitoring/alerts and launch rollback plan before accepting real money or publishing store builds.
+
+## Validation baseline and cautions
+
+- The hosted managed flow has passed end-to-end on a physical Android phone: sandbox payment, fulfillment, website activation, managed catalog and playback.
+- Rotation preservation and short-landscape layout were fixed and an updated APK was uploaded; later PiP changes still need physical verification.
+- Personal Xtream/M3U client unit tests, mobile Kotlin compilation, debug APK assembly and inline-script validation passed before the current uncommitted UI edits.
+- API validation has previously included unit/e2e suites, typecheck/build, focused lint and PGlite migration verification. Exact historical test counts vary by checkpoint; rerun current suites rather than relying on an old number.
+- Web validation has previously included typecheck, lint, tests, production builds and live route checks.
+- `git diff --check` passed at the last published checkpoint. Run it again before every commit.
+- Android emulator codec/GPU jank is not a reliable physical-device performance result. Real ARM hardware is the release target.
+- Do not run destructive hosted resets by broad user/account assumptions. Resolve exact target records first and use transactions.
+- Never commit provider credentials, Stripe secrets, Supabase service keys, encryption keys, Redis URLs or temporary environment files.
+
+## New-chat operating instructions
+
+When continuing this project in a new chat:
+
+1. Read this authoritative section, then `docs/current-status.md`, `docs/data-model-requirements.md` and only the relevant chronological checkpoints below.
+2. Run `git status --short --branch` before editing. Preserve all dirty-worktree changes unless the user explicitly identifies them as disposable.
+3. Confirm whether the task is local source work, hosted staging work, database work, APK publishing or production planning; do not infer permission for unrelated deployments/mutations.
+4. For Supabase work, inspect current hosted state and migrations before any mutation. For APK upserts, use exact-object temporary INSERT/SELECT/UPDATE policies and remove/verify them immediately afterward.
+5. For Git publication, stage only explicitly reviewed files, run relevant tests and `git diff --check`, commit to `main` only when requested, push without force and verify local/remote hashes.
+6. Keep Vercel-specific deployment details out of core business logic. The future API/worker container split and domain rules must remain provider-neutral.
+
+---
+
+# Chronological implementation log (preserved)
+
+The checkpoints below explain how the project reached its current state. They are
+valuable for debugging and provenance, but their “current,” “pending,” branch,
+deployment, provider-expiry and test-count statements are historical snapshots.
+
+## Android UI/UX & Player Enhancements (2026-08-22, uncommitted draft)
+
+- Added an initial native Picture-in-Picture implementation to the Android client. It still needs the lifecycle/controller restoration corrections and real-phone tests listed above.
+- Replaced raw package-browser debug wording with a first user-facing count format. The current draft incorrectly says “Channels” for Movies and Series and must become media-aware/localized.
+- Added an initial English/Arabic toggle to the device-activation screen. It is partial and must be replaced with centralized, persisted translation handling before acceptance.
+- Added initial `ERROR_CODE_BEHIND_LIVE_WINDOW` recovery in `MediaPlayerEngine.kt`. It must be consolidated with `MainActivity` error presentation and bounded before acceptance.
 
 ## Hosted staging checkpoint (2026-08-20)
 
@@ -409,3 +725,37 @@
 - Replaced only the mobile APK in Supabase Storage. The public object is 16,977,051 bytes and matches local SHA-256 `14C633F5783C5E78A6392E7DEB2C924DDF4B6F440C801C5E979211876CEAD14C`; the TV APK was untouched. Exact-object temporary upload policies were removed and hosted verification reports zero remaining temporary policies.
 - Fixed the icon regression introduced when the external Iconify runtime was removed. Login/logout, navigation, catalog, settings, playback, status, and activation icons now render through a bundled SVG renderer with no CDN or third-party executable dependency.
 - The temporary provider expires at `2026-08-22T15:50:34Z` and permits one concurrent connection, so the managed and personal demonstrations must not play that same account simultaneously. This checkpoint is included in the current feature-branch publication.
+
+## Public player and signed-in cinematic redesign checkpoint (2026-08-30)
+
+- Replaced the root-page iframe with a native responsive Next.js public homepage based directly on the supplied `crystalnew2.html` design language. After visual review, the opening viewport was corrected to reproduce the reference composition rather than a loose interpretation: the same Alexandria/Readex Pro/Inter typography, source font sizes, Solar icon family, star field, oversized two-line headline, proof row, feature ticker, floating 4K/speed/privacy chips, and detailed phone player with SMPTE bars, waveform, LIVE/4K badges, progress/control row, thumbnail strip, and bottom navigation. The remaining public sections retain the matching navy/gold palette, three-step workflow, performance features, device support, download/login calls to action, bilingual runtime copy, and existing shared footer.
+- Kept the public homepage deliberately copyright-safe. It presents Crystal Stream as a player for user-supplied or licensed playlists and does not display movie/series catalogs, package prices, a device-activation form, watch controls, or claims that Crystal Stream owns, hosts, or supplies content.
+- Added a signed-in cinematic dashboard showcase adapted from the supplied `crystal3.html` direction. It preserves the existing customer dashboard, Stripe sandbox checkout, subscription/device usage, activation links, password reset, sign-out, and order history instead of replacing those working flows with static template behavior.
+- Corrected the authenticated journey after review. Successful sign-in now routes to `/dashboard`; visiting `/` with an existing Supabase session also routes to `/dashboard` instead of continuing to show the public `crystalnew2` landing page. The activation form remains on its dedicated `/manage-playlist` route and is reached as an account feature after profile/subscription review.
+- Rebuilt the signed-in first viewport much more closely from `crystal3.html`: fixed translucent navigation, full-height TMDB backdrop, the same Alexandria/Readex Pro/Inter typography, Solar icons, gold/4K/Dolby metadata badges, oversized cinematic title, metadata/actions, desktop 3D poster card, ranked horizontal rows, and the original navy/gold spacing and surface language.
+- Separated the authenticated surfaces after review. `/dashboard` is now the Crystal 3-style member homepage only, while `/profile` is the dedicated account page with profile identity and controls, active subscription/device usage, device activation, and order history. Header/profile links and password-reset return navigation now target `/profile`; no working API/data contract was replaced by static template behavior.
+- Added the Crystal 3 opening animation as a dedicated full-screen member loader: orbiting crystal core, shards, star field, flare, staged CRYSTAL/STREAM lettering, Arabic tagline, progress bar, and cinematic exit transition. It runs before the signed-in dashboard appears and does not expose protected account content while Supabase session verification is pending.
+- Recreated the Crystal 3 subscription presentation as reusable cinema-ticket cards with top/bottom notches, dashed price stubs, barcode details, gold featured plan, hover shine, popular badge, Solar ticket/crown/group/check/shield icons, and responsive stacking. The same design is used on both the member dashboard and authenticated `/subscriptions` page while retaining the project's existing plan durations and prices.
+- Added Crystal 3-style device-activation, application-download, and support sections to the signed-in dashboard. These are visual entry points into the existing `/manage-playlist`, `/downloads`, `/profile`, and `/support` routes and do not duplicate or replace their working behavior.
+- The cinematic rows request normalized movie and TV metadata only after the customer dashboard has confirmed a valid Supabase session. Cards link to TMDB information pages, are labelled as metadata previews rather than playable titles, and include the required TMDB non-endorsement/availability notice.
+- Added an attributed reference-data fallback based on the supplied `crystal3.html` metadata for local review when the private server-side TMDB token is not present. It uses TMDB image delivery and links every card back to TMDB search; deployed environments with `TMDB_READ_ACCESS_TOKEN` continue to use the live normalized trending endpoint.
+- Removed four stale fallback poster paths that returned HTTP 404, retained the valid TV references, and added six verified movie references so every cinematic row remains full without broken artwork. All fallback poster URLs used by the dashboard were checked directly against TMDB image delivery.
+- Audited every Solar icon identifier used by the React pages. Five identifiers copied from the reference templates currently return 404 from Iconify (`hd-display`, `wifi-router`, `tv-minimalistic`, `playlist-add`, and `wand-2`, plus the obsolete diamond marker), so they were mapped to live equivalents from the same Solar family. Browser verification now reports 53 rendered landing-page icons, zero empty masks, and zero broken images; the 4K, playlist, Wi-Fi, TV-thumbnail, feature, and activation icons are visible.
+- Extended the server-side trending normalization with a validated TMDB backdrop URL and allowed only `image.tmdb.org/t/p/**` through Next.js image configuration. The TMDB token remains server-only and no private IPTV or Supabase service credential is exposed to the browser.
+- Gated the existing `/subscriptions` price cards behind a Supabase session. Signed-out visitors receive a login prompt instead of package details; device activation remains independently protected by both the signed-in UI and API bearer-token enforcement.
+- Updated site metadata and social copy to describe Crystal Stream as a professional media player for personal/licensed playlists rather than as an IPTV content catalog. The existing social image was preserved.
+- Validation passed after the dashboard/profile separation with workspace TypeScript checking, web ESLint, and a complete Next.js 16.2.12 production build covering `/dashboard`, `/profile`, `/subscriptions`, and the remaining application routes. Browser verification confirmed the public reference layout, all landing-page images/icons, the full startup animation, protected redirect for a signed-out `/dashboard` visit, meaningful signed-out login content, and no framework overlay or browser console errors. Full post-loader member-page visual verification still requires a fresh customer sign-in because the test browser session is signed out. The workspace-wide lint command remains blocked by 11 pre-existing API-spec lint errors; the web package lint passes. `git diff --check` is blocked only by pre-existing trailing whitespace in the user's unrelated Android HTML change.
+- The local Next.js development server is running at `http://localhost:3000`, and the local API is running at `http://localhost:3002` with the repository root environment loaded; its readiness endpoint reports the hosted database available. A fresh sign-in is required after the resumed Supabase project invalidated the browser's stale session. These changes are not present on the Vercel staging site yet. No Git commit, push, Vercel deployment, database mutation, Supabase mutation, API mutation, or Android change was made as part of this checkpoint.
+
+## Expiry correction, reusable sandbox inventory, and mobile QA checkpoint (2026-08-30)
+
+- Extended the Crystal Stream opening animation to the public root route. The shared full-screen loader now appears while Supabase checks the session, then sends an authenticated customer to `/dashboard` or reveals the copyright-safe public player page for a signed-out visitor. Local browser verification captured the animated crystal/orbit opening, found meaningful post-loader content, and reported no framework overlay or console error.
+- Corrected the stale active-label defect shown on the profile screenshot. Customer-dashboard queries now derive an effective `expired` status whenever `ends_at <= now()`, and active-device rows require both an active status and a future end timestamp. The profile independently applies the same time-aware calculation, reports zero active subscriptions/devices for elapsed plans, labels the historical card as expired, and offers a new sandbox checkout even when expired history exists.
+- Reconciled the hosted staging row that ended on 2026-08-22 from `active` to `expired`. Read-only API/browser verification now shows the historical plan as expired, zero active devices, and no active badge. Playback and activation were already protected by their existing future-`ends_at` checks, so the old label did not grant a usable entitlement.
+- Validated both newly supplied one-day provider accounts through the Xtream player API and imported them into `app_private.iptv_credentials` as encrypted, non-disclosed staging inventory. No reusable provider URL, username, or password was added to Git or returned to the website/app. Hosted verification reports two available eligible credentials; each permits one connection and expires on 2026-08-31.
+- Changed sandbox checkout provisioning to reserve an eligible encrypted inventory record first and use the legacy single environment credential only as a fallback. This lets the user and client complete separate Stripe sandbox purchases without resetting or overwriting one shared credential while preserving the existing row-locking, reservation, ownership, amount/currency, webhook, and idempotent fulfillment protections.
+- Added an explicitly gated staging credential-import operation. It accepts temporary process input, validates the provider before storage, encrypts the credential with the existing AES-256-GCM vault and fingerprint keys, emits only safe status/expiry metadata, and is unavailable unless `ALLOW_STAGING_CREDENTIAL_IMPORT=true`.
+- Corrected the pending mobile UI/rotation work: activation instructions now participate in the language switch, catalog totals use the neutral label “items,” Android picture-in-picture preserves the existing activity/player state, Android 12+ auto-enter behavior is configured, returning from PiP restores the player chrome, and behind-live-window recovery is handled once by the activity's existing player-error path instead of by a duplicate listener.
+- Android debug unit tests plus phone/TV assembly passed across 184 Gradle tasks. The mobile debug APK was rebuilt with the staging HTTPS API and hosted Supabase configuration, then replaced in the public `app-downloads` bucket. The public object is 16,977,977 bytes and matches local SHA-256 `42257DE941B556C5BE601554992C0A1CF94C07F23FF20D648435343CCF72DD53`; all exact-object temporary upload policies were removed after verification. The TV APK was unchanged.
+- Final local validation passed: web typecheck, ESLint, and Next.js production build; API typecheck/build, 81 unit tests (2 intentionally skipped), 3 HTTP end-to-end tests, and seven-migration database verification; Android debug tests/assembly; Prettier on changed TypeScript/React/CSS files; and `git diff --check`. The signed-in browser profile showed the elapsed plan as expired and the sandbox checkout recovery action with no browser error.
+- A real final Stripe form submission was intentionally not consumed during automated verification because it would assign one of the two one-day credentials intended for the user's and client's fresh accounts. The checkout, signed webhook, paid-session verification, idempotent fulfillment, subscription assignment, device-capacity enforcement, and managed activation paths remain covered by the passing API tests and the earlier physical-device sandbox run. The two fresh inventory records remain available for the requested account-level tests.

@@ -50,7 +50,13 @@ export class CustomersService {
           [userId],
         ),
         this.database.query<SubscriptionRow>(
-          `select s.id, s.status, s.starts_at, s.ends_at,
+          `select s.id,
+                case
+                  when s.status = 'active' and s.ends_at <= now()
+                    then 'expired'::text
+                  else s.status::text
+                end as status,
+                s.starts_at, s.ends_at,
                 p.name_ar as plan_name_ar, p.name_en as plan_name_en,
                 p.max_devices
            from app_private.subscriptions s
@@ -65,7 +71,10 @@ export class CustomersService {
            from app_private.subscription_devices sd
            join app_private.subscriptions s on s.id = sd.subscription_id
            join app_private.devices d on d.id = sd.device_id
-          where s.user_id = $1 and sd.revoked_at is null
+          where s.user_id = $1
+            and s.status = 'active'
+            and s.ends_at > now()
+            and sd.revoked_at is null
           order by sd.subscription_id, sd.activated_at, d.id`,
           [userId],
         ),

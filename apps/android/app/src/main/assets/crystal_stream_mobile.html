@@ -190,7 +190,16 @@
                         <span class="iconify text-cs-gold" data-icon="solar:cloud-upload-bold" data-width="24"></span>
                         <h3 class="text-white font-bold text-sm">اشتراك Crystal Stream</h3>
                     </div>
-                    <p class="text-cs-mut text-[10px] mb-4 leading-relaxed">بعد إتمام الدفع التجريبي من موقعنا، أدخل MAC وDevice Key في صفحة تفعيل الجهاز.</p>
+                    <p id="activation-instructions" class="text-cs-mut text-[10px] mb-4 leading-relaxed">بعد إتمام الدفع التجريبي من موقعنا، أدخل MAC وDevice Key في صفحة تفعيل الجهاز.</p>
+
+                <div class="bg-cs-deep/40 p-4 rounded-xl border border-cs-bdr mb-6">
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="text-center mb-6 w-full flex-grow">
+                            <h2 id="activation-title" class="text-xl font-bold text-white mb-2">أدخل بياناتك للمتابعة</h2>
+                            <p id="activation-subtitle" class="text-cs-mut text-sm">استخدم MAC Address و Device Key الخاص بك</p>
+                        </div>
+                        <button onclick="toggleLanguage()" class="bg-cs-deep p-2 rounded-lg border border-cs-bdr text-cs-gold text-xs font-bold shrink-0">EN</button>
+                    </div>
                     
                     <div class="bg-cs-deep/60 p-3 rounded-lg border border-cs-bdr">
                         <div class="flex justify-between items-center mb-3 pb-3 border-b border-cs-bdr">
@@ -204,6 +213,18 @@
                     </div>
                     <p id="device-activation-status" class="mt-3 text-[10px] text-cs-mut">جاري تسجيل الجهاز…</p>
                 </div>
+                <script>
+                    let currentLang = 'ar';
+                    function toggleLanguage() {
+                        currentLang = currentLang === 'ar' ? 'en' : 'ar';
+                        document.querySelector('button[onclick="toggleLanguage()"]').textContent = currentLang === 'ar' ? 'EN' : 'ع';
+                        document.getElementById('activation-title').textContent = currentLang === 'ar' ? 'أدخل بياناتك للمتابعة' : 'Enter your details to continue';
+                        document.getElementById('activation-subtitle').textContent = currentLang === 'ar' ? 'استخدم MAC Address و Device Key الخاص بك' : 'Use your MAC Address and Device Key';
+                        document.getElementById('device-activation-status').textContent = currentLang === 'ar' ? 'جاري تسجيل الجهاز…' : 'Registering device...';
+                        const instructions = document.getElementById('activation-instructions');
+                        if (instructions) instructions.textContent = currentLang === 'ar' ? 'بعد إتمام الدفع التجريبي من موقعنا، أدخل MAC وDevice Key في صفحة تفعيل الجهاز.' : 'After completing checkout on our website, enter your MAC and Device Key on the device activation page.';
+                    }
+                </script>
 
                 <div class="bg-cs-deep/40 p-4 rounded-xl border border-cs-bdr">
                     <h4 class="text-cs-gold text-xs font-bold mb-3 flex items-center gap-1.5">
@@ -1253,7 +1274,7 @@
                 && category.itemCount !== undefined
                 && Number.isFinite(Number(category.itemCount));
             const total = Number(category.itemCount);
-            count.textContent = hasTotal ? `${total.toLocaleString()} items` : loaded ? `${loaded.toLocaleString()}+ loaded` : 'Load';
+            count.textContent = hasTotal ? `${total.toLocaleString()} items` : loaded ? `${loaded.toLocaleString()} items` : 'Open';
             row.append(sequence, copy, count);
             list.appendChild(row);
         });

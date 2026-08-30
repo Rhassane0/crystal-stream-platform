@@ -129,4 +129,21 @@ describe('CustomersService', () => {
       service.getDashboard('20000000-0000-4000-8000-000000000099'),
     ).resolves.toMatchObject({ subscriptions: [], orders: [] });
   });
+
+  it('reports elapsed subscriptions as expired and excludes their devices', async () => {
+    await database.exec(`
+      update app_private.subscriptions
+         set status = 'active',
+             starts_at = now() - interval '2 days',
+             ends_at = now() - interval '1 day'
+       where id = '60000000-0000-4000-8000-000000000001';
+    `);
+
+    const dashboard = await service.getDashboard(userId);
+
+    expect(dashboard.subscriptions[0]).toMatchObject({
+      status: 'expired',
+      devices: [],
+    });
+  });
 });
