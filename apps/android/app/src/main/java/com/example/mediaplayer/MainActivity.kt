@@ -17,6 +17,8 @@ import android.util.Rational
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
@@ -183,18 +185,37 @@ class MainActivity : ComponentActivity() {
         androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
+    WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
     webView = WebView(this).apply {
       layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT,
       )
       setBackgroundColor(Color.rgb(7, 14, 26))
+      // Low-memory PowerVR devices (including Samsung A04 variants) can leave
+      // a hardware-composited WebView layer blank after the catalog mounts.
+      // Keep the HTML shell on the reliable software path; Media3 video uses
+      // its separate native SurfaceView and remains hardware accelerated.
+      setLayerType(View.LAYER_TYPE_SOFTWARE, null)
       settings.javaScriptEnabled = true
       settings.domStorageEnabled = true
       settings.allowFileAccess = true
       settings.allowContentAccess = true
       settings.mediaPlaybackRequiresUserGesture = false
       addJavascriptInterface(NativePlaybackBridge(), "CrystalPlayer")
+      webChromeClient = object : WebChromeClient() {
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+          val message =
+            "WebView " + consoleMessage.messageLevel() + " " + consoleMessage.sourceId() + ":" +
+              consoleMessage.lineNumber() + " " + consoleMessage.message()
+          if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+            Log.e(LOG_TAG, message)
+          } else {
+            Log.d(LOG_TAG, message)
+          }
+          return true
+        }
+      }
       webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
           request.url.scheme != "file"
@@ -467,6 +488,7 @@ class MainActivity : ComponentActivity() {
       playerSessionToken = playerSession.accessToken
       personalPlaylistRequest = null
       currentLibraryScope = "subscription:${playerSession.subscriptionId}"
+      Log.i(LOG_TAG, "Managed player session issued")
       showActivationState("active")
       showSignedInControls(true)
       showPlaylistLoadState("loading", "Loading your activated playlist…")
@@ -510,9 +532,14 @@ class MainActivity : ComponentActivity() {
     val token = playerSessionToken ?: return
     try {
       val catalog = api.getCatalog(token)
+      Log.i(
+        LOG_TAG,
+        "Managed catalog loaded items=${catalog.items.size} categories=${catalog.categories.size}",
+      )
       showCatalogStatus(catalog)
       scheduleHeartbeat(generation, virtualMac, deviceKey, 30_000)
     } catch (error: ApiException) {
+      Log.w(LOG_TAG, "Managed catalog request failed status=${error.statusCode}")
       if (error.statusCode == 401) {
         playerSessionToken = null
         showActivationState("waiting")
@@ -522,7 +549,8 @@ class MainActivity : ComponentActivity() {
         showPlaylistLoadState("error", "The playlist service is temporarily unavailable. Retrying…")
         scheduleCatalogRetry(generation, virtualMac, deviceKey, 10_000)
       }
-    } catch (_: IOException) {
+    } catch (error: IOException) {
+      Log.w(LOG_TAG, "Managed catalog request failed", error)
       showActivationState("active")
       showPlaylistLoadState("error", "Could not load the playlist yet. Retrying…")
       scheduleCatalogRetry(generation, virtualMac, deviceKey, 10_000)
