@@ -6,6 +6,8 @@
     <title>CRYSTAL STREAM - APP</title>
     <link href="crystal_stream_mobile.tailwind.css" rel="stylesheet">
     <style>
+        @font-face{font-family:'Material Icons Round';font-style:normal;font-weight:400;font-display:block;src:url('material-icons-round.woff2') format('woff2')}
+        .iconify{font-family:'Material Icons Round'!important;font-weight:400!important;font-style:normal!important;font-size:22px!important;line-height:1!important;letter-spacing:normal!important;text-transform:none!important;display:inline-flex!important;align-items:center;justify-content:center;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-feature-settings:'liga';font-feature-settings:'liga';-webkit-font-smoothing:antialiased;width:1em;height:1em;overflow:hidden;flex:0 0 auto}
         body{font-family:'Tajawal',sans-serif;background:#050a13 !important;color:#E2E8F0;overflow:hidden}
         .cr-wrap{display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
         @media (min-width: 768px){ .cr-wrap{padding:20px} }
@@ -51,17 +53,19 @@
         .row-card:active{transform:scale(0.95)}
         .row-card img{width:100%;height:100%;object-fit:cover;background:#0B192B}
         .catalog-card-copy{min-width:0;width:100%;padding-top:22px}.catalog-card-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#fff;font-size:10px;font-weight:800;line-height:1.3;text-shadow:0 1px 5px #000}.catalog-card-meta{margin-top:4px;color:#9CB0C9;font:700 7px/1.2 'Inter',sans-serif;letter-spacing:.05em}.quality-badge{position:absolute;top:8px;left:8px;z-index:4;padding:4px 6px;border:1px solid rgba(156,176,201,.32);border-radius:7px;color:#D8E3EF;background:rgba(7,14,26,.82);font:800 7px/1 'Inter',sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2)}.quality-badge.ultra{border-color:rgba(232,201,122,.65);color:#070E1A;background:linear-gradient(135deg,#F0DCA0,#C5A059)}
-        .artwork-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:14px;background:radial-gradient(circle at 25% 18%,rgba(81,131,202,.34),transparent 38%),radial-gradient(circle at 80% 88%,rgba(197,160,89,.22),transparent 38%),linear-gradient(145deg,#112844,#07111F);color:#E8C97A;text-align:center}.artwork-fallback::before{content:"";position:absolute;inset:8px;border:1px solid rgba(232,201,122,.16);border-radius:10px}.artwork-mark{position:relative;font:900 27px/1 'Inter',sans-serif;letter-spacing:-.08em;text-shadow:0 0 18px rgba(232,201,122,.35)}.artwork-kind{position:relative;color:#9CB0C9;font:800 7px/1 'Inter',sans-serif;letter-spacing:.18em}.catalog-loading{margin:0 20px 24px;padding:14px;border:1px solid rgba(197,160,89,.3);border-radius:14px;background:linear-gradient(100deg,#0B1B30 20%,#16314F 45%,#0B1B30 70%);background-size:220% 100%;animation:catalogPulse 1.2s linear infinite;color:#E8C97A;text-align:center;font-size:10px;font-weight:800}@keyframes catalogPulse{to{background-position:-220% 0}}
+        .artwork-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:14px;background:radial-gradient(circle at 25% 18%,rgba(81,131,202,.34),transparent 38%),radial-gradient(circle at 80% 88%,rgba(197,160,89,.22),transparent 38%),linear-gradient(145deg,#112844,#07111F);color:#E8C97A;text-align:center}.artwork-fallback::before{content:"";position:absolute;inset:8px;border:1px solid rgba(232,201,122,.16);border-radius:10px}.artwork-mark{position:relative;font:900 27px/1 'Inter',sans-serif;letter-spacing:-.08em;text-shadow:0 0 18px rgba(232,201,122,.35)}.artwork-kind{position:relative;display:flex;align-items:center;gap:4px;color:#9CB0C9;font:800 7px/1 'Inter',sans-serif;letter-spacing:.14em}.artwork-kind .iconify{font-size:18px!important;color:#E8C97A}.catalog-loading{margin:0 20px 24px;padding:14px;border:1px solid rgba(197,160,89,.3);border-radius:14px;background:linear-gradient(100deg,#0B1B30 20%,#16314F 45%,#0B1B30 70%);background-size:220% 100%;animation:catalogPulse 1.2s linear infinite;color:#E8C97A;text-align:center;font-size:10px;font-weight:800}@keyframes catalogPulse{to{background-position:-220% 0}}
         
         /* BOTTOM NAV */
         .bot-nav{position:absolute;bottom:0;left:0;right:0;height:75px;background:#091525;border-top:1px solid rgba(26,48,80,.7);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;z-index:40}
         .bot-nav-item{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:all .2s;padding:5px 10px;border-radius:8px}
-        .bot-nav-item span{color:#7B93B0;font-size:10px;font-weight:500}
+        .bot-nav-item span{color:#7B93B0;font-size:10px;font-weight:600}
+        .bot-nav-item .iconify{font-size:27px!important}
         .bot-nav-item .iconify{color:#7B93B0}
         .bot-nav-item.active span, .bot-nav-item.active .iconify{color:#C5A059}
         
         /* GLASS */
         .glass-btn{background:rgba(13,29,51,.88);border:1px solid rgba(255,255,255,.1)}
+        .glass-btn .iconify{font-size:23px!important}.settings-icon .iconify{font-size:23px!important}.catalog-search>.iconify,.package-search>.iconify{font-size:21px!important}
 
         .catalog-group{margin-bottom:24px}.catalog-group-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:0 20px;margin-bottom:10px;font-size:13px;font-weight:800;color:#fff}.catalog-group-title>span:first-child{min-width:0;overflow-wrap:anywhere;line-height:1.35}.catalog-group-count{display:flex;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;color:#7B93B0;font-size:9px;font-weight:500}.catalog-empty{margin:0 20px;padding:24px 16px;border:1px dashed #243D5C;border-radius:14px;color:#7B93B0;text-align:center;font-size:12px}
 
@@ -116,7 +120,7 @@
         .row-card{border-color:rgba(197,160,89,.18);box-shadow:0 8px 20px rgba(0,0,0,.18)}
         .row-card:active{transform:scale(.96)}
         .bot-nav{height:78px;padding:8px 8px 13px;border-top-color:rgba(197,160,89,.2);background:linear-gradient(180deg,rgba(9,21,37,.92),rgba(5,12,22,.98));backdrop-filter:blur(18px);box-shadow:0 -12px 35px rgba(0,0,0,.2)}
-        .bot-nav-item{min-width:62px;padding:7px 10px;border:1px solid transparent;gap:3px}.bot-nav-item span{font-size:9px}.bot-nav-item.active{border-color:rgba(197,160,89,.28);background:rgba(197,160,89,.1);box-shadow:0 5px 18px rgba(197,160,89,.08)}.bot-nav-item.active .iconify{filter:drop-shadow(0 0 7px rgba(232,201,122,.4));transform:translateY(-1px)}
+        .bot-nav-item{min-width:62px;padding:7px 10px;border:1px solid transparent;gap:4px}.bot-nav-item>span:not(.iconify){font-size:9px}.bot-nav-item.active{border-color:rgba(197,160,89,.28);background:rgba(197,160,89,.1);box-shadow:0 5px 18px rgba(197,160,89,.08)}.bot-nav-item.active .iconify{filter:drop-shadow(0 0 7px rgba(232,201,122,.4));transform:translateY(-1px)}
         .settings-panel{padding:24px 18px 125px}.settings-hero{position:relative;padding:20px 18px 21px;margin-bottom:14px;border:1px solid rgba(197,160,89,.24);border-radius:21px;overflow:hidden;background:radial-gradient(circle at 90% 0,rgba(197,160,89,.2),transparent 45%),linear-gradient(145deg,#10233B,#091525)}.settings-hero::after{content:"";position:absolute;right:-32px;bottom:-54px;width:140px;height:140px;border:1px solid rgba(197,160,89,.2);border-radius:50%;box-shadow:0 0 35px rgba(197,160,89,.12)}.settings-eyebrow{color:#E8C97A;font:700 9px/1 'Inter',sans-serif;letter-spacing:.18em}.settings-hero h2{position:relative;z-index:1;margin:10px 0 6px;color:#fff;font-size:24px;font-weight:900}.settings-hero p{position:relative;z-index:1;margin:0;color:#7B93B0;font-size:11px;line-height:1.8}.settings-card{margin-top:12px;padding:16px;border:1px solid #1A3050;border-radius:18px;background:linear-gradient(145deg,rgba(17,38,64,.94),rgba(9,21,37,.96));box-shadow:0 10px 26px rgba(0,0,0,.16)}.settings-card-head{display:flex;align-items:center;gap:11px}.settings-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;color:#E8C97A;border:1px solid rgba(197,160,89,.25);background:rgba(197,160,89,.11)}.settings-card-head p{margin:0;color:#7B93B0;font-size:9px}.settings-card-head h3{margin:3px 0 0;color:#fff;font-size:14px;font-weight:800}.settings-status{margin-inline-start:auto;padding:5px 8px;border-radius:999px;color:#E8C97A;border:1px solid rgba(197,160,89,.28);background:rgba(197,160,89,.1);font-size:8px}.settings-status.active{color:#86E2B2;border-color:rgba(134,226,178,.3);background:rgba(75,170,118,.1)}.settings-status.error{color:#FCA5A5;border-color:rgba(252,165,165,.3);background:rgba(252,165,165,.08)}.settings-identity-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.settings-identity-row{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid #243D5C;border-radius:12px;background:#07111F;text-align:start}.settings-identity-row small{display:block;color:#7B93B0;font-size:8px}.settings-identity-row strong{display:block;max-width:112px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E2E8F0;font:700 9px 'Inter',sans-serif;direction:ltr}.settings-identity-row .iconify{color:#C5A059}.settings-note{margin:12px 0 0;color:#7B93B0;font-size:10px;line-height:1.7}.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid rgba(36,61,92,.65);color:#E2E8F0;font-size:11px;line-height:1.45}.settings-row:last-child{border-bottom:0;padding-bottom:0}.settings-row small{display:block;margin-top:3px;color:#7B93B0;font-size:9px}.settings-row input{position:absolute;opacity:0;pointer-events:none}.settings-switch{position:relative;width:39px;height:22px;flex-shrink:0;border-radius:99px;background:#172D49;border:1px solid #2A5082;transition:background .2s}.settings-switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#7B93B0;transition:transform .2s,background .2s}.settings-row input:checked + .settings-switch{background:rgba(197,160,89,.28);border-color:#C5A059}.settings-row input:checked + .settings-switch::after{transform:translateX(17px);background:#E8C97A}.settings-reset{width:100%;margin-top:13px;padding:12px;border:1px solid rgba(197,160,89,.42);border-radius:12px;color:#E8C97A;background:rgba(197,160,89,.08);font-size:10px;font-weight:800}.settings-reset:active{background:rgba(197,160,89,.18)}.settings-copy-feedback{min-height:14px;margin-top:8px;color:#86E2B2;text-align:center;font-size:9px}.compact-catalog .row-card{width:100px;height:150px}.high-contrast .settings-row,.high-contrast .catalog-group-title{color:#fff}.high-contrast .text-cs-mut,.high-contrast .settings-note,.high-contrast .settings-card-head p{color:#AFC0D4}.reduced-motion *,.reduced-motion *::before,.reduced-motion *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.001ms!important}
         .catalog-favorite{position:absolute;top:7px;right:7px;z-index:4;width:28px;height:28px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.2);border-radius:9px;color:#E2E8F0;background:rgba(7,14,26,.78);backdrop-filter:blur(8px);box-shadow:0 5px 15px rgba(0,0,0,.24)}.catalog-favorite.active{color:#070E1A;border-color:#E8C97A;background:#E8C97A}.catalog-progress{position:absolute;left:7px;right:7px;bottom:5px;z-index:4;height:3px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.22)}.catalog-progress>i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9A7B3E,#E8C97A)}
         @media(max-width:360px){.settings-identity-grid{grid-template-columns:1fr}.settings-identity-row strong{max-width:210px}.bot-nav-item{min-width:54px;padding-inline:6px}}
@@ -179,7 +183,7 @@
                     <input id="m3u-url" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://.../playlist.m3u" dir="ltr">
                 </div>
                 <div class="hidden dropzone rounded-xl p-4 text-center cursor-pointer border-dashed border border-cs-bdr mt-2">
-                    <span class="iconify text-cs-gold mx-auto mb-1" data-icon="solar:upload-bold-duotone" data-width="32">⇧</span>
+                    <span class="iconify text-cs-gold mx-auto mb-1" data-icon="solar:upload-bold-duotone" data-width="32">cloud_upload</span>
                     <p class="text-cs-txt text-xs font-medium">رفع ملف M3U من الجهاز</p>
                 </div>
             </div>
@@ -188,7 +192,7 @@
             <div id="mac-form" class="hidden space-y-4">
                 <div class="glass-btn rounded-xl p-4 text-center">
                     <div class="flex items-center justify-center gap-2 mb-3">
-                        <span class="iconify text-cs-gold" data-icon="solar:cloud-upload-bold" data-width="24">⇧</span>
+                        <span class="iconify text-cs-gold" data-icon="solar:cloud-upload-bold" data-width="24">cloud_upload</span>
                         <h3 class="text-white font-bold text-sm">اشتراك Crystal Stream</h3>
                     </div>
                     <p class="text-cs-mut text-[10px] mb-4 leading-relaxed">بعد إتمام الدفع التجريبي من موقعنا، أدخل MAC وDevice Key في صفحة تفعيل الجهاز.</p>
@@ -208,20 +212,20 @@
 
                 <div class="bg-cs-deep/40 p-4 rounded-xl border border-cs-bdr">
                     <h4 class="text-cs-gold text-xs font-bold mb-3 flex items-center gap-1.5">
-                        <span class="iconify" data-icon="solar:info-circle-bold" data-width="14">ⓘ</span>
+                        <span class="iconify" data-icon="solar:info-circle-bold" data-width="14">info</span>
                         خطوات تفعيل الاشتراك:
                     </h4>
                     <ul class="text-cs-mut text-[10px] space-y-2">
-                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">→</span> ادخل إلى موقعنا: crystalstream.com</li>
-                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">→</span> افتح صفحة تفعيل الجهاز بعد الدفع</li>
-                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">→</span> أدخل MAC وDevice Key الظاهرين أعلاه</li>
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">arrow_forward</span> ادخل إلى موقعنا: crystalstream.com</li>
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">arrow_forward</span> افتح صفحة تفعيل الجهاز بعد الدفع</li>
+                        <li class="flex items-start gap-1.5"><span class="iconify text-cs-gold mt-0.5" data-icon="solar:round-arrow-right-bold" data-width="10">arrow_forward</span> أدخل MAC وDevice Key الظاهرين أعلاه</li>
                     </ul>
                 </div>
             </div>
 
             <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
             <button id="playlist-login-button" onclick="doLogin()" class="w-full py-4 bg-cs-gold text-cs-bg rounded-xl font-bold text-sm mt-6 hover:bg-cs-gold-l transition-all active:scale-95 shadow-lg shadow-cs-gold/15 flex items-center justify-center gap-2">
-                <span class="iconify" data-icon="solar:login-3-bold" data-width="18">↪</span>تسجيل الدخول
+                <span class="iconify" data-icon="solar:login-3-bold" data-width="18">login</span>تسجيل الدخول
             </button>
 
             <p class="text-center text-cs-mut-d text-[10px] mt-8">Crystal Stream © 2024</p>
@@ -233,9 +237,9 @@
             <div class="status-bar">
                 <span>9:41</span>
                 <div class="flex items-center gap-1.5">
-                    <span class="iconify" data-icon="mdi:wifi" data-width="16">⌁</span>
-                    <span class="iconify" data-icon="mdi:signal" data-width="16">▥</span>
-                    <span class="iconify" data-icon="mdi:battery-80" data-width="18">▰</span>
+                    <span class="iconify" data-icon="mdi:wifi" data-width="16">wifi</span>
+                    <span class="iconify" data-icon="mdi:signal" data-width="16">signal_cellular_alt</span>
+                    <span class="iconify" data-icon="mdi:battery-80" data-width="18">battery_5_bar</span>
                 </div>
             </div>
 
@@ -246,8 +250,8 @@
                     <span class="font-inter font-bold text-sm text-white tracking-wide">CRYSTAL <span class="text-cs-gold">STREAM</span></span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button onclick="openSearch()" class="glass-btn p-2 rounded-full"><span class="iconify text-white" data-icon="solar:magnifer-linear" data-width="20">⌕</span></button>
-                    <div onclick="logout()" class="glass-btn p-2 rounded-full cursor-pointer"><span class="iconify text-white" data-icon="solar:logout-3-linear" data-width="20">↩</span></div>
+                    <button onclick="openSearch()" class="glass-btn p-2 rounded-full"><span class="iconify text-white" data-icon="solar:magnifer-linear" data-width="20">search</span></button>
+                    <div onclick="logout()" class="glass-btn p-2 rounded-full cursor-pointer"><span class="iconify text-white" data-icon="solar:logout-3-linear" data-width="20">logout</span></div>
                 </div>
             </header>
 
@@ -276,10 +280,10 @@
                         </div>
                         <div class="flex items-center justify-center gap-2">
                             <button id="hero-play" onclick="playVideo()" class="bg-cs-gold text-cs-bg px-8 py-3 rounded-lg font-bold text-sm flex items-center gap-1.5 shadow-lg shadow-cs-gold/20">
-                                <span class="iconify" data-icon="solar:play-bold" data-width="18">▶</span>تشغيل
+                                <span class="iconify" data-icon="solar:play-bold" data-width="18">play_arrow</span>تشغيل
                             </button>
                             <button class="glass-btn text-white p-3 rounded-lg font-semibold" onclick="toggleFav(this)">
-                                <span class="iconify" data-icon="solar:add-circle-linear" data-width="20">⊕</span>
+                                <span class="iconify" data-icon="solar:add-circle-linear" data-width="20">add_circle</span>
                             </button>
                         </div>
                     </div>
@@ -294,30 +298,30 @@
                     </div>
                     <section class="settings-card">
                         <div class="settings-card-head">
-                            <span class="settings-icon"><span class="iconify" data-icon="solar:smartphone-2-linear" data-width="19">▯</span></span>
+                            <span class="settings-icon"><span class="iconify" data-icon="solar:smartphone-2-linear" data-width="19">smartphone</span></span>
                             <div><p>الجهاز الحالي</p><h3>هوية التفعيل</h3></div>
                             <span id="settings-activation-badge" class="settings-status">جارٍ التحقق</span>
                         </div>
                         <div class="settings-identity-grid">
-                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-virtual-mac')"><span><small>Virtual MAC</small><strong id="settings-virtual-mac">--:--:--:--:--:--</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15">⧉</span></button>
-                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-device-key')"><span><small>Device key</small><strong id="settings-device-key">Not assigned</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15">⧉</span></button>
+                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-virtual-mac')"><span><small>Virtual MAC</small><strong id="settings-virtual-mac">--:--:--:--:--:--</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15">content_copy</span></button>
+                            <button class="settings-identity-row" type="button" onclick="copySettingValue('settings-device-key')"><span><small>Device key</small><strong id="settings-device-key">Not assigned</strong></span><span class="iconify" data-icon="solar:copy-linear" data-width="15">content_copy</span></button>
                         </div>
                         <p id="settings-activation-copy" class="settings-note">ستظهر هنا حالة تفعيل الجهاز من الموقع.</p>
                         <p id="settings-copy-feedback" class="settings-copy-feedback" aria-live="polite"></p>
                     </section>
                     <section class="settings-card">
-                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:magic-stick-3-linear" data-width="19">✦</span></span><div><p>التخصيص</p><h3>تفضيلات المشاهدة</h3></div></div>
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:magic-stick-3-linear" data-width="19">auto_awesome</span></span><div><p>التخصيص</p><h3>تفضيلات المشاهدة</h3></div></div>
                         <label class="settings-row"><span>تقليل الحركة<small>انتقالات أكثر هدوءاً على الأجهزة القديمة.</small></span><input id="setting-reduced-motion" type="checkbox" onchange="setUiPreference('reducedMotion', this.checked)"><i class="settings-switch"></i></label>
                         <label class="settings-row"><span>فهرس مضغوط<small>اعرض قنوات وعناوين أكثر في كل صف.</small></span><input id="setting-compact-catalog" type="checkbox" onchange="setUiPreference('compactCatalog', this.checked)"><i class="settings-switch"></i></label>
                         <label class="settings-row"><span>تباين عالٍ<small>رفع وضوح النص أثناء التصفح.</small></span><input id="setting-high-contrast" type="checkbox" onchange="setUiPreference('highContrast', this.checked)"><i class="settings-switch"></i></label>
                     </section>
                     <section class="settings-card">
-                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:play-stream-linear" data-width="19">▶</span></span><div><p>المشغل</p><h3>تفضيلات التشغيل</h3></div></div>
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:play-stream-linear" data-width="19">play_circle</span></span><div><p>المشغل</p><h3>تفضيلات التشغيل</h3></div></div>
                         <label class="settings-row"><span>متابعة المشاهدة تلقائياً<small>استئناف الفيلم أو الحلقة من آخر موضع محفوظ.</small></span><input id="setting-auto-resume" type="checkbox" onchange="setPlayerPreference('autoResume', this.checked)"><i class="settings-switch"></i></label>
-                        <div class="settings-row"><span>الصوت والترجمة<small>اختر المسار المتاح أثناء تشغيل الفيديو.</small></span><span class="iconify text-cs-gold" data-icon="solar:settings-minimalistic-linear" data-width="19">⚙</span></div>
+                        <div class="settings-row"><span>الصوت والترجمة<small>اختر المسار المتاح أثناء تشغيل الفيديو.</small></span><span class="iconify text-cs-gold" data-icon="solar:settings-minimalistic-linear" data-width="19">tune</span></div>
                     </section>
                     <section class="settings-card settings-security">
-                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:shield-check-linear" data-width="19">◇</span></span><div><p>أمان الحساب</p><h3>الوصول إلى القائمة</h3></div></div>
+                        <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:shield-check-linear" data-width="19">verified_user</span></span><div><p>أمان الحساب</p><h3>الوصول إلى القائمة</h3></div></div>
                         <p class="settings-note">تبقى بيانات الدخول والقائمة تحت إدارة المشغل الأصلي الآمن. سجّل الخروج عند تبديل مزود الخدمة.</p>
                     </section>
                     <button class="settings-reset" type="button" onclick="resetUiPreferences()">إعادة تفضيلات المظهر</button>
@@ -331,7 +335,7 @@
                             <h2 class="text-white text-sm font-black mt-1">All playlist packages</h2>
                             <p class="text-cs-mut text-[9px] mt-1">Provider-native groups, without hidden limits</p>
                         </div>
-                        <span class="iconify text-cs-gold" data-icon="solar:layers-minimalistic-bold-duotone" data-width="28">▤</span>
+                        <span class="iconify text-cs-gold" data-icon="solar:layers-minimalistic-bold-duotone" data-width="28">view_list</span>
                     </div>
                     <div class="relative flex gap-2 mt-3">
                         <div class="library-stat"><strong id="package-category-total">0</strong><span>packages</span></div>
@@ -339,13 +343,13 @@
                         <div class="library-stat"><strong id="package-loaded-total">0</strong><span>preview</span></div>
                     </div>
                     <label class="catalog-search">
-                        <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="16">⌕</span>
+                        <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="16">search</span>
                         <input id="catalog-search-input" type="search" placeholder="Search loaded and server catalog" autocomplete="off" oninput="onCatalogSearch(this.value)">
                     </label>
                     <p id="catalog-search-state" class="catalog-search-state"></p>
                     <button id="package-open-button" type="button" class="library-open" onclick="openPackageBrowser()">
                         <span>Open complete package index</span>
-                        <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16">←</span>
+                        <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16">arrow_back</span>
                     </button>
                 </section>
 
@@ -359,7 +363,7 @@
                 <div id="fallback-row-one" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span id="row-one-title">أضيف مؤخراً</span>
-                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">←</span></span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">arrow_back</span></span>
                     </h2>
                     <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="recent-row"></div>
                 </div>
@@ -368,7 +372,7 @@
                 <div id="fallback-row-two" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span id="row-two-title">الأكثر رواجاً</span>
-                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">←</span></span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">arrow_back</span></span>
                     </h2>
                     <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="trending-row"></div>
                 </div>
@@ -377,7 +381,7 @@
                 <div id="fallback-row-three" class="mb-8 fallback-row">
                     <h2 class="text-base font-bold text-white mb-3 px-5 flex items-center justify-between">
                         <span class="gshim">حصرياتنا</span>
-                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">←</span></span>
+                        <span class="text-cs-gold text-xs font-normal flex items-center gap-1">عرض الكل <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="12">arrow_back</span></span>
                     </h2>
                     <div class="flex gap-3 px-5 overflow-x-auto row-scroll pb-2" id="exclusive-row"></div>
                 </div>
@@ -386,23 +390,23 @@
             <!-- BOTTOM NAVIGATION -->
             <nav class="bot-nav">
                 <div class="bot-nav-item active" onclick="switchNav(this, 'home')">
-                    <span class="iconify" data-icon="solar:home-2-bold" data-width="24">⌂</span>
+                    <span class="iconify" data-icon="solar:home-2-bold" data-width="24">home</span>
                     <span>الرئيسية</span>
                 </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'tv')">
-                    <span class="iconify" data-icon="solar:tv-linear" data-width="24">▣</span>
+                    <span class="iconify" data-icon="solar:tv-linear" data-width="24">live_tv</span>
                     <span>مباشر</span>
                 </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'movies')">
-                    <span class="iconify" data-icon="solar:video-frame-play-linear" data-width="24">▶</span>
+                    <span class="iconify" data-icon="solar:video-frame-play-linear" data-width="24">movie</span>
                     <span>أفلام</span>
                 </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'series')">
-                    <span class="iconify" data-icon="solar:playlist-2-linear" data-width="24">☷</span>
+                    <span class="iconify" data-icon="solar:playlist-2-linear" data-width="24">video_library</span>
                     <span>مسلسلات</span>
                 </div>
                 <div class="bot-nav-item" onclick="switchNav(this, 'settings')">
-                    <span class="iconify" data-icon="solar:settings-linear" data-width="24">⚙</span>
+                    <span class="iconify" data-icon="solar:settings-linear" data-width="24">settings</span>
                     <span>إعدادات</span>
                 </div>
             </nav>
@@ -413,7 +417,7 @@
             <div class="package-browser-head">
                 <div class="flex items-center justify-between gap-3">
                     <button type="button" onclick="closePackageBrowser()" class="glass-btn w-10 h-10 rounded-xl flex items-center justify-center" aria-label="Back">
-                        <span class="iconify text-white" data-icon="solar:arrow-right-linear" data-width="20">→</span>
+                        <span class="iconify text-white" data-icon="solar:arrow-right-linear" data-width="20">arrow_forward</span>
                     </button>
                     <div class="flex-1">
                         <p class="text-cs-gold text-[8px] font-bold tracking-[.2em] uppercase">CRYSTAL INDEX</p>
@@ -422,7 +426,7 @@
                     <span id="package-browser-total" class="text-cs-gold font-inter text-xs font-bold">0</span>
                 </div>
                 <label class="package-search">
-                    <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="18">⌕</span>
+                    <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="18">search</span>
                     <input id="package-search-input" type="search" placeholder="Search country, language or package" autocomplete="off" oninput="onPackageSearch(this.value)">
                 </label>
                 <div class="flex items-center justify-between gap-2 mt-3">
@@ -448,15 +452,15 @@
                 <h3 id="player-title" class="text-white font-bold text-2xl">Crystal Sports 1</h3>
                 <p id="player-program" class="text-cs-mut text-sm mt-2">الاستوديو الرياضي — مباشر الآن</p>
                 <div class="mt-8 flex items-center justify-center gap-6" dir="ltr">
-                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-back-bold" data-width="24">↶</span></button>
-                    <button class="w-16 h-16 rounded-full bg-cs-gold text-cs-bg flex items-center justify-center"><span class="iconify" data-icon="solar:pause-bold" data-width="30">Ⅱ</span></button>
-                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-forward-bold" data-width="24">↷</span></button>
+                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-back-bold" data-width="24">replay_10</span></button>
+                    <button class="w-16 h-16 rounded-full bg-cs-gold text-cs-bg flex items-center justify-center"><span class="iconify" data-icon="solar:pause-bold" data-width="30">pause</span></button>
+                    <button class="glass-btn w-12 h-12 rounded-full flex items-center justify-center"><span class="iconify" data-icon="solar:rewind-10-seconds-forward-bold" data-width="24">forward_10</span></button>
                 </div>
                 <div class="mt-8 h-1 rounded bg-white/20 overflow-hidden" dir="ltr"><div class="w-2/3 h-full bg-cs-gold"></div></div>
                 <div class="flex justify-between mt-2 text-[10px] text-cs-mut" dir="ltr"><span>20:42</span><span>21:30</span></div>
             </div>
             <button onclick="closePlayer()" class="absolute z-20 top-10 right-5 glass-btn p-3 rounded-full">
-                <span class="iconify text-white" data-icon="solar:close-circle-bold" data-width="28">×</span>
+                <span class="iconify text-white" data-icon="solar:close-circle-bold" data-width="28">cancel</span>
             </button>
         </div>
 
@@ -783,7 +787,7 @@
         document.querySelectorAll('.catalog-favorite').forEach(button => {
             if (button.dataset.itemId !== String(itemId)) return;
             button.classList.toggle('active', selected);
-            button.textContent = selected ? '★' : '☆';
+            button.textContent = selected ? 'favorite' : 'favorite_border';
             button.setAttribute('aria-label', selected ? 'Remove from favorites' : 'Add to favorites');
         });
     }
@@ -1467,7 +1471,9 @@
             mark.textContent = (item.title || 'CS').trim().slice(0, 2).toLocaleUpperCase();
             const kind = document.createElement('span');
             kind.className = 'artwork-kind';
-            kind.textContent = item.kind === 'live' ? '◉ LIVE' : item.kind === 'series' ? '▤ SERIES' : item.kind === 'episode' ? '▶ EPISODE' : '▶ MOVIE';
+            const kindIcon = item.kind === 'live' ? 'live_tv' : item.kind === 'series' ? 'video_library' : item.kind === 'episode' ? 'play_circle' : 'movie';
+            const kindLabel = item.kind === 'live' ? 'LIVE' : item.kind === 'series' ? 'SERIES' : item.kind === 'episode' ? 'EPISODE' : 'MOVIE';
+            kind.innerHTML = `<span class="iconify" aria-hidden="true">${kindIcon}</span>${kindLabel}`;
             fallback.append(mark, kind);
             let image = null;
             if (item.logoUrl) {
@@ -1497,9 +1503,9 @@
             qualityBadge.textContent = quality;
             const favorite = document.createElement('button');
             favorite.type = 'button';
-            favorite.className = `catalog-favorite${favoriteIds.has(item.id) ? ' active' : ''}`;
+            favorite.className = `catalog-favorite iconify${favoriteIds.has(item.id) ? ' active' : ''}`;
             favorite.dataset.itemId = item.id;
-            favorite.textContent = favoriteIds.has(item.id) ? '★' : '☆';
+            favorite.textContent = favoriteIds.has(item.id) ? 'favorite' : 'favorite_border';
             favorite.setAttribute('aria-label', favoriteIds.has(item.id) ? 'Remove from favorites' : 'Add to favorites');
             favorite.addEventListener('click', event => {
                 event.stopPropagation();

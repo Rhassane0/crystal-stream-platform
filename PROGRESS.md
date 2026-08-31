@@ -64,9 +64,9 @@ Crystal Stream is a player/control platform, not a content owner. Commercial rel
 
 ### Last verified mobile APK delivery
 
-- Latest explicitly uploaded mobile debug APK: 16,985,663 bytes.
-- SHA-256: `2391FB887E6E8038D7EB06D326780B08D1F9A750BE39930FC59FBE3C3C22028C`.
-- This APK contains managed activation, personal Xtream/M3U playback, rotation preservation, the static local icon strategy that avoids the Samsung WebView regression, the complete searchable package index, provider-native category paging, in-app page caching, branded missing-artwork fallbacks, and the redesigned native player controls.
+- Latest explicitly uploaded mobile debug APK: 17,775,840 bytes.
+- SHA-256: `C7DA0D1AADA34E541819CB5B4DE6A94E083C550052C23AC2D3FF55ECEBE07CD3`.
+- This APK contains managed activation, personal Xtream/M3U playback, rotation preservation, the compositor-safe locally bundled rounded icon font, the complete searchable package index, provider-native category paging, in-app page caching, branded missing-artwork fallbacks, and the compact native vector player controls.
 - Install updates over the existing app. Do not uninstall during device-identity QA because Android backup is disabled and uninstalling regenerates the installation identity, Virtual MAC and Device Key.
 
 ## Implemented user flows
@@ -789,3 +789,12 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 - API validation passed with three focused suites and 17 tests, including provider-native category routing; API typecheck passed. Android debug unit tests and APK assembly passed across 101 Gradle tasks, and the rebuilt APK installed over the activated phone without losing application data.
 - Commits `50436b4` (`feat: refine Android catalog and player UI`) and `3f70e3a` (`perf: cache Android package pages`) were pushed to `main`. API deployment `dpl_PM5u3qXJY3Uvq6p8hSBiAdTtArpB` is ready at the stable staging alias, whose readiness check reports database available and Redis configured.
 - Replaced only `app-downloads/crystal-stream-mobile-debug.apk` with the final phone-verified build. The public object is 16,985,663 bytes and matches SHA-256 `2391FB887E6E8038D7EB06D326780B08D1F9A750BE39930FC59FBE3C3C22028C`; exact-object INSERT/SELECT/UPDATE policies existed only during the upsert and hosted verification reports zero temporary policies remaining. The TV APK and customer/provider data were untouched.
+
+## Android icon-system and watching-interface correction (2026-08-31)
+
+- Replaced the visibly undersized Unicode substitutes used for Live TV, Movies, Series, Home, Settings, search, logout, activation, copy, security, package navigation, catalog favorites, and missing-artwork media kinds with the locally bundled Material Icons Round font. The font is packaged with its Apache 2.0 license, requires no runtime network/CDN, and does not inject SVG descendants into the WebView.
+- Preserved the hardware-composited WebView path that fixed the Samsung blue screen. Physical-phone verification found no Chromium tile-memory warning, compositor error, JavaScript exception, fatal Android exception, or empty icon text; all 108 rendered/hidden icon slots use the same font family, while primary navigation icons render at 27 px and artwork media-kind icons at 18 px.
+- Rebuilt the native watching interface with seven Android vector drawables rather than text glyphs. The player now uses a translucent metadata strip with programme/status information, a separate centered floating dock for Save, Audio, Subtitles, and Fit, readable disabled states, a vector close action, and a vector retry action. Existing Media3 transport/progress/settings controls remain native and unobstructed.
+- Verified the new interface on the connected Samsung SM-A045F with a real HD channel in portrait and landscape. Video played behind the overlay, rotation preserved playback, the new controls rendered at consistent sizes, and the controller still auto-hid normally.
+- Inline mobile JavaScript parsing passed. Android debug unit tests and final APK assembly passed across 101 Gradle tasks. The final hosted-config APK was rebuilt after packaging the third-party license.
+- Replaced only `app-downloads/crystal-stream-mobile-debug.apk`. The public object is 17,775,840 bytes and matches SHA-256 `C7DA0D1AADA34E541819CB5B4DE6A94E083C550052C23AC2D3FF55ECEBE07CD3`; exact-object INSERT/SELECT/UPDATE policies existed only during the upsert and hosted verification reports zero temporary policies remaining.

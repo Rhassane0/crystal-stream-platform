@@ -242,7 +242,7 @@ class MainActivity : ComponentActivity() {
     }
     playerTitleView = TextView(this).apply {
       setTextColor(Color.WHITE)
-      textSize = 17f
+      textSize = 18f
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
       setTextColor(Color.rgb(174, 192, 214))
       textSize = 10.5f
       typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-      maxLines = 2
+      maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
       setLineSpacing(0f, 1.08f)
       setPadding(0, dp(4), 0, 0)
@@ -262,21 +262,32 @@ class MainActivity : ComponentActivity() {
       letterSpacing = .12f
       setTextColor(Color.rgb(232, 201, 122))
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setPadding(0, dp(6), 0, 0)
+      setPadding(dp(9), dp(4), dp(9), dp(4))
+      background = GradientDrawable().apply {
+        cornerRadius = dp(99).toFloat()
+        setColor(0x2218C985)
+        setStroke(dp(1), 0x5538D39F)
+      }
     }
     val playerInfoColumn = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
       addView(playerTitleView)
       addView(playerGuideView)
-      addView(playerStatusView)
+      addView(
+        playerStatusView,
+        LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(7) },
+      )
     }
     playerCloseButton = Button(this).apply {
-      text = "✕"
+      text = ""
       contentDescription = "Close player"
       isAllCaps = false
-      textSize = 17f
       setTextColor(Color.rgb(232, 201, 122))
+      setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_player_close, 0, 0)
       minWidth = 0
       minHeight = 0
       setPadding(0, 0, 0, 0)
@@ -297,17 +308,17 @@ class MainActivity : ComponentActivity() {
       addView(playerInfoColumn)
       addView(playerCloseButton)
     }
-    playerFavoriteButton = createPlayerActionButton("☆\nSAVE") { toggleCurrentFavorite() }
-    playerAudioButton = createPlayerActionButton("♪\nAUDIO") { showTrackDialog(C.TRACK_TYPE_AUDIO) }
-    playerSubtitleButton = createPlayerActionButton("CC\nSUBTITLES") { showTrackDialog(C.TRACK_TYPE_TEXT) }
-    playerAspectButton = createPlayerActionButton("⛶\nFIT") { cycleResizeMode() }
+    playerFavoriteButton = createPlayerActionButton("SAVE", R.drawable.ic_player_favorite_border) { toggleCurrentFavorite() }
+    playerAudioButton = createPlayerActionButton("AUDIO", R.drawable.ic_player_audio) { showTrackDialog(C.TRACK_TYPE_AUDIO) }
+    playerSubtitleButton = createPlayerActionButton("SUBTITLES", R.drawable.ic_player_subtitles) { showTrackDialog(C.TRACK_TYPE_TEXT) }
+    playerAspectButton = createPlayerActionButton("FIT", R.drawable.ic_player_aspect) { cycleResizeMode() }
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
-      setPadding(0, dp(12), 0, 0)
+      setPadding(dp(5), dp(5), dp(5), dp(5))
       listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton).forEach { button ->
-        button.layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
-          setMargins(dp(3), 0, dp(3), 0)
+        button.layoutParams = LinearLayout.LayoutParams(dp(72), dp(52)).apply {
+          setMargins(dp(2), 0, dp(2), 0)
         }
       }
       addView(playerFavoriteButton)
@@ -315,8 +326,8 @@ class MainActivity : ComponentActivity() {
       addView(playerSubtitleButton)
       addView(playerAspectButton)
     }
-    playerRetryButton = createPlayerActionButton("↻ Retry") { retryCurrentPlayback() }.apply {
-      layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+    playerRetryButton = createPlayerActionButton("RETRY", R.drawable.ic_player_retry) { retryCurrentPlayback() }.apply {
+      layoutParams = LinearLayout.LayoutParams(dp(74), dp(56)).apply {
         marginStart = dp(10)
       }
     }
@@ -324,7 +335,7 @@ class MainActivity : ComponentActivity() {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
       visibility = View.GONE
-      setPadding(dp(10), dp(8), dp(8), 0)
+      setPadding(dp(12), dp(8), dp(8), dp(5))
       addView(TextView(this@MainActivity).apply {
         text = "Stream unavailable"
         textSize = 10f
@@ -335,9 +346,14 @@ class MainActivity : ComponentActivity() {
     }
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(16), dp(14), dp(14), dp(13))
-      background = playerPanelBackground(0xF20A1728.toInt(), 0x88C5A059.toInt())
+      setPadding(dp(17), dp(14), dp(14), dp(14))
+      background = playerPanelBackground(0xE60A1728.toInt(), 0x66C5A059)
       addView(playerHeader)
+    }
+    val playerFeatureDock = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(4), dp(4), dp(4), dp(4))
+      background = playerPanelBackground(0xE80A1728.toInt(), 0x55C5A059)
       addView(playerFeatureBar)
       addView(playerErrorRow)
     }
@@ -350,6 +366,14 @@ class MainActivity : ComponentActivity() {
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.START,
         ).apply { setMargins(dp(12), dp(12), dp(12), 0) },
+      )
+      addView(
+        playerFeatureDock,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = dp(106) },
       )
     }
     playerView.setControllerVisibilityListener(
@@ -869,20 +893,23 @@ class MainActivity : ComponentActivity() {
       setStroke(dp(1), strokeColor)
     }
 
-  private fun createPlayerActionButton(label: String, onClick: () -> Unit): Button =
+  private fun createPlayerActionButton(label: String, iconRes: Int, onClick: () -> Unit): Button =
     Button(this).apply {
       text = label
       isAllCaps = false
-      textSize = 8.5f
+      textSize = 9.5f
+      letterSpacing = .08f
       gravity = Gravity.CENTER
-      setLineSpacing(dp(2).toFloat(), 1f)
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       setTextColor(Color.rgb(240, 220, 160))
+      setCompoundDrawablesRelativeWithIntrinsicBounds(0, iconRes, 0, 0)
+      compoundDrawablePadding = dp(4)
       minWidth = 0
       minHeight = dp(38)
-      setPadding(dp(5), dp(5), dp(5), dp(5))
+      setPadding(dp(5), dp(7), dp(5), dp(6))
       backgroundTintList = null
-      background = playerPanelBackground(0xEE10243B.toInt(), 0x66C5A059)
+      stateListAnimator = null
+      background = playerPanelBackground(0xCC10243B.toInt(), 0x44C5A059)
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT,
         dp(38),
@@ -1053,7 +1080,13 @@ class MainActivity : ComponentActivity() {
 
   private fun updateFavoriteButton() {
     val selected = currentPlaybackId?.let { it in favoriteIds() } == true
-    playerFavoriteButton.text = if (selected) "★\nSAVED" else "☆\nSAVE"
+    playerFavoriteButton.text = if (selected) "SAVED" else "SAVE"
+    playerFavoriteButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+      0,
+      if (selected) R.drawable.ic_player_favorite else R.drawable.ic_player_favorite_border,
+      0,
+      0,
+    )
   }
 
   private fun notifyFavoriteChanged(itemId: String) {
@@ -1069,12 +1102,12 @@ class MainActivity : ComponentActivity() {
     if (!::playerAudioButton.isInitialized || !::playerSubtitleButton.isInitialized) return
     val hasAudio = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
     val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-    playerAudioButton.text = "♪\nAUDIO"
+    playerAudioButton.text = "AUDIO"
     playerAudioButton.isEnabled = hasAudio
-    playerAudioButton.alpha = if (hasAudio) 1f else .45f
-    playerSubtitleButton.text = "CC\nSUBTITLES"
+    playerAudioButton.alpha = if (hasAudio) 1f else .65f
+    playerSubtitleButton.text = "SUBTITLES"
     playerSubtitleButton.isEnabled = hasText
-    playerSubtitleButton.alpha = if (hasText) 1f else .45f
+    playerSubtitleButton.alpha = if (hasText) 1f else .65f
   }
 
   private fun showTrackDialog(trackType: Int) {
@@ -1135,7 +1168,7 @@ class MainActivity : ComponentActivity() {
     val labels = arrayOf("FIT", "ZOOM", "FILL")
     playerResizeModeIndex = (playerResizeModeIndex + 1) % modes.size
     playerView.resizeMode = modes[playerResizeModeIndex]
-    playerAspectButton.text = "⛶\n${labels[playerResizeModeIndex]}"
+    playerAspectButton.text = labels[playerResizeModeIndex]
   }
 
   private fun resumePosition(itemId: String, kind: String?): Long {
