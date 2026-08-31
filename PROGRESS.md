@@ -7,26 +7,14 @@
 
 ## Handoff metadata
 
-- Last consolidated: **2026-08-30**.
+- Last consolidated: **2026-08-31**.
 - Repository: `Rhassane0/crystal-stream-platform`.
 - Current branch: `main`.
-- Local and remote `main` matched commit `de57ad1283d2731aec990e7808e47932552ae0b8` before the current UI/player edits began.
+- Local and remote `main` matched commit `3f70e3a80e488fc47f1106df4a6a2808e78c2b8f` before this handoff update.
 - The temporary feature branch `codex/hosted-activation-rotation` was fully merged, verified tree-identical to `main`, and safely deleted locally and remotely.
-- **The worktree is currently intentionally dirty.** Preserve the user's uncommitted Android changes; do not reset, overwrite, or stage unrelated files.
-- Current local modifications are limited to:
-  - `PROGRESS.md` — this consolidated handoff and the 2026-08-22 checkpoint.
-  - `apps/android/app/src/main/AndroidManifest.xml` — Picture-in-Picture declaration/configuration.
-  - `apps/android/app/src/main/assets/crystal_stream_mobile.html` — activation language-toggle and package-count UI work.
-  - `apps/android/app/src/main/java/com/example/mediaplayer/MainActivity.kt` — Picture-in-Picture lifecycle work.
-  - `apps/android/core/player/src/main/java/com/mediaplayer/core/player/MediaPlayerEngine.kt` — behind-live-window recovery work.
-  - `apps/web/src/components/public-home.tsx`, `apps/web/src/components/home-gateway.tsx`, and `apps/web/src/app/page.tsx` — copyright-safe, player-only public homepage plus session-aware routing that sends authenticated customers to their account home.
-  - `apps/web/src/components/member-showcase.tsx`, `apps/web/src/components/member-loader.tsx`, `apps/web/src/components/member-plan-tickets.tsx`, and `apps/web/src/app/dashboard/page.tsx` — full-viewport signed-in cinematic TMDB metadata experience adapted closely from the supplied `crystal3.html`, including the startup animation, activation/download showcases, and ticket-style plans.
-  - `apps/web/src/app/profile/page.tsx` — separate authenticated profile route containing customer identity, active subscriptions/devices, password/sign-out controls, activation entry point, and order history; these account controls no longer share the dashboard page.
-  - `apps/web/src/app/manage-playlist/page.tsx` — successful sign-in/account creation now opens the dashboard instead of revealing the activation form in place; direct authenticated visits still provide the existing activation form.
-  - `apps/web/src/app/subscriptions/page.tsx` — package and price details now require a signed-in Supabase session.
-  - `apps/web/src/app/api/trending/route.ts` and `apps/web/next.config.ts` — normalized TMDB backdrop support and the matching trusted image host configuration.
-  - `apps/web/src/app/globals.css` and `apps/web/src/app/layout.tsx` — responsive public/member design systems plus player-focused metadata and social copy.
-- The 2026-08-30 web redesign is local only. It has passed web typecheck, ESLint, and a complete Next.js production build, but it has not been committed, pushed, or deployed to Vercel. No database, Supabase, API, Android, APK, or hosted-state mutation was made for this redesign.
+- The current mobile catalog/player work is committed and pushed to `main` in `50436b4` and `3f70e3a`.
+- The production API deployment for `3f70e3a` is `dpl_PM5u3qXJY3Uvq6p8hSBiAdTtArpB`; the stable staging API alias is ready and reports PostgreSQL plus Redis available.
+- The worktree was clean before this `PROGRESS.md` handoff update. Temporary phone screenshots and one-off verification scripts are not project artifacts and must not be committed.
 
 ## Product definition
 
@@ -62,7 +50,7 @@ Crystal Stream is a player/control platform, not a content owner. Commercial rel
 - Hosted Redis: Vercel Marketplace Redis in `dub1`, currently a small free test plan.
 - Mobile/TV downloads are served from the Supabase Storage `app-downloads` bucket through the website Downloads page.
 - The website/API are intentionally `noindex` test deployments. Vercel is acceptable for the current staging phase but is not the intended permanent worker/runtime platform.
-- The deployed staging website still serves the previously published design. The 2026-08-30 homepage/dashboard redesign must be reviewed locally, then committed, pushed, and deployed before it can appear at the staging URL.
+- The current website and API are deployed from `main`; confirm the exact website deployment revision in Vercel before making unrelated release changes.
 - Local Supabase/Docker remains the reproducible environment for migration verification, fake fixtures and destructive resets. Docker, local API and local web do not need to run for hosted staging or installed cloud-configured APKs.
 - Hosted staging and a future production environment must remain separate. Never apply `supabase/seed.sql` or local fake credentials to hosted production.
 
@@ -76,10 +64,9 @@ Crystal Stream is a player/control platform, not a content owner. Commercial rel
 
 ### Last verified mobile APK delivery
 
-- Latest explicitly uploaded mobile debug APK: 16,977,051 bytes.
-- SHA-256: `14C633F5783C5E78A6392E7DEB2C924DDF4B6F440C801C5E979211876CEAD14C`.
-- This APK contains managed activation, personal Xtream/M3U playback, rotation preservation and bundled local SVG icons.
-- The current uncommitted 2026-08-22 PiP/language/package-label/live-window edits are **not** represented by that uploaded hash until a new build is produced and uploaded.
+- Latest explicitly uploaded mobile debug APK: 16,985,663 bytes.
+- SHA-256: `2391FB887E6E8038D7EB06D326780B08D1F9A750BE39930FC59FBE3C3C22028C`.
+- This APK contains managed activation, personal Xtream/M3U playback, rotation preservation, the static local icon strategy that avoids the Samsung WebView regression, the complete searchable package index, provider-native category paging, in-app page caching, branded missing-artwork fallbacks, and the redesigned native player controls.
 - Install updates over the existing app. Do not uninstall during device-identity QA because Android backup is disabled and uninstalling regenerates the installation identity, Virtual MAC and Device Key.
 
 ## Implemented user flows
@@ -789,3 +776,16 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 - Confirmed the tested 4K channel is a genuine 3840×2160 HEVC Main 10 stream. The Samsung A04 decoder reports `NO_EXCEEDS_CAPABILITIES` and fails that profile, while HD/FHD streams play normally. 4K remains listed and playable on capable devices; incompatible-device errors now explain the hardware/profile limit and direct the customer to the provider's HD/FHD variant instead of incorrectly referring to an emulator.
 - Android debug unit tests and APK assembly passed across 101 tasks. The install-over update succeeded on the physical phone, preserved activation data, loaded the real 1,389-package catalog and remained stable. The resulting mobile APK is 16,985,067 bytes with SHA-256 `5B926F0C8F5CED143005B58D598A5E55FEE6F49BE525B66987CBD99F8AFA373E`.
 - Replaced only `app-downloads/crystal-stream-mobile-debug.apk` with that phone-verified build. The public object matches the local byte count and SHA-256; three exact-object policies existed only during the upsert and hosted verification reports zero remaining temporary policies. The TV APK and customer/provider records were unchanged.
+
+## Android package speed, artwork, icons, and player polish checkpoint (2026-08-31)
+
+- Traced the slow non-preview packages to the authenticated API path: every category request previously deserialized and filtered the complete cached 309,139-item catalog. Managed category requests now use the provider's native category paging whenever `kind` and `categoryId` are supplied without a search query; non-Xtream sources retain the safe full-catalog fallback.
+- Added a 30-minute Redis/in-memory category-page cache keyed by subscription, media kind, category, offset, and limit. The Android client also keeps fetched category pages in process for immediate revisits and clears that cache when a new full catalog/session is loaded. The first request for an unusually slow provider category can still be limited by the upstream IPTV host; repeat requests no longer repeat that provider work.
+- Added an explicit shimmer/loading card while a package page is being fetched. On the connected Samsung SM-A045F, a previously unloaded three-channel package completed in approximately 1.6 seconds and reopening it rendered from the app cache in 7.1 ms.
+- Reworked missing artwork handling without contacting an unrelated image service. Items with no valid provider logo now receive deterministic branded LIVE/MOVIE/SERIES tiles with title initials and quality badges; valid provider logos load lazily above the fallback and remove themselves cleanly on error.
+- Refined catalog cards, typography, spacing, quality treatment, and the complete-package browser while preserving the 48-card render bound and the static local glyph strategy proven not to trigger the Samsung WebView blue-screen regression. Every packaged icon position remains populated without a CDN, runtime SVG injection, or third-party executable script.
+- Redesigned the native Media3 menu as a rounded navy/gold glass panel with clearer title/status typography and consistent two-line Save, Audio, Subtitles, and Fit controls. Existing playback, favorites, track selection, aspect modes, retries, rotation, PiP, and native video rendering were left intact.
+- Physical-phone inspection confirmed the branded artwork fallbacks and native player panel render correctly. A genuine 3840x2160 HEVC Main 10 channel correctly reaches playback but is rejected by the Samsung A04 hardware decoder; the app now explains that device/profile limitation and recommends the provider's HD/FHD variant instead of blanking or showing a blue screen.
+- API validation passed with three focused suites and 17 tests, including provider-native category routing; API typecheck passed. Android debug unit tests and APK assembly passed across 101 Gradle tasks, and the rebuilt APK installed over the activated phone without losing application data.
+- Commits `50436b4` (`feat: refine Android catalog and player UI`) and `3f70e3a` (`perf: cache Android package pages`) were pushed to `main`. API deployment `dpl_PM5u3qXJY3Uvq6p8hSBiAdTtArpB` is ready at the stable staging alias, whose readiness check reports database available and Redis configured.
+- Replaced only `app-downloads/crystal-stream-mobile-debug.apk` with the final phone-verified build. The public object is 16,985,663 bytes and matches SHA-256 `2391FB887E6E8038D7EB06D326780B08D1F9A750BE39930FC59FBE3C3C22028C`; exact-object INSERT/SELECT/UPDATE policies existed only during the upsert and hosted verification reports zero temporary policies remaining. The TV APK and customer/provider data were untouched.
