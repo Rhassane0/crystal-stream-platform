@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["TMDB_READ_ACCESS_TOKEN"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "dev": {
