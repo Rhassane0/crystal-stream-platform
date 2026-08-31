@@ -34,7 +34,11 @@ describe('CatalogService', () => {
       vault as never,
       xtream as never,
       { fetchCatalog: jest.fn() } as never,
-      { getFresh: jest.fn() } as never,
+      {
+        getFresh: jest.fn(),
+        getPage: jest.fn().mockResolvedValue(null),
+        setPage: jest.fn(),
+      } as never,
     );
     const session = {
       accountId: '10000000-0000-4000-8000-000000000001',

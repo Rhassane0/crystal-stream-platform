@@ -47,6 +47,14 @@ export class CatalogService {
     offset: number,
     limit: number,
   ): Promise<CatalogSnapshot> {
+    const cached = await this.cache.getPage(
+      session.subscriptionId,
+      kind,
+      categoryId,
+      offset,
+      limit,
+    );
+    if (cached) return cached;
     const credential = await this.loadCredential(session);
     const xtreamCredential =
       credential?.type === 'm3u'
@@ -55,20 +63,22 @@ export class CatalogService {
           ? credential
           : undefined;
     if (xtreamCredential) {
-      return this.xtream.fetchCatalogPage(
+      const page = await this.xtream.fetchCatalogPage(
         xtreamCredential,
         kind,
         categoryId,
         offset,
         limit,
       );
+      await this.cache.setPage(session.subscriptionId, kind, categoryId, page);
+      return page;
     }
 
     const catalog = await this.getCatalog(session);
     const matching = catalog.items.filter(
       (item) => item.kind === kind && item.categoryId === categoryId,
     );
-    return {
+    const page = {
       ...catalog,
       categories: catalog.categories.filter(
         (category) => category.kind === kind && category.id === categoryId,
@@ -79,6 +89,8 @@ export class CatalogService {
       total: matching.length,
       hasMore: offset + limit < matching.length,
     };
+    await this.cache.setPage(session.subscriptionId, kind, categoryId, page);
+    return page;
   }
 
   async refreshCatalog(session: PlayerSession): Promise<CatalogSnapshot> {

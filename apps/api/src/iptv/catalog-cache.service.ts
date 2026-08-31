@@ -11,6 +11,13 @@ interface CachedCatalog {
   items: CatalogSnapshot['items'];
 }
 
+interface CachedCatalogPage extends CachedCatalog {
+  offset: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
 @Injectable()
 export class CatalogCacheService implements OnModuleDestroy {
   private static readonly FRESH_TTL_SECONDS = 300;
@@ -18,7 +25,7 @@ export class CatalogCacheService implements OnModuleDestroy {
   private readonly redis?: Redis;
   private readonly memory = new Map<
     string,
-    { value: CachedCatalog; expiresAt: number }
+    { value: unknown; expiresAt: number }
   >();
   private readonly memoryLocks = new Set<string>();
   private readonly health = new Map<
@@ -40,12 +47,12 @@ export class CatalogCacheService implements OnModuleDestroy {
   }
 
   async getFresh(subscriptionId: string): Promise<CatalogSnapshot | null> {
-    const cached = await this.read(this.key(subscriptionId, 'fresh'));
+    const cached = await this.read<CachedCatalog>(this.key(subscriptionId, 'fresh'));
     return cached ? this.toSnapshot(cached) : null;
   }
 
   async getStale(subscriptionId: string): Promise<CatalogSnapshot | null> {
-    const cached = await this.read(this.key(subscriptionId, 'stale'));
+    const cached = await this.read<CachedCatalog>(this.key(subscriptionId, 'stale'));
     return cached ? { ...this.toSnapshot(cached), stale: true } : null;
   }
 
@@ -68,6 +75,47 @@ export class CatalogCacheService implements OnModuleDestroy {
         CatalogCacheService.STALE_TTL_SECONDS,
       ),
     ]);
+  }
+
+  async getPage(
+    subscriptionId: string,
+    kind: string,
+    categoryId: string,
+    offset: number,
+    limit: number,
+  ): Promise<CatalogSnapshot | null> {
+    const cached = await this.read<CachedCatalogPage>(
+      this.pageKey(subscriptionId, kind, categoryId, offset, limit),
+    );
+    return cached ? this.toSnapshot(cached) : null;
+  }
+
+  async setPage(
+    subscriptionId: string,
+    kind: string,
+    categoryId: string,
+    snapshot: CatalogSnapshot,
+  ): Promise<void> {
+    await this.write(
+      this.pageKey(
+        subscriptionId,
+        kind,
+        categoryId,
+        snapshot.offset ?? 0,
+        snapshot.limit ?? snapshot.items.length,
+      ),
+      {
+        provider: snapshot.provider,
+        fetchedAt: snapshot.fetchedAt.toISOString(),
+        categories: snapshot.categories,
+        items: snapshot.items,
+        offset: snapshot.offset ?? 0,
+        limit: snapshot.limit ?? snapshot.items.length,
+        total: snapshot.total ?? snapshot.items.length,
+        hasMore: snapshot.hasMore ?? false,
+      } satisfies CachedCatalogPage,
+      1_800,
+    );
   }
 
   async withRefreshLock<T>(
@@ -137,27 +185,27 @@ export class CatalogCacheService implements OnModuleDestroy {
     else this.redis?.disconnect();
   }
 
-  private async read(key: string): Promise<CachedCatalog | null> {
+  private async read<T>(key: string): Promise<T | null> {
     if (!this.redis) {
       const entry = this.memory.get(key);
       if (!entry || entry.expiresAt <= Date.now()) {
         this.memory.delete(key);
         return null;
       }
-      return entry.value;
+      return entry.value as T;
     }
     try {
       if (this.redis.status === 'wait') await this.redis.connect();
       const value = await this.redis.get(key);
-      return value ? (JSON.parse(value) as CachedCatalog) : null;
+      return value ? (JSON.parse(value) as T) : null;
     } catch {
       return null;
     }
   }
 
-  private async write(
+  private async write<T>(
     key: string,
-    value: CachedCatalog,
+    value: T,
     ttlSeconds: number,
   ): Promise<void> {
     if (!this.redis) {
@@ -180,6 +228,16 @@ export class CatalogCacheService implements OnModuleDestroy {
     freshness: 'fresh' | 'stale' | 'lock',
   ): string {
     return `catalog:${subscriptionId}:v1:${freshness}`;
+  }
+
+  private pageKey(
+    subscriptionId: string,
+    kind: string,
+    categoryId: string,
+    offset: number,
+    limit: number,
+  ): string {
+    return `catalog:${subscriptionId}:v1:page:${kind}:${encodeURIComponent(categoryId)}:${offset}:${limit}`;
   }
 
   private toSnapshot(value: CachedCatalog): CatalogSnapshot {

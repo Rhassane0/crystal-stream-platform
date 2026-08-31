@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
   @Volatile private var playerSessionToken: String? = null
   @Volatile private var personalPlaylistRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
+  private val catalogPageCache = mutableMapOf<String, CatalogSnapshot>()
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
   @Volatile private var episodeItems: Map<String, CatalogEpisode> = emptyMap()
   @Volatile private var currentLibraryScope: String = "default"
@@ -616,6 +617,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showCatalogStatus(catalog: CatalogSnapshot) {
+    synchronized(catalogPageCache) { catalogPageCache.clear() }
     catalogItems = catalog.items.associateBy(CatalogItem::id)
     showCatalogStatusPayload(catalog, "onCatalogLoaded")
   }
@@ -721,6 +723,11 @@ class MainActivity : ComponentActivity() {
         showPlaylistLoadState("error", "Choose a provider category to load more personal items.")
         return
       }
+      val pageKey = "$currentLibraryScope:$kind:${categoryId.orEmpty()}:$offset"
+      synchronized(catalogPageCache) { catalogPageCache[pageKey] }?.let { cached ->
+        showCatalogPageStatus(cached)
+        return
+      }
       networkExecutor.execute {
         try {
           val page = if (token != null) {
@@ -729,6 +736,7 @@ class MainActivity : ComponentActivity() {
             personalIptv.loadCatalogPage(personalRequest!!, kind, categoryId, offset, 300)
           }
           if (generation != sessionGeneration.get()) return@execute
+          synchronized(catalogPageCache) { catalogPageCache[pageKey] = page }
           showCatalogPageStatus(page)
         } catch (error: Exception) {
           if (generation != sessionGeneration.get()) return@execute
