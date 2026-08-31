@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type Language = "ar" | "en";
+
+let cachedLanguage: Language | null = null;
 
 const navigation = {
   ar: [
@@ -24,20 +26,27 @@ const navigation = {
 } as const;
 
 export function useSiteLanguage() {
-  const [language, setLanguage] = useState<Language>("ar");
+  const [language, setLanguageState] = useState<Language>(
+    () => cachedLanguage ?? "ar",
+  );
 
   useEffect(() => {
     const saved = window.localStorage.getItem("platform-language");
     if (saved !== "ar" && saved !== "en") return;
-    const frame = window.requestAnimationFrame(() => setLanguage(saved));
-    return () => window.cancelAnimationFrame(frame);
+    cachedLanguage = saved;
+    setLanguageState(saved);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
-    window.localStorage.setItem("platform-language", language);
   }, [language]);
+
+  const setLanguage = useCallback((nextLanguage: Language) => {
+    cachedLanguage = nextLanguage;
+    window.localStorage.setItem("platform-language", nextLanguage);
+    setLanguageState(nextLanguage);
+  }, []);
 
   return {
     language,

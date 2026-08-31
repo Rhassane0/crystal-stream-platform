@@ -162,6 +162,42 @@ const referenceTrending = {
   ],
   tvShows: [
     referenceTitle(
+      24,
+      "tv",
+      "بريكينغ باد",
+      "2008",
+      9.5,
+      "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
+      "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
+    ),
+    referenceTitle(
+      25,
+      "tv",
+      "أشياء غريبة",
+      "2016",
+      8.7,
+      "/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg",
+      "/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg",
+    ),
+    referenceTitle(
+      26,
+      "tv",
+      "بيت من ورق",
+      "2017",
+      8.2,
+      "/MoEKaPFHABtA1xKoOteirGaHl1.jpg",
+      "/MoEKaPFHABtA1xKoOteirGaHl1.jpg",
+    ),
+    referenceTitle(
+      27,
+      "tv",
+      "لعبة الحبار",
+      "2021",
+      8.0,
+      "/1QdXdRYfktUSONkl1oD5gc6Be0s.jpg",
+      "/1QdXdRYfktUSONkl1oD5gc6Be0s.jpg",
+    ),
+    referenceTitle(
       28,
       "tv",
       "الأخير منّا",
@@ -181,6 +217,43 @@ const referenceTrending = {
     ),
   ],
 };
+
+const englishReferenceTitles: Record<number, string> = {
+  1: "Dune",
+  2: "Interstellar",
+  3: "Oppenheimer",
+  4: "The Batman",
+  5: "Inception",
+  6: "The Dark Knight",
+  7: "Joker",
+  8: "The Matrix",
+  9: "Parasite",
+  10: "Whiplash",
+  11: "Blade Runner 2049",
+  12: "Avengers: Endgame",
+  24: "Breaking Bad",
+  25: "Stranger Things",
+  26: "Money Heist",
+  27: "Squid Game",
+  28: "The Last of Us",
+  29: "Better Call Saul",
+};
+
+function localizedReference(language: "ar-SA" | "en-US") {
+  if (language === "ar-SA") return referenceTrending;
+  const localize = (item: (typeof referenceTrending.movies)[number]) => {
+    const title = englishReferenceTitles[item.id] ?? item.title;
+    return {
+      ...item,
+      title,
+      tmdbUrl: `${TMDB_SITE_URL}/search?query=${encodeURIComponent(title)}`,
+    };
+  };
+  return {
+    movies: referenceTrending.movies.map(localize),
+    tvShows: referenceTrending.tvShows.map(localize),
+  };
+}
 
 function asString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -228,9 +301,13 @@ function normalizeResult(result: TmdbResult, mediaType: MediaType) {
   };
 }
 
-async function fetchTrending(mediaType: MediaType, token: string) {
+async function fetchTrending(
+  mediaType: MediaType,
+  token: string,
+  language: "ar-SA" | "en-US",
+) {
   const response = await fetch(
-    `${TMDB_API_BASE_URL}/trending/${mediaType}/week?language=ar-SA`,
+    `${TMDB_API_BASE_URL}/trending/${mediaType}/week?language=${language}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -254,18 +331,20 @@ async function fetchTrending(mediaType: MediaType, token: string) {
     .slice(0, 10);
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const requestedLanguage = new URL(request.url).searchParams.get("language");
+  const language = requestedLanguage === "en" ? "en-US" : "ar-SA";
   const token = process.env.TMDB_READ_ACCESS_TOKEN?.trim();
   if (!token) {
-    return NextResponse.json(referenceTrending, {
+    return NextResponse.json(localizedReference(language), {
       headers: { "Cache-Control": "public, s-maxage=3600" },
     });
   }
 
   try {
     const [movies, tvShows] = await Promise.all([
-      fetchTrending("movie", token),
-      fetchTrending("tv", token),
+      fetchTrending("movie", token, language),
+      fetchTrending("tv", token, language),
     ]);
 
     return NextResponse.json(
@@ -279,9 +358,8 @@ export async function GET() {
     );
   } catch (error) {
     console.error("Unable to load TMDB trending content", error);
-    return NextResponse.json(
-      { error: "Trending content is temporarily unavailable." },
-      { status: 502 },
-    );
+    return NextResponse.json(localizedReference(language), {
+      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400" },
+    });
   }
 }

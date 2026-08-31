@@ -9,6 +9,7 @@ import {
   useSiteLanguage,
 } from "@/components/site-chrome";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { CrystalAnimatedBackground } from "@/components/crystal-animated-background";
 
 export default function SubscriptionsPage() {
   const { language, setLanguage, direction } = useSiteLanguage();
@@ -27,8 +28,9 @@ export default function SubscriptionsPage() {
 
   const isArabic = language === "ar";
   return (
-    <main className="site-shell member-subscriptions" dir={direction}>
+    <main className="site-shell member-subscriptions crystal-animated-page" dir={direction}>
       <SiteHeader language={language} setLanguage={setLanguage} />
+      <CrystalAnimatedBackground />
       {signedIn === false ? (
         <section className="page-content dashboard-empty subscription-auth-gate">
           <span>{isArabic ? "الاشتراكات" : "SUBSCRIPTIONS"}</span>

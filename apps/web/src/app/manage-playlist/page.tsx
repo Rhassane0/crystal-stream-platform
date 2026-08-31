@@ -9,6 +9,7 @@ import {
   useSiteLanguage,
 } from "@/components/site-chrome";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { CrystalAnimatedBackground } from "@/components/crystal-animated-background";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
 type SessionStatus = "loading" | "signedOut" | "signedIn";
@@ -240,8 +241,9 @@ export default function ManageDevicePage() {
   }
 
   return (
-    <main className="site-shell" dir={direction}>
+    <main className="site-shell crystal-animated-page crystal-reference-page" dir={direction}>
       <SiteHeader language={language} setLanguage={setLanguage} />
+      <CrystalAnimatedBackground />
       <PageIntro
         eyebrow={copy.eyebrow}
         title={copy.title}

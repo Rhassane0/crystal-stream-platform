@@ -7,6 +7,7 @@ import {
   SiteHeader,
   useSiteLanguage,
 } from "@/components/site-chrome";
+import { CrystalAnimatedBackground } from "@/components/crystal-animated-background";
 
 const content = {
   ar: {
@@ -75,8 +76,9 @@ export default function SupportPage() {
   const { language, setLanguage, direction } = useSiteLanguage();
   const text = content[language];
   return (
-    <main className="site-shell" dir={direction}>
+    <main className="site-shell crystal-animated-page crystal-reference-page" dir={direction}>
       <SiteHeader language={language} setLanguage={setLanguage} />
+      <CrystalAnimatedBackground />
       <PageIntro
         eyebrow={text.eyebrow}
         title={text.title}
@@ -84,7 +86,7 @@ export default function SupportPage() {
       />
       <section className="page-content faq-list">
         {text.faqs.map(([question, answer], index) => (
-          <details key={question} open={index === 0}>
+          <details key={question}>
             <summary>
               <span>0{index + 1}</span>
               {question}
