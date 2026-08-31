@@ -709,7 +709,8 @@ html[dir="ltr"] .tv-frame {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
+  text-align: center;
   min-height: 640px;
   padding: 48px 38px 38px;
   border: 1px solid rgba(26, 48, 80, 0.95);
@@ -902,7 +903,7 @@ html[dir="ltr"] .tv-frame {
   color: #070e1a;
   background: linear-gradient(135deg, #e8c97a 0%, #c5a059 60%, #b08f4a 100%);
   box-shadow: 0 16px 42px -10px rgba(197, 160, 89, 0.62), 0 4px 0 #8a6d35, inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  text-align: right;
+  text-align: center;
   overflow: hidden;
   transition: transform 0.25s ease, box-shadow 0.25s ease, filter 0.25s ease;
   font-family: var(--font-display), sans-serif;
@@ -918,6 +919,7 @@ html[dir="ltr"] .tv-frame {
 .downloads-button-inner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 15px;
   padding: 20px 26px;
   position: relative;
@@ -945,7 +947,8 @@ html[dir="ltr"] .tv-frame {
 .downloads-button-copy {
   display: grid;
   gap: 3px;
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
 }
 .downloads-button-title {
   font-size: 18px;
@@ -1398,12 +1401,21 @@ html[dir="ltr"] .tv-frame {
   align-items: center;
   gap: 20px;
   border-radius: 20px;
-  background: var(--cream);
-  color: #172031;
+  border: 1px solid rgba(197, 160, 89, 0.38);
+  background:
+    radial-gradient(circle at 88% 20%, rgba(197, 160, 89, 0.14), transparent 34%),
+    linear-gradient(145deg, rgba(15, 31, 53, 0.96), rgba(8, 19, 35, 0.96));
+  color: #f7f2e7;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(16px);
 }
 .support-cta h2 {
   margin: 0;
+  color: #f8fafc;
   font-size: 22px;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.28);
 }
 .legal-copy {
   max-width: 900px;
@@ -1538,39 +1550,60 @@ html[dir="ltr"] .tv-frame {
 footer {
   width: min(1150px, calc(100% - 48px));
   margin: 90px auto 0;
-  padding: 36px 0;
-  display: grid;
-  grid-template-columns: 1fr auto auto;
+  padding: 44px 24px 38px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 35px;
+  justify-content: center;
+  gap: 22px;
   border-top: 1px solid var(--line);
   color: var(--muted);
+  text-align: center;
+  font-family: var(--font-body), sans-serif;
+}
+.footer-brand {
+  justify-content: center;
+  text-align: center;
 }
 .footer-brand img {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
 }
 .footer-brand strong {
   display: block;
   color: white;
   font-family: var(--font-latin);
-  font-size: 13px;
-  letter-spacing: 0.1em;
+  font-size: 15px;
+  letter-spacing: 0.14em;
 }
 .footer-brand small {
-  font-size: 8px;
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
 }
 .footer-links {
   display: flex;
-  gap: 20px;
-  font-size: 9px;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3vw, 34px);
+  font-family: var(--font-display), sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+.footer-links a {
+  transition: color 0.2s ease, transform 0.2s ease;
 }
 .footer-links a:hover {
   color: var(--gold);
+  transform: translateY(-2px);
 }
 footer > small {
-  font-size: 8px;
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
 }
 
 @media (max-width: 1000px) {
@@ -1735,7 +1768,7 @@ footer > small {
     padding: 40px 24px 32px;
   }
   .downloads-button {
-    text-align: start;
+    text-align: center;
   }
   .downloads-safety {
     width: min(100%, calc(100% - 28px));
@@ -2036,6 +2069,9 @@ footer > small {
 }
 footer {
   position: relative;
+}
+.downloads-page footer {
+  z-index: 1;
 }
 @media (max-width: 1000px) {
   .topbar {

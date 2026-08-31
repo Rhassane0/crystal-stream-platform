@@ -1,10 +1,41 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { SiteHeader, useSiteLanguage } from "@/components/site-chrome";
+import { SiteFooter, SiteHeader, useSiteLanguage } from "@/components/site-chrome";
 
 const androidDownloadBaseUrl =
   "https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads";
+
+const downloadsCopy = {
+  ar: {
+    badge: "CRYSTAL PLAYER — تحميل مباشر وآمن",
+    title: "حمّل تطبيق",
+    description: "اختر نسخة جهازك — التحميل مباشر من سيرفراتنا الرسمية، بلا متجرات وبلا تتبع.",
+    mobileDescription: "هاتف • تابلت — Android 7+",
+    tvDescription: "TV Box • Smart TV • Fire Stick",
+    iosDescription: "iPhone • iPad — قريباً",
+    appleTvDescription: "Apple TV 4K • tvOS — قريباً",
+    download: "تحميل التطبيق",
+    comingSoon: "قريباً",
+    safeDownload: "تحميل آمن من سيرفراتنا",
+    noPermissions: "بلا إذنات غير ضرورية",
+    automaticUpdates: "تحديث تلقائي داخل التطبيق",
+  },
+  en: {
+    badge: "CRYSTAL PLAYER — DIRECT & SECURE DOWNLOAD",
+    title: "Download the app",
+    description: "Choose your device edition — download directly from our official servers, with no stores and no tracking.",
+    mobileDescription: "Phone • Tablet — Android 7+",
+    tvDescription: "TV Box • Smart TV • Fire Stick",
+    iosDescription: "iPhone • iPad — Coming soon",
+    appleTvDescription: "Apple TV 4K • tvOS — Coming soon",
+    download: "Download app",
+    comingSoon: "Coming soon",
+    safeDownload: "Secure download from our servers",
+    noPermissions: "No unnecessary permissions",
+    automaticUpdates: "Automatic in-app updates",
+  },
+} as const;
 
 function DownloadIconFrame({
   kind,
@@ -76,6 +107,7 @@ function DownloadIconFrame({
 
 export default function DownloadsPage() {
   const { language, setLanguage, direction } = useSiteLanguage();
+  const copy = downloadsCopy[language];
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -154,21 +186,20 @@ export default function DownloadsPage() {
       <section className="downloads-hero">
         <div className="downloads-badge disp">
           <span className="downloads-badge-dot" />
-          CRYSTAL PLAYER — تحميل مباشر وآمن
+          {copy.badge}
         </div>
         <h1 className="disp">
-          حمّل تطبيق
+          {copy.title}
           <br />
           <span>Crystal Stream</span>
         </h1>
         <p className="disp">
-          اختر نسخة جهازك — التحميل مباشر من سيرفراتنا الرسمية، بلا متجرات وبلا
-          تتبع.
+          {copy.description}
         </p>
       </section>
 
       <section className="downloads-grid" style={{ direction: "ltr" }}>
-        <article className="downloads-card mobile group" dir="rtl" onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
+        <article className="downloads-card mobile group" dir={direction} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
           <div
             className="downloads-card-glow"
             style={{ background: "#46D369" }}
@@ -179,7 +210,7 @@ export default function DownloadsPage() {
           </span>
           <DownloadIconFrame kind="mobile" />
           <h2>Android Mobile</h2>
-          <p>هاتف • تابلت — Android 7+</p>
+          <p>{copy.mobileDescription}</p>
           <div className="downloads-chip-row">
             <span className="downloads-chip downloads-chip-gold">
               <svg viewBox="0 0 24 24" fill="none">
@@ -245,7 +276,7 @@ export default function DownloadsPage() {
                 </svg>
               </div>
               <div className="downloads-button-copy">
-                <span className="downloads-button-title">تحميل التطبيق</span>
+                <span className="downloads-button-title">{copy.download}</span>
                 <span className="downloads-button-subtitle">
                   Android Mobile — 16.2 MB
                 </span>
@@ -269,7 +300,7 @@ export default function DownloadsPage() {
           </div>
         </article>
 
-        <article className="downloads-card tv group" dir="rtl" onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
+        <article className="downloads-card tv group" dir={direction} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
           <div
             className="downloads-card-glow"
             style={{ background: "#4FD8E8" }}
@@ -280,7 +311,7 @@ export default function DownloadsPage() {
           </span>
           <DownloadIconFrame kind="tv" />
           <h2>Android TV</h2>
-          <p>TV Box • Smart TV • Fire Stick</p>
+          <p>{copy.tvDescription}</p>
           <div className="downloads-chip-row">
             <span className="downloads-chip downloads-chip-gold">
               <svg viewBox="0 0 24 24" fill="none">
@@ -346,7 +377,7 @@ export default function DownloadsPage() {
                 </svg>
               </div>
               <div className="downloads-button-copy">
-                <span className="downloads-button-title">تحميل التطبيق</span>
+                <span className="downloads-button-title">{copy.download}</span>
                 <span className="downloads-button-subtitle">
                   Android TV — 20.2 MB
                 </span>
@@ -370,12 +401,12 @@ export default function DownloadsPage() {
           </div>
         </article>
 
-        <article className="downloads-card coming-soon group" dir="rtl" onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
+        <article className="downloads-card coming-soon group" dir={direction} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
           <div className="downloads-card-glow" style={{ background: "#8CA3C0" }} />
           <span className="downloads-card-tag"><i />IOS EDITION</span>
           <DownloadIconFrame kind="mobile" />
           <h2>iOS</h2>
-          <p>iPhone • iPad — Coming soon</p>
+          <p>{copy.iosDescription}</p>
           <div className="downloads-chip-row">
             <span className="downloads-chip downloads-chip-dim">APP STORE</span>
             <span className="downloads-chip downloads-chip-dim">COMING SOON</span>
@@ -389,7 +420,7 @@ export default function DownloadsPage() {
                 </svg>
               </div>
               <div className="downloads-button-copy">
-                <span className="downloads-button-title">Coming soon</span>
+                <span className="downloads-button-title">{copy.comingSoon}</span>
                 <span className="downloads-button-subtitle">iOS edition</span>
               </div>
             </div>
@@ -397,12 +428,12 @@ export default function DownloadsPage() {
           <div className="downloads-mini"><span><i className="downloads-mini-ic">•</i>iPhone</span><span><i className="downloads-mini-ic">•</i>iPad</span></div>
         </article>
 
-        <article className="downloads-card coming-soon apple-tv group" dir="rtl" onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
+        <article className="downloads-card coming-soon apple-tv group" dir={direction} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave}>
           <div className="downloads-card-glow" style={{ background: "#6b8cff" }} />
           <span className="downloads-card-tag"><i />APPLE TV</span>
           <DownloadIconFrame kind="tv" />
           <h2>Apple TV</h2>
-          <p>Apple TV 4K • tvOS — Coming soon</p>
+          <p>{copy.appleTvDescription}</p>
           <div className="downloads-chip-row">
             <span className="downloads-chip downloads-chip-dim">TVOS</span>
             <span className="downloads-chip downloads-chip-dim">COMING SOON</span>
@@ -411,7 +442,7 @@ export default function DownloadsPage() {
             <div className="downloads-button-inner">
               <div className="downloads-button-icon"><span className="downloads-ios-mark"></span></div>
               <div className="downloads-button-copy">
-                <span className="downloads-button-title">Coming soon</span>
+                <span className="downloads-button-title">{copy.comingSoon}</span>
                 <span className="downloads-button-subtitle">Apple TV edition</span>
               </div>
             </div>
@@ -426,22 +457,24 @@ export default function DownloadsPage() {
             <path d="M12 2l8 3.5v5.5c0 4.5-3.4 8.6-8 10.5-4.6-1.9-8-6-8-10.5V5.5L12 2z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
             <path d="M8.5 11.5l2.5 2.5 4.5-4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          تحميل آمن من سيرفراتنا
+          {copy.safeDownload}
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
             <path d="M8.5 12.5l2.5 2.5 4.5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          بلا إذنات غير ضرورية
+          {copy.noPermissions}
         </span>
         <span>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M20 12a8 8 0 11-2.34-5.66M20 4v5h-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          تحديث تلقائي داخل التطبيق
+          {copy.automaticUpdates}
         </span>
       </section>
+
+      <SiteFooter language={language} />
 
       <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
         <defs>
