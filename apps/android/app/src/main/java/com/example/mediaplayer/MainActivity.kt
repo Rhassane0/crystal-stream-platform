@@ -192,11 +192,6 @@ class MainActivity : ComponentActivity() {
         ViewGroup.LayoutParams.MATCH_PARENT,
       )
       setBackgroundColor(Color.rgb(7, 14, 26))
-      // Low-memory PowerVR devices (including Samsung A04 variants) can leave
-      // a hardware-composited WebView layer blank after the catalog mounts.
-      // Keep the HTML shell on the reliable software path; Media3 video uses
-      // its separate native SurfaceView and remains hardware accelerated.
-      setLayerType(View.LAYER_TYPE_SOFTWARE, null)
       settings.javaScriptEnabled = true
       settings.domStorageEnabled = true
       settings.allowFileAccess = true
