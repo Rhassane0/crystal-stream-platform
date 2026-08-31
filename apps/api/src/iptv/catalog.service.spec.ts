@@ -4,6 +4,50 @@ import { CredentialVaultService } from './credential-vault.service';
 import { CredentialCryptoService } from './security/credential-crypto.service';
 
 describe('CatalogService', () => {
+  it('loads a selected managed Xtream category without rebuilding the full catalog', async () => {
+    const credential = {
+      type: 'xtream' as const,
+      host: 'https://provider.example',
+      username: 'catalog-user',
+      password: 'catalog-password',
+    };
+    const vault = { open: jest.fn().mockReturnValue(credential) };
+    const database = {
+      query: jest.fn().mockResolvedValue({
+        rows: [{
+          encrypted_payload_ciphertext: Buffer.alloc(1),
+          encrypted_payload_iv: Buffer.alloc(1),
+          encrypted_payload_auth_tag: Buffer.alloc(1),
+          encryption_key_version: 1,
+          source_type: 'xtream',
+          metadata: {},
+        }],
+      }),
+    };
+    const page = { provider: 'xtream', items: [], total: 0 };
+    const xtream = {
+      fetchCatalog: jest.fn(),
+      fetchCatalogPage: jest.fn().mockResolvedValue(page),
+    };
+    const service = new CatalogService(
+      database as never,
+      vault as never,
+      xtream as never,
+      { fetchCatalog: jest.fn() } as never,
+      { getFresh: jest.fn() } as never,
+    );
+    const session = {
+      accountId: '10000000-0000-4000-8000-000000000001',
+      deviceId: '30000000-0000-4000-8000-000000000001',
+      subscriptionId: '20000000-0000-4000-8000-000000000001',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+
+    await expect(service.getCatalogPage(session, 'live', 'sports', 0, 100)).resolves.toBe(page);
+    expect(xtream.fetchCatalogPage).toHaveBeenCalledWith(credential, 'live', 'sports', 0, 100);
+    expect(xtream.fetchCatalog).not.toHaveBeenCalled();
+  });
+
   it('scopes catalog credentials to the player session subscription and user', async () => {
     const crypto = new CredentialCryptoService(
       new ConfigService({

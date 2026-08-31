@@ -233,6 +233,15 @@ export class IptvController {
     @Req() request: PlayerAuthenticatedRequest,
     @Query() query: IptvCatalogQueryDto,
   ) {
+    if (query.kind && query.categoryId && !query.search) {
+      return this.catalog.getCatalogPage(
+        request.playerSession!,
+        query.kind,
+        query.categoryId,
+        query.offset,
+        query.limit,
+      );
+    }
     const catalog = await this.catalog.getCatalog(request.playerSession!);
     const search = this.normalizeSearch(query.search);
     const kinds = query.kind

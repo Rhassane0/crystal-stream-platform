@@ -40,6 +40,47 @@ export class CatalogService {
     throw new NotFoundException('Catalog refresh is already in progress');
   }
 
+  async getCatalogPage(
+    session: PlayerSession,
+    kind: CatalogSnapshot['items'][number]['kind'],
+    categoryId: string,
+    offset: number,
+    limit: number,
+  ): Promise<CatalogSnapshot> {
+    const credential = await this.loadCredential(session);
+    const xtreamCredential =
+      credential?.type === 'm3u'
+        ? xtreamCredentialFromM3u(credential)
+        : credential?.type === 'xtream'
+          ? credential
+          : undefined;
+    if (xtreamCredential) {
+      return this.xtream.fetchCatalogPage(
+        xtreamCredential,
+        kind,
+        categoryId,
+        offset,
+        limit,
+      );
+    }
+
+    const catalog = await this.getCatalog(session);
+    const matching = catalog.items.filter(
+      (item) => item.kind === kind && item.categoryId === categoryId,
+    );
+    return {
+      ...catalog,
+      categories: catalog.categories.filter(
+        (category) => category.kind === kind && category.id === categoryId,
+      ),
+      items: matching.slice(offset, offset + limit),
+      offset,
+      limit,
+      total: matching.length,
+      hasMore: offset + limit < matching.length,
+    };
+  }
+
   async refreshCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const credential = await this.loadCredential(session);
     try {

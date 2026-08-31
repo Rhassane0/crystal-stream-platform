@@ -241,14 +241,15 @@ class MainActivity : ComponentActivity() {
     }
     playerTitleView = TextView(this).apply {
       setTextColor(Color.WHITE)
-      textSize = 16f
-      setTypeface(typeface, android.graphics.Typeface.BOLD)
+      textSize = 17f
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }
     playerGuideView = TextView(this).apply {
       setTextColor(Color.rgb(174, 192, 214))
-      textSize = 11f
+      textSize = 10.5f
+      typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
       maxLines = 2
       ellipsize = TextUtils.TruncateAt.END
       setLineSpacing(0f, 1.08f)
@@ -259,6 +260,7 @@ class MainActivity : ComponentActivity() {
       textSize = 9f
       letterSpacing = .12f
       setTextColor(Color.rgb(232, 201, 122))
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       setPadding(0, dp(6), 0, 0)
     }
     val playerInfoColumn = LinearLayout(this).apply {
@@ -294,17 +296,17 @@ class MainActivity : ComponentActivity() {
       addView(playerInfoColumn)
       addView(playerCloseButton)
     }
-    playerFavoriteButton = createPlayerActionButton("☆ Save") { toggleCurrentFavorite() }
-    playerAudioButton = createPlayerActionButton("♫ Audio") { showTrackDialog(C.TRACK_TYPE_AUDIO) }
-    playerSubtitleButton = createPlayerActionButton("CC Subs") { showTrackDialog(C.TRACK_TYPE_TEXT) }
-    playerAspectButton = createPlayerActionButton("Fit") { cycleResizeMode() }
+    playerFavoriteButton = createPlayerActionButton("☆\nSAVE") { toggleCurrentFavorite() }
+    playerAudioButton = createPlayerActionButton("♪\nAUDIO") { showTrackDialog(C.TRACK_TYPE_AUDIO) }
+    playerSubtitleButton = createPlayerActionButton("CC\nSUBTITLES") { showTrackDialog(C.TRACK_TYPE_TEXT) }
+    playerAspectButton = createPlayerActionButton("⛶\nFIT") { cycleResizeMode() }
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
-      setPadding(0, dp(10), 0, 0)
+      setPadding(0, dp(12), 0, 0)
       listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton).forEach { button ->
-        button.layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-          setMargins(dp(2), 0, dp(2), 0)
+        button.layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+          setMargins(dp(3), 0, dp(3), 0)
         }
       }
       addView(playerFavoriteButton)
@@ -332,8 +334,8 @@ class MainActivity : ComponentActivity() {
     }
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(14), dp(12), dp(12), dp(10))
-      background = playerPanelBackground(0xED091727.toInt(), 0x70C5A059)
+      setPadding(dp(16), dp(14), dp(14), dp(13))
+      background = playerPanelBackground(0xF20A1728.toInt(), 0x88C5A059.toInt())
       addView(playerHeader)
       addView(playerFeatureBar)
       addView(playerErrorRow)
@@ -853,8 +855,9 @@ class MainActivity : ComponentActivity() {
   private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
     GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
-      cornerRadius = dp(13).toFloat()
-      setColor(fillColor)
+      cornerRadius = dp(18).toFloat()
+      colors = intArrayOf(fillColor, 0xF2112842.toInt())
+      orientation = GradientDrawable.Orientation.TL_BR
       setStroke(dp(1), strokeColor)
     }
 
@@ -862,13 +865,16 @@ class MainActivity : ComponentActivity() {
     Button(this).apply {
       text = label
       isAllCaps = false
-      textSize = 10f
-      setTextColor(Color.rgb(232, 201, 122))
+      textSize = 8.5f
+      gravity = Gravity.CENTER
+      setLineSpacing(dp(2).toFloat(), 1f)
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      setTextColor(Color.rgb(240, 220, 160))
       minWidth = 0
       minHeight = dp(38)
-      setPadding(dp(11), 0, dp(11), 0)
+      setPadding(dp(5), dp(5), dp(5), dp(5))
       backgroundTintList = null
-      background = playerPanelBackground(0xE611263D.toInt(), 0x5AC5A059)
+      background = playerPanelBackground(0xEE10243B.toInt(), 0x66C5A059)
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT,
         dp(38),
@@ -1039,7 +1045,7 @@ class MainActivity : ComponentActivity() {
 
   private fun updateFavoriteButton() {
     val selected = currentPlaybackId?.let { it in favoriteIds() } == true
-    playerFavoriteButton.text = if (selected) "★ Saved" else "☆ Save"
+    playerFavoriteButton.text = if (selected) "★\nSAVED" else "☆\nSAVE"
   }
 
   private fun notifyFavoriteChanged(itemId: String) {
@@ -1055,10 +1061,10 @@ class MainActivity : ComponentActivity() {
     if (!::playerAudioButton.isInitialized || !::playerSubtitleButton.isInitialized) return
     val hasAudio = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
     val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-    playerAudioButton.text = "♫ Audio"
+    playerAudioButton.text = "♪\nAUDIO"
     playerAudioButton.isEnabled = hasAudio
     playerAudioButton.alpha = if (hasAudio) 1f else .45f
-    playerSubtitleButton.text = "CC Subs"
+    playerSubtitleButton.text = "CC\nSUBTITLES"
     playerSubtitleButton.isEnabled = hasText
     playerSubtitleButton.alpha = if (hasText) 1f else .45f
   }
@@ -1118,10 +1124,10 @@ class MainActivity : ComponentActivity() {
       AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
       AspectRatioFrameLayout.RESIZE_MODE_FILL,
     )
-    val labels = arrayOf("Fit", "Zoom", "Fill")
+    val labels = arrayOf("FIT", "ZOOM", "FILL")
     playerResizeModeIndex = (playerResizeModeIndex + 1) % modes.size
     playerView.resizeMode = modes[playerResizeModeIndex]
-    playerAspectButton.text = labels[playerResizeModeIndex]
+    playerAspectButton.text = "⛶\n${labels[playerResizeModeIndex]}"
   }
 
   private fun resumePosition(itemId: String, kind: String?): Long {

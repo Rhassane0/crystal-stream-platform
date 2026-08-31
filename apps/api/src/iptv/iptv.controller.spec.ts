@@ -19,7 +19,11 @@ describe('IptvController debug preview', () => {
       },
     ],
   };
-  const catalog = { getCatalog: jest.fn(), getSeriesDetail: jest.fn() };
+  const catalog = {
+    getCatalog: jest.fn(),
+    getCatalogPage: jest.fn(),
+    getSeriesDetail: jest.fn(),
+  };
   const xtream = {
     fetchPreviewCatalog: jest.fn(() => Promise.resolve(snapshot)),
     fetchCatalogPage: jest.fn(() => Promise.resolve(snapshot)),
@@ -238,6 +242,33 @@ describe('IptvController debug preview', () => {
       { id: 'live-1', name: 'Live', kind: 'live' },
       { id: 'live-2', name: 'Sports', kind: 'live' },
     ]);
+  });
+
+  it('uses provider-native paging when a managed category is selected', async () => {
+    catalog.getCatalogPage.mockResolvedValue({
+      ...snapshot,
+      offset: 0,
+      limit: 100,
+      total: 1,
+      hasMore: false,
+    });
+
+    const result = await controller.getCatalog({ playerSession: {} } as never, {
+      kind: 'live',
+      categoryId: 'live-1',
+      offset: 0,
+      limit: 100,
+    });
+
+    expect(catalog.getCatalogPage).toHaveBeenCalledWith(
+      {},
+      'live',
+      'live-1',
+      0,
+      100,
+    );
+    expect(catalog.getCatalog).not.toHaveBeenCalled();
+    expect(result.total).toBe(1);
   });
 
   it('searches titles and metadata before applying the bounded page', async () => {
