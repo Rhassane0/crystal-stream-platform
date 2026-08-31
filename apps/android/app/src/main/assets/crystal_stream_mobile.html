@@ -47,9 +47,10 @@
         .app-hero-gr{background:linear-gradient(to top,#070E1A 5%,transparent 60%,rgba(7,14,26,.8) 100%)}
         
         /* CARDS */
-        .row-card{width:112px;height:172px;border-radius:8px;overflow:hidden;position:relative;flex-shrink:0;border:1px solid #1A3050;transition:transform .12s;contain:content}
+        .row-card{width:106px;height:158px;border-radius:14px;overflow:hidden;position:relative;flex-shrink:0;border:1px solid #1A3050;transition:transform .12s;contain:content;background:#0B192B}
         .row-card:active{transform:scale(0.95)}
-        .row-card img{width:100%;height:100%;object-fit:cover}
+        .row-card img{width:100%;height:100%;object-fit:cover;background:#0B192B}
+        .catalog-card-copy{min-width:0;width:100%;padding-top:22px}.catalog-card-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#fff;font-size:10px;font-weight:800;line-height:1.3;text-shadow:0 1px 5px #000}.catalog-card-meta{margin-top:4px;color:#9CB0C9;font:700 7px/1.2 'Inter',sans-serif;letter-spacing:.05em}.quality-badge{position:absolute;top:8px;left:8px;z-index:4;padding:4px 6px;border:1px solid rgba(156,176,201,.32);border-radius:7px;color:#D8E3EF;background:rgba(7,14,26,.82);font:800 7px/1 'Inter',sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2)}.quality-badge.ultra{border-color:rgba(232,201,122,.65);color:#070E1A;background:linear-gradient(135deg,#F0DCA0,#C5A059)}
         
         /* BOTTOM NAV */
         .bot-nav{position:absolute;bottom:0;left:0;right:0;height:75px;background:#091525;border-top:1px solid rgba(26,48,80,.7);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;z-index:40}
@@ -61,14 +62,14 @@
         /* GLASS */
         .glass-btn{background:rgba(13,29,51,.88);border:1px solid rgba(255,255,255,.1)}
 
-        .catalog-group{margin-bottom:28px}.catalog-group-title{display:flex;align-items:center;justify-content:space-between;padding:0 20px;margin-bottom:10px;font-size:15px;font-weight:800;color:#fff}.catalog-group-count{color:#7B93B0;font-size:10px;font-weight:500}.catalog-empty{margin:0 20px;padding:24px 16px;border:1px dashed #243D5C;border-radius:14px;color:#7B93B0;text-align:center;font-size:12px}
+        .catalog-group{margin-bottom:24px}.catalog-group-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:0 20px;margin-bottom:10px;font-size:13px;font-weight:800;color:#fff}.catalog-group-title>span:first-child{min-width:0;overflow-wrap:anywhere;line-height:1.35}.catalog-group-count{display:flex;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;color:#7B93B0;font-size:9px;font-weight:500}.catalog-empty{margin:0 20px;padding:24px 16px;border:1px dashed #243D5C;border-radius:14px;color:#7B93B0;text-align:center;font-size:12px}
 
         /* PROVIDER PACKAGE LIBRARY */
-        .library-toolbar{position:relative;margin:10px 20px 0;padding:15px;border:1px solid rgba(197,160,89,.28);border-radius:18px;background:linear-gradient(135deg,rgba(16,35,59,.96),rgba(9,21,37,.96));overflow:hidden}
+        .library-toolbar{position:relative;margin:10px 16px 0;padding:16px;border:1px solid rgba(197,160,89,.34);border-radius:20px;background:radial-gradient(circle at 0 0,rgba(197,160,89,.14),transparent 42%),linear-gradient(135deg,rgba(16,35,59,.98),rgba(9,21,37,.98));overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.2)}
         .library-toolbar::before{content:"";position:absolute;width:120px;height:120px;top:-72px;left:-35px;border-radius:50%;background:rgba(197,160,89,.12);box-shadow:0 0 45px rgba(197,160,89,.14)}
-        .library-stat{min-width:72px;padding:8px 10px;border:1px solid rgba(36,61,92,.85);border-radius:11px;background:#091727;text-align:center}
+        .library-stat{flex:1;min-width:0;padding:9px 7px;border:1px solid rgba(36,61,92,.85);border-radius:11px;background:#091727;text-align:center}
         .library-stat strong{display:block;color:#fff;font:800 16px/1 'Inter',sans-serif}.library-stat span{display:block;margin-top:5px;color:#7B93B0;font-size:8px;letter-spacing:.08em;text-transform:uppercase}
-        .library-open{position:relative;width:100%;margin-top:12px;padding:11px 13px;border:1px solid rgba(197,160,89,.5);border-radius:12px;background:linear-gradient(90deg,rgba(197,160,89,.17),rgba(42,80,130,.17));color:#E8C97A;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:space-between}
+        .library-open{position:relative;width:100%;margin-top:12px;padding:13px 14px;border:1px solid rgba(197,160,89,.62);border-radius:13px;background:linear-gradient(90deg,#D9B969,#B99143);color:#07111F;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 22px rgba(197,160,89,.16)}
         .package-browser{position:absolute;inset:0;z-index:85;display:none;flex-direction:column;background:#070E1A;opacity:0;visibility:hidden;transform:translateY(18px)}
         .package-browser.active{display:flex;opacity:1;visibility:visible;transform:translateY(0)}
         .package-browser-head{padding:42px 18px 14px;border-bottom:1px solid #1A3050;background:linear-gradient(180deg,#0D1D33,#091525)}
@@ -264,8 +265,8 @@
                     
                     <div class="absolute bottom-4 left-0 right-0 px-5 z-20 text-center">
                         <div class="flex justify-center gap-2 mb-3">
-                            <span class="px-2 py-0.5 bg-cs-gold/20 text-cs-gold border border-cs-gold/40 text-[9px] font-bold rounded">4K</span>
-                            <span class="px-2 py-0.5 bg-black/40 text-white border border-white/20 text-[9px] font-bold rounded">HDR 10+</span>
+                            <span id="hero-quality" class="px-2 py-0.5 bg-cs-gold/20 text-cs-gold border border-cs-gold/40 text-[9px] font-bold rounded">HD</span>
+                            <span id="hero-hdr" class="hidden px-2 py-0.5 bg-black/40 text-white border border-white/20 text-[9px] font-bold rounded">HDR</span>
                         </div>
                         <h1 id="hero-title" class="text-3xl font-bold text-white mb-3" style="text-shadow: 0 2px 10px rgba(0,0,0,.8)">ظلال المدينة</h1>
                         <div class="flex items-center justify-center gap-2 text-[10px] text-cs-mut mb-4">
@@ -333,7 +334,8 @@
                     </div>
                     <div class="relative flex gap-2 mt-3">
                         <div class="library-stat"><strong id="package-category-total">0</strong><span>packages</span></div>
-                        <div class="library-stat"><strong id="package-loaded-total">0</strong><span>loaded</span></div>
+                        <div class="library-stat"><strong id="package-provider-total">0</strong><span>all items</span></div>
+                        <div class="library-stat"><strong id="package-loaded-total">0</strong><span>preview</span></div>
                     </div>
                     <label class="catalog-search">
                         <span class="iconify text-cs-gold" data-icon="solar:magnifer-linear" data-width="16">⌕</span>
@@ -341,7 +343,7 @@
                     </label>
                     <p id="catalog-search-state" class="catalog-search-state"></p>
                     <button id="package-open-button" type="button" class="library-open" onclick="openPackageBrowser()">
-                        <span>Browse and search every package</span>
+                        <span>Open complete package index</span>
                         <span class="iconify" data-icon="solar:alt-arrow-left-linear" data-width="16">←</span>
                     </button>
                 </section>
@@ -821,8 +823,8 @@
         resetCatalogSearch();
         updateHomeHero(catalog.items.filter(item => item.kind === 'vod' || item.kind === 'series'));
         renderCurrentSection();
-        setCatalogCount(catalog.items.length);
-        onPlaylistLoadState('success', `Loaded ${catalog.items.length} playlist items.`);
+        setCatalogCount(Number(catalog.total) || catalog.items.length);
+        onPlaylistLoadState('success', `Indexed ${(catalog.categories || []).length.toLocaleString()} packages • ${catalog.items.length.toLocaleString()} preview items ready.`);
         onSessionActive();
     };
 
@@ -971,6 +973,9 @@
         if (!first) return;
         const image = document.getElementById('hero-image');
         const title = document.getElementById('hero-title');
+        const quality = catalogQuality(first);
+        const qualityBadge = document.getElementById('hero-quality');
+        const hdrBadge = document.getElementById('hero-hdr');
         if (image) {
             image.src = first.logoUrl || mockImages[0];
             image.onerror = () => {
@@ -979,6 +984,8 @@
             };
         }
         if (title) title.textContent = first.title;
+        if (qualityBadge) qualityBadge.textContent = quality;
+        if (hdrBadge) hdrBadge.classList.toggle('hidden', !/(?:^|\W)(?:HDR10?\+?|DOLBY\s*VISION)(?:\W|$)/i.test(first.title || ''));
     }
 
     function renderSettingsPanel() {
@@ -1039,6 +1046,14 @@
             button.addEventListener('click', () => selectCatalogCategory(category.id ? category : null));
             container.appendChild(button);
         });
+        if ((categories || []).length > visibleCategories.length) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.textContent = `+${((categories || []).length - visibleCategories.length).toLocaleString()} packages`;
+            more.className = 'bg-cs-gold/15 text-cs-gold border border-cs-gold/40 px-4 py-1.5 rounded-full text-xs font-bold flex-shrink-0';
+            more.addEventListener('click', openPackageBrowser);
+            container.appendChild(more);
+        }
     }
 
     function updatePackageToolbar(categories, items) {
@@ -1050,8 +1065,9 @@
         const labels = { live: 'LIVE TV INDEX', vod: 'MOVIE INDEX', series: 'SERIES INDEX' };
         document.getElementById('package-kind-label').textContent = labels[kind] || 'PROVIDER INDEX';
         document.getElementById('package-category-total').textContent = categories.length.toLocaleString();
+        document.getElementById('package-provider-total').textContent = (Number(providerCatalog.total) || items.length).toLocaleString();
         document.getElementById('package-loaded-total').textContent = items.length.toLocaleString();
-        document.getElementById('package-open-button').firstElementChild.textContent = `Browse all ${categories.length.toLocaleString()} packages`;
+        document.getElementById('package-open-button').firstElementChild.textContent = `Open all ${categories.length.toLocaleString()} packages`;
     }
 
     function packageDisplayName(value) {
@@ -1125,6 +1141,7 @@
         packageSearchQuery = '';
         const input = document.getElementById('package-search-input');
         input.value = '';
+        document.getElementById('package-list').scrollTop = 0;
         document.getElementById('package-browser-title').textContent = sectionContent[currentSection].title;
         document.getElementById('package-browser').classList.add('active');
         renderPackageBrowser();
@@ -1204,7 +1221,7 @@
             list.innerHTML = '<p class="catalog-empty mt-5">No provider package matches this search.</p>';
         }
         document.getElementById('package-browser-total').textContent = source.length.toLocaleString();
-        document.getElementById('package-result-summary').textContent = `${filtered.length.toLocaleString()} packages • showing ${visible.length.toLocaleString()}`;
+        document.getElementById('package-result-summary').textContent = `${visible.length.toLocaleString()} of ${filtered.length.toLocaleString()} packages shown`;
         const more = document.getElementById('package-more');
         more.classList.toggle('hidden', visible.length >= filtered.length);
         more.textContent = `Show next ${Math.min(60, filtered.length - visible.length).toLocaleString()} packages`;
@@ -1348,6 +1365,14 @@
             renderedGroups += 1;
             if (renderedGroups >= 18) break;
         }
+        if (grouped.size > renderedGroups) {
+            const morePackages = document.createElement('button');
+            morePackages.type = 'button';
+            morePackages.className = 'library-open mx-5 mb-7';
+            morePackages.innerHTML = `<span>Browse the remaining ${(grouped.size - renderedGroups).toLocaleString()} loaded groups and every provider package</span><span aria-hidden="true">+</span>`;
+            morePackages.addEventListener('click', openPackageBrowser);
+            groups.appendChild(morePackages);
+        }
         setCatalogCount(filtered.length, kind);
     }
 
@@ -1436,16 +1461,19 @@
             const overlay = document.createElement('div');
             overlay.className = 'absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2';
             const text = document.createElement('div');
+            text.className = 'catalog-card-copy';
             const title = document.createElement('div');
-            title.className = 'text-white text-[11px] font-bold';
+            title.className = 'catalog-card-title';
             title.textContent = item.title;
             const meta = document.createElement('div');
-            meta.className = 'text-cs-mut text-[8px] mt-0.5';
+            meta.className = 'catalog-card-meta';
             const quality = catalogQuality(item);
-            meta.textContent = [quality, item.year, item.kind.toUpperCase()].filter(Boolean).join(' • ');
-            if (quality === '4K/UHD') meta.style.color = '#E8C97A';
+            meta.textContent = [item.year, item.kind.toUpperCase()].filter(Boolean).join(' • ');
             text.append(title, meta);
             overlay.appendChild(text);
+            const qualityBadge = document.createElement('span');
+            qualityBadge.className = `quality-badge${quality === '4K/UHD' ? ' ultra' : ''}`;
+            qualityBadge.textContent = quality;
             const favorite = document.createElement('button');
             favorite.type = 'button';
             favorite.className = `catalog-favorite${favoriteIds.has(item.id) ? ' active' : ''}`;
@@ -1456,7 +1484,7 @@
                 event.stopPropagation();
                 toggleCatalogFavorite(item.id, favorite);
             });
-            card.append(image, overlay, favorite);
+            card.append(image, overlay, qualityBadge, favorite);
             const saved = playbackProgress[item.id];
             if (saved && saved.durationMs > 0) {
                 const progress = document.createElement('span');

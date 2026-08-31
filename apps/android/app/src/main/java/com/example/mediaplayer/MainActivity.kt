@@ -620,6 +620,10 @@ class MainActivity : ComponentActivity() {
 
   private fun showCatalogPageStatus(catalog: CatalogSnapshot) {
     catalogItems = (catalogItems.values + catalog.items).associateBy(CatalogItem::id)
+    Log.i(
+      LOG_TAG,
+      "Catalog page loaded items=${catalog.items.size} offset=${catalog.offset} total=${catalog.total} hasMore=${catalog.hasMore}",
+    )
     showCatalogStatusPayload(catalog, "onCatalogPageLoaded")
   }
 
@@ -914,20 +918,33 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showPlaybackError(error: PlaybackException) {
-    val message = when (error.errorCode) {
-      PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-      PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-      PlaybackException.ERROR_CODE_DECODING_FAILED ->
-        "This video codec is not supported by the emulator. Try another quality or a real Android device."
-      PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-        "The provider rejected this stream or the channel is currently offline."
-      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-      PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-        "The connection to the provider was interrupted or timed out."
-      PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-      PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
-        "This stream uses a malformed or unsupported media container."
-      else -> "Playback failed for this stream (${error.errorCodeName})."
+    val decoderDetails = generateSequence<Throwable>(error) { it.cause }
+      .joinToString(" ") { "${it.message.orEmpty()} ${it.javaClass.simpleName}" }
+      .uppercase(Locale.ROOT)
+    val message = if (
+      error.errorCode in setOf(
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+      ) && (decoderDetails.contains("3840") || decoderDetails.contains("2160") || decoderDetails.contains("HEVC"))
+    ) {
+      "This is a real 4K HEVC stream, but this device cannot decode its profile. Choose the provider's HD/FHD version; 4K remains available on compatible devices."
+    } else {
+      when (error.errorCode) {
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED ->
+          "This device cannot decode the stream's video format. Try another quality supplied by the provider."
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+          "The provider rejected this stream or the channel is currently offline."
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+          "The connection to the provider was interrupted or timed out."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
+          "This stream uses a malformed or unsupported media container."
+        else -> "Playback failed for this stream (${error.errorCodeName})."
+      }
     }
     playerStatusView.text = "PLAYBACK UNAVAILABLE"
     playerGuideView.text = message
