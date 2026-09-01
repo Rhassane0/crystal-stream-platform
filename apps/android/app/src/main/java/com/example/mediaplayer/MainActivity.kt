@@ -4,14 +4,20 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.util.Log
 import android.util.Rational
 import android.view.Gravity
@@ -26,7 +32,9 @@ import android.webkit.WebResourceRequest
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -59,6 +67,9 @@ import com.mediaplayer.core.network.PersonalIptvClient
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.time.Instant
@@ -85,11 +96,23 @@ class MainActivity : ComponentActivity() {
   private lateinit var playerAspectButton: Button
   private lateinit var playerRetryButton: Button
   private lateinit var playerErrorRow: LinearLayout
+  private lateinit var playerPlayPauseButton: ImageButton
+  private lateinit var playerSeekBar: SeekBar
+  private lateinit var playerTimeView: TextView
   private lateinit var mediaPlayer: MediaPlayerEngine
   private lateinit var sessionStore: SecureAuthSessionStore
   private lateinit var deviceIdentity: DeviceIdentity
   private var signInDialog: AlertDialog? = null
   private val mainHandler = Handler(Looper.getMainLooper())
+  private var playerSeekInProgress = false
+  private val playerProgressUpdater = object : Runnable {
+    override fun run() {
+      updatePlayerProgressUi()
+      if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
+        mainHandler.postDelayed(this, 500L)
+      }
+    }
+  }
   private val networkExecutor = Executors.newSingleThreadExecutor()
   private val sessionGeneration = AtomicInteger(0)
   @Volatile private var playerSessionToken: String? = null
@@ -104,7 +127,7 @@ class MainActivity : ComponentActivity() {
   private var currentPlaybackKind: String? = null
   private var currentPlaybackTitle: String? = null
   private var currentPlaybackUrl: String? = null
-  private var playerResizeModeIndex = 0
+  private var playerResizeModeIndex = 1
   private val playerPreferences by lazy {
     getSharedPreferences("crystal-player-state", MODE_PRIVATE)
   }
@@ -144,6 +167,7 @@ class MainActivity : ComponentActivity() {
             Player.STATE_ENDED -> "ENDED"
             else -> "PREPARING"
           }
+          updatePlayerProgressUi()
         }
         if (playbackState == Player.STATE_ENDED) {
           clearCurrentProgress()
@@ -156,6 +180,7 @@ class MainActivity : ComponentActivity() {
           if (::playerStatusView.isInitialized && mediaPlayer.player.playbackState == Player.STATE_READY) {
             playerStatusView.text = if (isPlaying) "PLAYING" else "PAUSED"
           }
+          updatePlayerProgressUi()
           updatePictureInPictureParams()
         }
       }
@@ -234,12 +259,14 @@ class MainActivity : ComponentActivity() {
       loadUrl("file:///android_asset/crystal_stream_mobile.html")
     }
 
-    playerView = PlayerView(this).apply {
+    playerView = layoutInflater.inflate(R.layout.crystal_player_view, null, false) as PlayerView
+    playerView.apply {
       player = mediaPlayer.player
-      useController = true
+      useController = false
       setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
       visibility = View.GONE
       setBackgroundColor(Color.BLACK)
+      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
     }
     playerTitleView = TextView(this).apply {
       setTextColor(Color.WHITE)
@@ -249,25 +276,25 @@ class MainActivity : ComponentActivity() {
       ellipsize = TextUtils.TruncateAt.END
     }
     playerGuideView = TextView(this).apply {
-      setTextColor(Color.rgb(174, 192, 214))
-      textSize = 10.5f
+      setTextColor(Color.rgb(210, 215, 220))
+      textSize = 12f
       typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-      maxLines = 1
+      maxLines = 2
       ellipsize = TextUtils.TruncateAt.END
       setLineSpacing(0f, 1.08f)
       setPadding(0, dp(4), 0, 0)
     }
     playerStatusView = TextView(this).apply {
       text = "PREPARING"
-      textSize = 9f
+      textSize = 10f
       letterSpacing = .12f
       setTextColor(Color.rgb(232, 201, 122))
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setPadding(dp(9), dp(4), dp(9), dp(4))
+      setPadding(dp(13), dp(7), dp(13), dp(7))
       background = GradientDrawable().apply {
         cornerRadius = dp(99).toFloat()
-        setColor(0x2218C985)
-        setStroke(dp(1), 0x5538D39F)
+        setColor(0x8A56606A.toInt())
+        setStroke(dp(1), 0x99DDE4E8.toInt())
       }
     }
     val playerInfoColumn = LinearLayout(this).apply {
@@ -289,16 +316,17 @@ class MainActivity : ComponentActivity() {
       isAllCaps = false
       setTextColor(Color.rgb(232, 201, 122))
       setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_player_close, 0, 0)
+      compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
       minWidth = 0
       minHeight = 0
       setPadding(0, 0, 0, 0)
       backgroundTintList = null
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(0xF011263D.toInt())
-        setStroke(dp(1), 0x70C5A059)
+        setColor(0x5A8E989F)
+        setStroke(dp(1), 0xC8E8EDF0.toInt())
       }
-      layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
         marginStart = dp(12)
       }
       setOnClickListener { closeNativePlayer() }
@@ -316,9 +344,9 @@ class MainActivity : ComponentActivity() {
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
-      setPadding(dp(5), dp(5), dp(5), dp(5))
+      setPadding(dp(8), dp(7), dp(8), dp(7))
       listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton).forEach { button ->
-        button.layoutParams = LinearLayout.LayoutParams(dp(72), dp(52)).apply {
+        button.layoutParams = LinearLayout.LayoutParams(dp(76), dp(64)).apply {
           setMargins(dp(2), 0, dp(2), 0)
         }
       }
@@ -347,26 +375,107 @@ class MainActivity : ComponentActivity() {
     }
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(17), dp(14), dp(14), dp(14))
-      background = playerPanelBackground(0xE60A1728.toInt(), 0x66C5A059)
+      setPadding(dp(20), dp(18), dp(16), dp(18))
+      background = playerPanelBackground(0x5A778187, 0xB8E5EBEE.toInt())
       addView(playerHeader)
     }
     val playerFeatureDock = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(4), dp(4), dp(4), dp(4))
-      background = playerPanelBackground(0xE80A1728.toInt(), 0x55C5A059)
+      background = playerPanelBackground(0x5A747E84, 0xA8DDE4E8.toInt())
       addView(playerFeatureBar)
       addView(playerErrorRow)
     }
+    val previousButton = createPlayerTransportButton(android.R.drawable.ic_media_previous, "Previous") {
+      if (mediaPlayer.player.hasPreviousMediaItem()) mediaPlayer.player.seekToPreviousMediaItem()
+      else mediaPlayer.player.seekTo(0L)
+    }
+    val rewindButton = createPlayerSkipButton("↶\n10", "Rewind 10 seconds") {
+      mediaPlayer.player.seekTo((mediaPlayer.player.currentPosition - 10_000L).coerceAtLeast(0L))
+    }
+    playerPlayPauseButton = createPlayerTransportButton(android.R.drawable.ic_media_play, "Play or pause", 66) {
+      if (mediaPlayer.player.isPlaying) mediaPlayer.player.pause() else mediaPlayer.player.play()
+    }
+    val forwardButton = createPlayerSkipButton("↷\n10", "Forward 10 seconds") {
+      val duration = mediaPlayer.player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+      mediaPlayer.player.seekTo((mediaPlayer.player.currentPosition + 10_000L).coerceAtMost(duration))
+    }
+    val nextButton = createPlayerTransportButton(android.R.drawable.ic_media_next, "Next") {
+      if (mediaPlayer.player.hasNextMediaItem()) mediaPlayer.player.seekToNextMediaItem()
+      else {
+        val duration = mediaPlayer.player.duration
+        if (duration > 0L) mediaPlayer.player.seekTo((duration - 1_000L).coerceAtLeast(0L))
+      }
+    }
+    val playerTransportDock = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER
+      setPadding(dp(12), dp(9), dp(12), dp(9))
+      background = playerPanelBackground(0x62747E84, 0xC8E5EBEE.toInt())
+      addView(previousButton)
+      addView(rewindButton)
+      addView(playerPlayPauseButton)
+      addView(forwardButton)
+      addView(nextButton)
+    }
+    playerSeekBar = SeekBar(this).apply {
+      max = 1_000
+      progress = 0
+      secondaryProgress = 0
+      progressDrawable = getDrawable(R.drawable.player_seekbar_progress)
+      thumb = getDrawable(R.drawable.player_seekbar_thumb)
+      setPadding(dp(8), 0, dp(8), 0)
+      setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        override fun onStartTrackingTouch(seekBar: SeekBar) {
+          playerSeekInProgress = true
+        }
+
+        override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+          if (!fromUser) return
+          val duration = mediaPlayer.player.duration
+          if (duration > 0L) playerTimeView.text = "${formatPlayerTime(duration * progress / 1_000L)} / ${formatPlayerTime(duration)}"
+        }
+
+        override fun onStopTrackingTouch(seekBar: SeekBar) {
+          val duration = mediaPlayer.player.duration
+          if (duration > 0L) mediaPlayer.player.seekTo(duration * seekBar.progress / 1_000L)
+          playerSeekInProgress = false
+          updatePlayerProgressUi()
+        }
+      })
+    }
+    playerTimeView = TextView(this).apply {
+      text = "00:00 / 00:00"
+      textSize = 12f
+      setTextColor(Color.rgb(225, 229, 233))
+      typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+    val playerSettingsButton = createPlayerTransportButton(android.R.drawable.ic_menu_preferences, "Player settings", 48) {
+      showPlayerSettingsDialog()
+    }
+    val playerTimelineMeta = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      addView(playerTimeView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+      addView(playerSettingsButton)
+    }
+    val playerTimelineDock = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(16), dp(10), dp(12), dp(8))
+      background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+      addView(playerSeekBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)))
+      addView(playerTimelineMeta)
+    }
     playerChrome = FrameLayout(this).apply {
       visibility = View.GONE
+      setBackgroundColor(0x3D05090C)
       addView(
         playerTopCard,
         FrameLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT,
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.START,
-        ).apply { setMargins(dp(12), dp(12), dp(12), 0) },
+        ).apply { setMargins(dp(16), dp(18), dp(16), 0) },
       )
       addView(
         playerFeatureDock,
@@ -374,14 +483,29 @@ class MainActivity : ComponentActivity() {
           ViewGroup.LayoutParams.WRAP_CONTENT,
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        ).apply { topMargin = dp(106) },
+        ).apply { topMargin = dp(154) },
+      )
+      addView(
+        playerTransportDock,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          Gravity.CENTER,
+        ),
+      )
+      addView(
+        playerTimelineDock,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          Gravity.BOTTOM,
+        ).apply { setMargins(dp(16), 0, dp(16), dp(24)) },
       )
     }
-    playerView.setControllerVisibilityListener(
-      PlayerView.ControllerVisibilityListener { visibility ->
-        if (playerView.visibility == View.VISIBLE) playerChrome.visibility = visibility
-      },
-    )
+    playerView.setOnClickListener {
+      if (playerView.visibility != View.VISIBLE) return@setOnClickListener
+      setPlayerChromeVisible(playerChrome.visibility != View.VISIBLE)
+    }
     val root = FrameLayout(this).apply {
       addView(webView)
       addView(
@@ -446,12 +570,11 @@ class MainActivity : ComponentActivity() {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     if (isInPictureInPictureMode) {
       playerView.useController = false
-      playerChrome.visibility = View.GONE
+      setPlayerChromeVisible(false)
     } else {
-      playerView.useController = true
+      playerView.useController = false
       if (playerView.visibility == View.VISIBLE) {
-        playerChrome.visibility = View.VISIBLE
-        playerView.showController()
+        setPlayerChromeVisible(true)
       }
     }
   }
@@ -744,7 +867,7 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun loadPersonalM3u(url: String) {
-      loadPersonalPlaylist(IptvPreviewRequest(type = "m3u", url = url))
+      loadPersonalPlaylist(xtreamRequestFromM3uUrl(url) ?: IptvPreviewRequest(type = "m3u", url = url))
     }
 
     @JavascriptInterface
@@ -893,13 +1016,37 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun xtreamRequestFromM3uUrl(value: String): IptvPreviewRequest? = runCatching {
+    val uri = URI(value.trim())
+    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching null
+    val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
+      val separator = pair.indexOf('=')
+      if (separator < 1) return@mapNotNull null
+      val key = URLDecoder.decode(pair.substring(0, separator), StandardCharsets.UTF_8)
+      val parameterValue = URLDecoder.decode(pair.substring(separator + 1), StandardCharsets.UTF_8)
+      key.lowercase(Locale.ROOT) to parameterValue
+    }.toMap()
+    val username = parameters["username"]?.takeIf(String::isNotBlank) ?: return@runCatching null
+    val password = parameters["password"]?.takeIf(String::isNotBlank) ?: return@runCatching null
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)?.takeIf { it == "http" || it == "https" }
+      ?: return@runCatching null
+    val hostname = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching null
+    val port = uri.port.takeIf { it >= 0 }?.let { ":$it" }.orEmpty()
+    IptvPreviewRequest(
+      type = "xtream",
+      host = "$scheme://$hostname$port",
+      username = username,
+      password = password,
+    )
+  }.getOrNull()
+
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
   private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
     GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
-      cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(fillColor, 0xF2112842.toInt())
+      cornerRadius = dp(24).toFloat()
+      colors = intArrayOf(fillColor, 0x5A465057)
       orientation = GradientDrawable.Orientation.TL_BR
       setStroke(dp(1), strokeColor)
     }
@@ -912,21 +1059,151 @@ class MainActivity : ComponentActivity() {
       letterSpacing = .08f
       gravity = Gravity.CENTER
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setTextColor(Color.rgb(240, 220, 160))
+      setTextColor(Color.rgb(238, 241, 243))
       setCompoundDrawablesRelativeWithIntrinsicBounds(0, iconRes, 0, 0)
+      compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
       compoundDrawablePadding = dp(4)
       minWidth = 0
       minHeight = dp(38)
       setPadding(dp(5), dp(7), dp(5), dp(6))
       backgroundTintList = null
       stateListAnimator = null
-      background = playerPanelBackground(0xCC10243B.toInt(), 0x44C5A059)
+      background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
       layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT,
         dp(38),
       ).apply { setMargins(dp(3), 0, dp(3), 0) }
       setOnClickListener { onClick() }
     }
+
+  private fun createPlayerTransportButton(
+    iconRes: Int,
+    description: String,
+    sizeDp: Int = 52,
+    onClick: () -> Unit,
+  ): ImageButton = ImageButton(this).apply {
+    setImageResource(iconRes)
+    contentDescription = description
+    setColorFilter(Color.WHITE)
+    scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+    setPadding(dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13))
+    backgroundTintList = null
+    background = GradientDrawable().apply {
+      shape = GradientDrawable.OVAL
+      setColor(if (sizeDp > 56) 0x33FFFFFF else Color.TRANSPARENT)
+      if (sizeDp > 56) setStroke(dp(1), 0x55FFFFFF)
+    }
+    layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
+      setMargins(dp(2), 0, dp(2), 0)
+    }
+    setOnClickListener { onClick() }
+  }
+
+  private fun createPlayerSkipButton(
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+  ): Button = Button(this).apply {
+    text = label
+    contentDescription = description
+    isAllCaps = false
+    textSize = 14f
+    gravity = Gravity.CENTER
+    setLineSpacing(-dp(3).toFloat(), .85f)
+    setTextColor(Color.WHITE)
+    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+    minWidth = 0
+    minHeight = 0
+    setPadding(0, 0, 0, 0)
+    backgroundTintList = null
+    background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+      setMargins(dp(2), 0, dp(2), 0)
+    }
+    setOnClickListener { onClick() }
+  }
+
+  private fun updatePlayerProgressUi() {
+    if (!::playerSeekBar.isInitialized || !::playerTimeView.isInitialized || !::playerPlayPauseButton.isInitialized) return
+    val player = mediaPlayer.player
+    val duration = player.duration
+    val position = player.currentPosition.coerceAtLeast(0L)
+    val hasDuration = duration > 0L && duration != C.TIME_UNSET
+    if (!playerSeekInProgress) {
+      playerSeekBar.progress = if (hasDuration) ((position * 1_000L / duration).coerceIn(0L, 1_000L)).toInt() else 0
+      playerSeekBar.secondaryProgress = if (hasDuration) {
+        ((player.bufferedPosition.coerceAtLeast(0L) * 1_000L / duration).coerceIn(0L, 1_000L)).toInt()
+      } else 0
+      playerTimeView.text = if (hasDuration) {
+        "${formatPlayerTime(position)} / ${formatPlayerTime(duration)}"
+      } else {
+        "${formatPlayerTime(position)} / LIVE"
+      }
+    }
+    playerSeekBar.isEnabled = hasDuration
+    playerSeekBar.alpha = if (hasDuration) 1f else .72f
+    playerPlayPauseButton.setImageResource(
+      if (player.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+    )
+  }
+
+  private fun formatPlayerTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1_000L)
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds)
+    else "%02d:%02d".format(Locale.ROOT, minutes, seconds)
+  }
+
+  private fun showPlayerSettingsDialog() {
+    val labels = arrayOf("Fit video", "Zoom video", "Fill screen", "Toggle auto-resume")
+    AlertDialog.Builder(this)
+      .setTitle("Player settings")
+      .setItems(labels) { _, index ->
+        when (index) {
+          0 -> setPlayerResizeMode(0)
+          1 -> setPlayerResizeMode(1)
+          2 -> setPlayerResizeMode(2)
+          else -> {
+            val enabled = !playerPreferences.getBoolean(AUTO_RESUME_KEY, true)
+            playerPreferences.edit().putBoolean(AUTO_RESUME_KEY, enabled).apply()
+            Toast.makeText(this, "Auto-resume ${if (enabled) "enabled" else "disabled"}", Toast.LENGTH_SHORT).show()
+          }
+        }
+      }
+      .setNegativeButton("Close", null)
+      .show()
+  }
+
+  private fun setPlayerTitle(title: String) {
+    val styled = SpannableString(title)
+    val separator = title.indexOf('|')
+    val accentEnd = when {
+      separator in 1..5 -> separator + 1
+      else -> title.indexOf(' ').takeIf { it in 1..4 } ?: 0
+    }
+    if (accentEnd > 0) {
+      styled.setSpan(
+        ForegroundColorSpan(Color.rgb(222, 190, 128)),
+        0,
+        accentEnd,
+        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+      )
+    }
+    playerTitleView.text = styled
+  }
+
+  private fun setPlayerChromeVisible(visible: Boolean) {
+    if (!::playerChrome.isInitialized || !::playerView.isInitialized) return
+    playerChrome.visibility = if (visible) View.VISIBLE else View.GONE
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      playerView.setRenderEffect(
+        if (visible) RenderEffect.createBlurEffect(dp(12).toFloat(), dp(12).toFloat(), Shader.TileMode.CLAMP)
+        else null,
+      )
+    }
+  }
 
   private fun openNativePlayer(
     itemId: String,
@@ -939,7 +1216,7 @@ class MainActivity : ComponentActivity() {
     currentPlaybackKind = item?.kind ?: "episode"
     currentPlaybackTitle = item?.title ?: episode?.title ?: "Crystal Stream"
     currentPlaybackUrl = streamUrl
-    playerTitleView.text = currentPlaybackTitle
+    setPlayerTitle(currentPlaybackTitle ?: "Crystal Stream")
     playerGuideView.text = when {
       item?.kind == "live" -> "Loading programme guide…"
       !episode?.description.isNullOrBlank() -> episode?.description
@@ -955,7 +1232,9 @@ class MainActivity : ComponentActivity() {
     mediaPlayer.play(streamUrl, currentPlaybackTitle, resumePosition)
     playerView.visibility = View.VISIBLE
     playerView.keepScreenOn = true
-    playerChrome.visibility = View.VISIBLE
+    setPlayerChromeVisible(true)
+    mainHandler.removeCallbacks(playerProgressUpdater)
+    mainHandler.post(playerProgressUpdater)
     playerView.showController()
     updatePictureInPictureParams()
     if (item?.kind == "live") loadChannelEpg(item)
@@ -1001,7 +1280,7 @@ class MainActivity : ComponentActivity() {
     playerStatusView.text = "PLAYBACK UNAVAILABLE"
     playerGuideView.text = message
     playerErrorRow.visibility = View.VISIBLE
-    playerChrome.visibility = View.VISIBLE
+    setPlayerChromeVisible(true)
     playerView.showController()
     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
   }
@@ -1171,13 +1450,17 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun cycleResizeMode() {
+    setPlayerResizeMode((playerResizeModeIndex + 1) % 3)
+  }
+
+  private fun setPlayerResizeMode(index: Int) {
     val modes = intArrayOf(
       AspectRatioFrameLayout.RESIZE_MODE_FIT,
       AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
       AspectRatioFrameLayout.RESIZE_MODE_FILL,
     )
     val labels = arrayOf("FIT", "ZOOM", "FILL")
-    playerResizeModeIndex = (playerResizeModeIndex + 1) % modes.size
+    playerResizeModeIndex = index.coerceIn(modes.indices)
     playerView.resizeMode = modes[playerResizeModeIndex]
     playerAspectButton.text = labels[playerResizeModeIndex]
   }
@@ -1271,7 +1554,9 @@ class MainActivity : ComponentActivity() {
       try {
         val catalog = personalIptv.loadCatalog(request)
         if (generation != sessionGeneration.get()) return@execute
-        if (catalog.items.isEmpty()) throw IOException("Empty personal catalog")
+        if (catalog.items.isEmpty() && catalog.categories.isEmpty()) {
+          throw IOException("Empty personal catalog")
+        }
         showCatalogStatus(catalog)
       } catch (error: Exception) {
         if (generation != sessionGeneration.get()) return@execute
@@ -1323,10 +1608,11 @@ class MainActivity : ComponentActivity() {
 
   private fun closeNativePlayer() {
     saveCurrentProgress()
+    mainHandler.removeCallbacks(playerProgressUpdater)
     mediaPlayer.stop()
     playerView.visibility = View.GONE
     playerView.keepScreenOn = false
-    playerChrome.visibility = View.GONE
+    setPlayerChromeVisible(false)
     currentPlaybackId = null
     currentPlaybackKind = null
     currentPlaybackTitle = null

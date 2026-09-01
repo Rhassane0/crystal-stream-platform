@@ -177,34 +177,27 @@ class PersonalIptvClient(
     }
 
     val categories = mutableListOf<CatalogCategory>()
-    val items = mutableListOf<CatalogItem>()
-    var total = 0
     for (kind in SUPPORTED_KINDS) {
       val categoryValues = requestXtreamArray(request, categoryActionForKind(kind), null)
-      val streamValues = requestXtreamArray(request, actionForKind(kind), null)
-      val counts = streamValues.mapNotNull { it.jsonObject.string("category_id") }
-        .groupingBy(String::toString)
-        .eachCount()
       categories += categoryValues.mapNotNull { element ->
         val value = element.jsonObject
         val id = value.string("category_id") ?: return@mapNotNull null
         val name = value.string("category_name")?.trim()?.takeIf(String::isNotEmpty)
           ?: return@mapNotNull null
-        CatalogCategory(id, name, kind, counts[id] ?: 0)
+        CatalogCategory(id, name, kind)
       }
-      total += streamValues.size
-      items += streamValues.take(INITIAL_ITEMS_PER_KIND)
-        .mapNotNull { mapXtreamItem(it, kind, request) }
     }
     return CatalogSnapshot(
       provider = "personal-xtream",
       fetchedAt = Instant.now().toString(),
       categories = categories,
-      items = items,
+      // Provider-wide stream lists can be tens of megabytes. The UI requests a
+      // category page only after the user selects a media section or package.
+      items = emptyList(),
       offset = 0,
-      limit = items.size,
-      total = total,
-      hasMore = total > items.size,
+      limit = 0,
+      total = 0,
+      hasMore = false,
     )
   }
 
@@ -350,7 +343,11 @@ class PersonalIptvClient(
       kind = kind,
       categoryId = value.string("category_id"),
       streamUrl = path?.let { streamUrl(request, it, id, extension) },
-      logoUrl = value.string("stream_icon")?.let(::safeMediaUrl),
+      logoUrl = value.string("stream_icon").orEmpty()
+        .ifBlank { value.string("cover").orEmpty() }
+        .ifBlank { value.string("cover_big").orEmpty() }
+        .takeIf(String::isNotBlank)
+        ?.let(::safeMediaUrl),
       description = value.string("plot"),
       year = value.string("year") ?: value.string("releaseDate"),
     )
@@ -484,16 +481,18 @@ class PersonalIptvClient(
     private val INACTIVE_STATUSES = setOf("disabled", "expired", "banned")
     private val ATTRIBUTE_PATTERN = Regex("([\\w-]+)=\"([^\"]*)\"")
     private val BASE64_PATTERN = Regex("^[A-Za-z0-9+/]*={0,2}$")
-    private const val INITIAL_ITEMS_PER_KIND = 150
     private const val INITIAL_M3U_ITEMS = 450
     private const val MAX_PAGE_SIZE = 500
     private const val MAX_JSON_BYTES = 128L * 1024L * 1024L
-    private const val MAX_M3U_BYTES = 10L * 1024L * 1024L
+    // M3U providers deliver one full export rather than the paged category calls
+    // available through Xtream. Keep a bounded download, but allow real-world
+    // provider playlists that are larger than the former 10 MB ceiling.
+    private const val MAX_M3U_BYTES = 128L * 1024L * 1024L
 
     private fun defaultClient() = OkHttpClient.Builder()
       .connectTimeout(Duration.ofSeconds(15))
-      .readTimeout(Duration.ofSeconds(60))
-      .callTimeout(Duration.ofSeconds(90))
+      .readTimeout(Duration.ofMinutes(3))
+      .callTimeout(Duration.ofMinutes(4))
       .retryOnConnectionFailure(true)
       .build()
   }
