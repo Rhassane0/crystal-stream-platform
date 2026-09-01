@@ -82,6 +82,7 @@ export default function DashboardPage() {
     "loading" | "signedOut" | "signedIn"
   >("loading");
   const [message, setMessage] = useState("Loading your account…");
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const isArabic = language === "ar";
   const locale = isArabic ? "ar-MA" : "en";
   const nameFor = (ar: string, en: string) => (isArabic ? ar : en);
@@ -222,6 +223,8 @@ export default function DashboardPage() {
   }
 
   async function startTestCheckout() {
+    if (isStartingCheckout) return;
+    setIsStartingCheckout(true);
     setMessage(
       isArabic
         ? "جارٍ إنشاء الدفع التجريبي…"
@@ -247,6 +250,7 @@ export default function DashboardPage() {
       setMessage(
         error instanceof Error ? error.message : "Unable to create checkout",
       );
+      setIsStartingCheckout(false);
     }
   }
 
@@ -355,7 +359,7 @@ export default function DashboardPage() {
                         ? "لا توجد اشتراكات نشطة في حسابك حالياً."
                         : "There are no active subscriptions on your account."}
                     </p>
-                    <button className="gold-button" onClick={startTestCheckout}>
+                    <button className="gold-button" onClick={startTestCheckout} disabled={isStartingCheckout}>
                       {isArabic
                         ? "دفع Stripe تجريبي — دون رسوم"
                         : "Stripe sandbox payment — no charge"}
@@ -440,6 +444,7 @@ export default function DashboardPage() {
                       <button
                         className="gold-button"
                         onClick={startTestCheckout}
+                        disabled={isStartingCheckout}
                       >
                         {isArabic
                           ? "دفع Stripe تجريبي — دون رسوم"

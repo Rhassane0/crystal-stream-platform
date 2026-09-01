@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -357,6 +358,8 @@ private fun ConnectScreen(
 ) {
   val listState = rememberLazyListState()
   val refreshFocusRequester = remember { FocusRequester() }
+  val xtreamFocusRequester = remember { FocusRequester() }
+  val m3uFocusRequester = remember { FocusRequester() }
   LaunchedEffect(Unit) {
     refreshFocusRequester.requestFocus()
     delay(150)
@@ -386,15 +389,15 @@ private fun ConnectScreen(
           IdentityChip("Device key", deviceKey.ifBlank { "Generating…" }, Modifier.weight(1f))
         }
         Text(status, color = if (status.contains("failed", true) || status.contains("offline", true)) Color(0xFFFFA7A7) else Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-        Button(onClick = onRefresh, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester)) { Text("Refresh activated library") }
+        Button(onClick = onRefresh, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester).focusProperties { down = xtreamFocusRequester }) { Text("Refresh activated library") }
       }
     }
     item {
       TvPanel {
         Text("TEST A PROVIDER", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 15.dp)) {
-          ModeButton("Xtream login", previewMode == "xtream") { onModeChange("xtream") }
-          ModeButton("M3U URL", previewMode == "m3u") { onModeChange("m3u") }
+          ModeButton("Xtream login", previewMode == "xtream", Modifier.focusRequester(xtreamFocusRequester)) { onModeChange("xtream") }
+          ModeButton("M3U URL", previewMode == "m3u", Modifier.focusRequester(m3uFocusRequester)) { onModeChange("m3u") }
         }
         if (previewMode == "xtream") {
           TvInput("Server host", host, onHostChange, Modifier.padding(top = 14.dp))
@@ -759,8 +762,8 @@ private fun IdentityChip(label: String, value: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun ModeButton(label: String, selected: Boolean, onClick: () -> Unit) {
-  Card(onClick = onClick, modifier = Modifier.focusable()) {
+private fun ModeButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  Card(onClick = onClick, modifier = modifier.focusable()) {
     Text(label, color = if (selected) Navy else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(if (selected) GoldBright else NavyCard).padding(horizontal = 16.dp, vertical = 12.dp))
   }
 }

@@ -52,6 +52,23 @@ export class TestCheckoutService {
       );
     }
 
+    await this.expireAbandonedCheckouts(userId);
+    const openCheckout = await this.database.query<{ id: string }>(
+      `select id
+         from app_private.orders
+        where user_id = $1
+          and status in ('pending', 'awaiting_payment')
+          and checkout_expires_at > now()
+        order by created_at desc
+        limit 1`,
+      [userId],
+    );
+    if (openCheckout.rows[0]) {
+      throw new ConflictException(
+        'A Stripe checkout is already open. Complete or cancel it before starting another one.',
+      );
+    }
+
     await this.ensureAvailableCredential();
 
     const orderId = await this.database.withTransaction(async (client) => {
@@ -295,6 +312,37 @@ export class TestCheckoutService {
             set status = 'cancelled', cancelled_at = now(), updated_at = now()
           where id = $1 and status in ('pending', 'awaiting_payment')`,
         [orderId],
+      );
+    });
+  }
+
+  private expireAbandonedCheckouts(userId: string): Promise<unknown> {
+    return this.database.withTransaction(async (client) => {
+      const expired = await client.query<{ id: string }>(
+        `select id
+           from app_private.orders
+          where user_id = $1
+            and status in ('pending', 'awaiting_payment')
+            and (checkout_expires_at is null or checkout_expires_at <= now())
+          for update`,
+        [userId],
+      );
+      if (expired.rows.length === 0) return;
+
+      const orderIds = expired.rows.map((order) => order.id);
+      await client.query(
+        `update app_private.iptv_credentials
+            set status = 'available', reserved_order_id = null,
+                reserved_until = null, updated_at = now()
+          where reserved_order_id = any($1::uuid[]) and status = 'reserved'`,
+        [orderIds],
+      );
+      await client.query(
+        `update app_private.orders
+            set status = 'cancelled', cancelled_at = now(), updated_at = now()
+          where id = any($1::uuid[])
+            and status in ('pending', 'awaiting_payment')`,
+        [orderIds],
       );
     });
   }

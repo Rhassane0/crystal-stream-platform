@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
   @Volatile private var personalPlaylistRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   private val catalogPageCache = mutableMapOf<String, CatalogSnapshot>()
+  private var catalogPageCacheScope: String? = null
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
   @Volatile private var episodeItems: Map<String, CatalogEpisode> = emptyMap()
   @Volatile private var currentLibraryScope: String = "default"
@@ -641,13 +642,18 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showCatalogStatus(catalog: CatalogSnapshot) {
-    synchronized(catalogPageCache) { catalogPageCache.clear() }
-    catalogItems = catalog.items.associateBy(CatalogItem::id)
+    synchronized(catalogPageCache) {
+      if (catalogPageCacheScope != currentLibraryScope) {
+        catalogPageCache.clear()
+        catalogPageCacheScope = currentLibraryScope
+      }
+    }
+    catalogItems = catalog.items.associateBy(::catalogItemKey)
     showCatalogStatusPayload(catalog, "onCatalogLoaded")
   }
 
   private fun showCatalogPageStatus(catalog: CatalogSnapshot) {
-    catalogItems = (catalogItems.values + catalog.items).associateBy(CatalogItem::id)
+    catalogItems = (catalogItems.values + catalog.items).associateBy(::catalogItemKey)
     Log.i(
       LOG_TAG,
       "Catalog page loaded items=${catalog.items.size} offset=${catalog.offset} total=${catalog.total} hasMore=${catalog.hasMore}",
@@ -656,7 +662,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showCatalogSearchStatus(catalog: CatalogSnapshot, query: String) {
-    catalogItems = (catalogItems.values + catalog.items).associateBy(CatalogItem::id)
+    catalogItems = (catalogItems.values + catalog.items).associateBy(::catalogItemKey)
     showCatalogStatusPayload(catalog, "onCatalogSearchLoaded", query)
   }
 
@@ -703,6 +709,11 @@ class MainActivity : ComponentActivity() {
       webView.evaluateJavascript("window.$callback && window.$callback($payload$suffix)", null)
     }
   }
+
+  private fun catalogItemKey(item: CatalogItem): String =
+    catalogItemKey(item.kind, item.id)
+
+  private fun catalogItemKey(kind: String, id: String): String = "$kind:$id"
 
   private inner class NativePlaybackBridge {
     @JavascriptInterface
@@ -834,8 +845,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun play(itemId: String) {
-      val item = catalogItems[itemId]
+    fun play(itemId: String, kind: String) {
+      val item = catalogItems[catalogItemKey(kind, itemId)]
       val episode = episodeItems[itemId]
       val streamUrl = item?.streamUrl ?: episode?.streamUrl ?: episodeStreams[itemId] ?: return
       mainHandler.post { openNativePlayer(itemId, streamUrl, item, episode) }
