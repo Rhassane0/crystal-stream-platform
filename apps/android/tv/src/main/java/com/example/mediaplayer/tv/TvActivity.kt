@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +51,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,21 +76,60 @@ import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
+import com.mediaplayer.core.network.PersonalIptvClient
 import com.mediaplayer.core.player.MediaPlayerEngine
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Navy = Color(0xFF07111F)
-private val NavyPanel = Color(0xFF10233B)
-private val NavyCard = Color(0xFF142D49)
-private val Gold = Color(0xFFC5A059)
-private val GoldBright = Color(0xFFE8C97A)
-private val Muted = Color(0xFF8BA3BF)
+private val Navy = Color(0xFF0A1128)
+private val NavyPanel = Color(0xFF121A35)
+private val NavyCard = Color(0xFF1A2445)
+private val Gold = Color(0xFFD4AF37)
+private val GoldBright = Color(0xFFE3C76D)
+private val Muted = Color(0xFFA0AABF)
+private val Border = Color(0xFF232D4A)
 
-private enum class TvScreen { CONNECT, HOME, LIVE, MOVIES, SERIES, SETTINGS }
+private enum class TvScreen { CONNECT, HOME, LIVE, MOVIES, SERIES, FAVORITES, SETTINGS }
+
+private fun optimizeM3uRequest(request: IptvPreviewRequest): IptvPreviewRequest {
+  if (request.type != "m3u") return request
+  return runCatching {
+    val uri = URI(request.url.orEmpty().trim())
+    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching request
+    val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
+      val separator = pair.indexOf('=')
+      if (separator < 1) return@mapNotNull null
+      URLDecoder.decode(pair.substring(0, separator), StandardCharsets.UTF_8).lowercase(Locale.ROOT) to
+        URLDecoder.decode(pair.substring(separator + 1), StandardCharsets.UTF_8)
+    }.toMap()
+    val username = parameters["username"]?.takeIf(String::isNotBlank) ?: return@runCatching request
+    val password = parameters["password"]?.takeIf(String::isNotBlank) ?: return@runCatching request
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)?.takeIf { it == "http" || it == "https" }
+      ?: return@runCatching request
+    val hostname = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching request
+    val port = uri.port.takeIf { it >= 0 }?.let { ":$it" }.orEmpty()
+    IptvPreviewRequest("xtream", host = "$scheme://$hostname$port", username = username, password = password)
+  }.getOrDefault(request)
+}
+
+private fun formatPlaybackTime(milliseconds: Long): String {
+  if (milliseconds <= 0 || milliseconds == C.TIME_UNSET) return "00:00"
+  val totalSeconds = milliseconds / 1_000
+  val hours = totalSeconds / 3_600
+  val minutes = (totalSeconds % 3_600) / 60
+  val seconds = totalSeconds % 60
+  return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
+  else "%02d:%02d".format(minutes, seconds)
+}
 
 class TvActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +149,7 @@ private fun TvPlayerApp() {
       previewKey = BuildConfig.STAGING_PREVIEW_KEY.ifBlank { null },
     )
   }
+  val personalIptv = remember { PersonalIptvClient(allowCleartext = BuildConfig.DEBUG) }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
   val installationId = remember {
     prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
@@ -131,6 +176,10 @@ private fun TvPlayerApp() {
   var seriesLoading by remember { mutableStateOf(false) }
   var seriesStatus by remember { mutableStateOf("") }
   var selectedCategory by remember { mutableStateOf<String?>(null) }
+  var loadingCategory by remember { mutableStateOf<String?>(null) }
+  var favoriteIds by remember {
+    mutableStateOf(prefs.getStringSet("favorite_ids", emptySet()).orEmpty().toSet())
+  }
 
   DisposableEffect(playerEngine) { onDispose { playerEngine.close() } }
 
@@ -154,7 +203,7 @@ private fun TvPlayerApp() {
         val catalog = withContext(Dispatchers.IO) { api.getCatalog(session.accessToken) }
         token = session.accessToken
         snapshot = catalog
-        screen = TvScreen.HOME
+        screen = TvScreen.LIVE
         status = "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready."
       }.onFailure { status = friendlyError(it) }
         .also { loading = false }
@@ -177,11 +226,13 @@ private fun TvPlayerApp() {
       loading = true
       status = "Checking the provider and building its package index…"
       runCatching {
-        val catalog = withContext(Dispatchers.IO) { api.previewIptv(request) }
-        lastPreviewRequest = request
+        val optimizedRequest = optimizeM3uRequest(request)
+        val catalog = withContext(Dispatchers.IO) { personalIptv.loadCatalog(optimizedRequest) }
+        lastPreviewRequest = optimizedRequest
         snapshot = catalog
-        screen = TvScreen.HOME
-        status = "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready."
+        selectedCategory = null
+        screen = TvScreen.LIVE
+        status = "${catalog.categories.size} packages ready. Choose one to load its channels."
       }.onFailure { status = friendlyError(it) }
         .also { loading = false }
     }
@@ -223,7 +274,7 @@ private fun TvPlayerApp() {
       runCatching {
         withContext(Dispatchers.IO) {
           token?.let { api.getSeriesDetail(item.id, it) }
-            ?: lastPreviewRequest?.let { api.getDebugSeriesDetail(item.id, it) }
+            ?: lastPreviewRequest?.let { personalIptv.getSeriesDetail(it, item.id) }
             ?: api.getConfiguredDebugSeriesDetail(item.id)
         }
       }.onSuccess { detail ->
@@ -314,17 +365,44 @@ private fun TvPlayerApp() {
         catalog = snapshot,
         selectedCategory = selectedCategory,
         status = status,
-        loading = loading,
+        loading = loading || loadingCategory != null,
+        loadingCategory = loadingCategory,
+        favoriteIds = favoriteIds,
         onNavigate = { screen = it; selectedCategory = null; openedSeries = null },
-        onSelectCategory = { selectedCategory = it },
+        onSelectCategory = { category ->
+          selectedCategory = category?.id
+          if (category != null && snapshot?.items.orEmpty().none { it.kind == category.kind && it.categoryId == category.id }) {
+            scope.launch {
+              loadingCategory = category.id
+              status = "Loading ${category.name}…"
+              runCatching {
+                withContext(Dispatchers.IO) {
+                  token?.let { api.getCatalog(it, category.kind, 0, 300, category.id) }
+                    ?: lastPreviewRequest?.let { personalIptv.loadCatalogPage(it, category.kind, category.id, 0, 300) }
+                    ?: error("No active provider")
+                }
+              }.onSuccess { page ->
+                val base = snapshot ?: page
+                val merged = (base.items + page.items).distinctBy { "${it.kind}:${it.id}" }
+                snapshot = base.copy(items = merged, total = maxOf(base.total, merged.size))
+                status = "${page.total.coerceAtLeast(page.items.size)} items in ${category.name}."
+              }.onFailure { status = friendlyError(it) }
+                .also { loadingCategory = null }
+            }
+          }
+        },
         onPlay = { item -> if (item.kind == "series") openSeries(item) else playing = item },
+        onToggleFavorite = { item ->
+          favoriteIds = if (item.id in favoriteIds) favoriteIds - item.id else favoriteIds + item.id
+          prefs.edit().putStringSet("favorite_ids", favoriteIds).apply()
+        },
         onRefresh = {
           val request = lastPreviewRequest
           if (request != null) {
             scope.launch {
               loading = true
               status = "Refreshing the provider package index…"
-              runCatching { snapshot = withContext(Dispatchers.IO) { api.previewIptv(request) } }
+              runCatching { snapshot = withContext(Dispatchers.IO) { personalIptv.loadCatalog(request) } }
                 .onFailure { status = friendlyError(it) }
                 .onSuccess { status = "${snapshot?.total ?: snapshot?.items?.size ?: 0} titles ready." }
                 .also { loading = false }
@@ -423,97 +501,275 @@ private fun LibraryScreen(
   selectedCategory: String?,
   status: String,
   loading: Boolean,
+  loadingCategory: String?,
+  favoriteIds: Set<String>,
   onNavigate: (TvScreen) -> Unit,
-  onSelectCategory: (String?) -> Unit,
+  onSelectCategory: (CatalogCategory?) -> Unit,
   onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
   onRefresh: () -> Unit,
   onDisconnect: () -> Unit,
 ) {
+  var searchQuery by remember(screen, selectedCategory) { mutableStateOf("") }
   val currentKind = when (screen) {
     TvScreen.LIVE -> "live"
     TvScreen.MOVIES -> "vod"
     TvScreen.SERIES -> "series"
     else -> null
   }
-  val categories = catalog?.categories.orEmpty().filter { currentKind == null || it.kind == currentKind }
-  val items = catalog?.items.orEmpty().filter { currentKind == null || it.kind == currentKind }
+  val normalizedSearch = searchQuery.trim().lowercase(Locale.ROOT)
+  val categories = catalog?.categories.orEmpty()
+    .filter { currentKind == null || it.kind == currentKind }
+    .filter { normalizedSearch.isBlank() || it.name.lowercase(Locale.ROOT).contains(normalizedSearch) }
+  val items = catalog?.items.orEmpty()
+    .filter { currentKind == null || it.kind == currentKind }
     .filter { selectedCategory == null || it.categoryId == selectedCategory }
-  BackHandler { if (screen == TvScreen.HOME) onNavigate(TvScreen.CONNECT) else onNavigate(TvScreen.HOME) }
-  Column(modifier = Modifier.fillMaxSize().background(Navy).padding(horizontal = 54.dp, vertical = 30.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-      Text("CRYSTAL", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-      Text("STREAM", color = GoldBright, fontSize = 30.sp, fontWeight = FontWeight.Black)
-      Spacer(Modifier.weight(1f))
-      NavButton("Home", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
-      NavButton("Live", screen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
-      NavButton("Movies", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
-      NavButton("Series", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
-      NavButton("Settings", screen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
+    .filter { screen != TvScreen.FAVORITES || it.id in favoriteIds }
+    .filter { normalizedSearch.isBlank() || it.title.lowercase(Locale.ROOT).contains(normalizedSearch) }
+  BackHandler {
+    if (selectedCategory != null) onSelectCategory(null) else onNavigate(TvScreen.CONNECT)
+  }
+  Row(
+    modifier = Modifier.fillMaxSize().background(
+      Brush.horizontalGradient(listOf(Navy, Color(0xFF0D1830), Navy)),
+    ),
+  ) {
+    TvNavigationRail(screen, onNavigate)
+    Column(modifier = Modifier.weight(1f).fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp)) {
+      TvHeader(status)
+      if (screen == TvScreen.SETTINGS) {
+        SettingsScreen(status, onRefresh, onDisconnect)
+        return@Column
+      }
+      val sectionTitle = when (screen) {
+        TvScreen.MOVIES -> "MOVIES"
+        TvScreen.SERIES -> "SERIES"
+        TvScreen.FAVORITES -> "FAVORITES"
+        else -> "LIVE TV"
+      }
+      Row(
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 18.dp),
+      ) {
+        Column {
+          Text(
+            selectedCategory?.let { id -> categories.firstOrNull { it.id == id }?.name } ?: sectionTitle,
+            color = Color.White,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+          )
+          Text(
+            when {
+              screen == TvScreen.FAVORITES -> "${items.size} saved titles"
+              selectedCategory == null -> "Choose a package"
+              else -> "${items.size} loaded · Back returns to packages"
+            },
+            color = Muted,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 5.dp),
+          )
+        }
+        Spacer(Modifier.weight(1f))
+        TvSearchField(searchQuery, { searchQuery = it })
+        Spacer(Modifier.width(18.dp))
+        if (loading) CircularProgressIndicator(color = Gold, modifier = Modifier.width(28.dp).height(28.dp))
+      }
+      when {
+        catalog == null -> TvPanel {
+          Text("No catalog loaded yet. Refresh the activated library or preview a provider.", color = Muted, fontSize = 18.sp)
+        }
+        screen == TvScreen.FAVORITES -> if (items.isEmpty()) {
+          TvPanel { Text("No favorites yet. On a title, press the remote Menu button to save it here.", color = Muted, fontSize = 18.sp) }
+        } else ItemGrid(items, favoriteIds, onPlay, onToggleFavorite)
+        selectedCategory == null -> PackageGrid(categories, onSelectCategory)
+        loadingCategory != null && items.isEmpty() -> LoadingPackage()
+        items.isEmpty() -> TvPanel { Text("This package did not return any playable items.", color = Muted, fontSize = 18.sp) }
+        else -> ItemGrid(items, favoriteIds, onPlay, onToggleFavorite)
+      }
     }
-    if (screen == TvScreen.SETTINGS) {
-      SettingsScreen(status, onRefresh, onDisconnect)
-      return@Column
+  }
+}
+
+@Composable
+private fun TvNavigationRail(screen: TvScreen, onNavigate: (TvScreen) -> Unit) {
+  Column(
+    modifier = Modifier.width(272.dp).fillMaxSize().background(NavyPanel.copy(alpha = .92f)).padding(horizontal = 28.dp, vertical = 34.dp),
+  ) {
+    Text("CRYSTAL", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+    Text("STREAM TV", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(82.dp))
+    RailButton("LIVE TV", screen == TvScreen.LIVE || screen == TvScreen.HOME) { onNavigate(TvScreen.LIVE) }
+    RailButton("MOVIES", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
+    RailButton("SERIES", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
+    RailButton("★  FAVORITES", screen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
+    RailButton("SETTINGS", screen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
+    Spacer(Modifier.weight(1f))
+    Text("TEXT-ONLY MODE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    Text("Fast browsing · no covers", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+  }
+}
+
+@Composable
+private fun TvHeader(status: String) {
+  var now by remember { mutableStateOf(LocalDateTime.now()) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      now = LocalDateTime.now()
+      delay(30_000)
     }
-    Text(if (screen == TvScreen.HOME) "Your IPTV universe" else screen.name.lowercase().replaceFirstChar { it.uppercase() }, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 30.dp))
-    Text(status, color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 5.dp))
-    if (catalog == null) {
-      TvPanel { Text("No catalog loaded yet. Refresh the activated library or preview a provider.", color = Muted, fontSize = 18.sp) }
-      return@Column
+  }
+  Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text("LIBRARY", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text("  •  ${status.take(76)}", color = Muted, fontSize = 13.sp, maxLines = 1)
+    Spacer(Modifier.weight(1f))
+    Column(horizontalAlignment = Alignment.End) {
+      Text(now.format(DateTimeFormatter.ofPattern("h:mm a")), color = Color.White, fontSize = 18.sp)
+      Text("ANDROID TV", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
-    if (screen != TvScreen.HOME && categories.isNotEmpty()) {
-      Text("Packages", color = GoldBright, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp))
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 10.dp)) {
-        item { ModeButton("All (${items.size})", selectedCategory == null) { onSelectCategory(null) } }
-        items(categories.take(80), key = { it.id }) { category ->
-          ModeButton("${category.name} (${category.itemCount ?: 0})", selectedCategory == category.id) { onSelectCategory(category.id) }
+  }
+}
+
+@Composable
+private fun TvSearchField(value: String, onValueChange: (String) -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  BasicTextField(
+    value = value,
+    onValueChange = onValueChange,
+    singleLine = true,
+    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+    modifier = Modifier
+      .width(360.dp)
+      .height(52.dp)
+      .onFocusChanged { focused = it.isFocused }
+      .background(NavyPanel, RoundedCornerShape(12.dp))
+      .border(if (focused) 2.dp else 1.dp, if (focused) Gold else Border, RoundedCornerShape(12.dp))
+      .padding(horizontal = 18.dp, vertical = 14.dp),
+    decorationBox = { inner ->
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("⌕", color = if (focused) Gold else Muted, fontSize = 22.sp)
+        Spacer(Modifier.width(10.dp))
+        Box {
+          if (value.isEmpty()) Text("Search packages or titles", color = Muted, fontSize = 15.sp)
+          inner()
+        }
+      }
+    },
+  )
+}
+
+@Composable
+private fun PackageGrid(categories: List<CatalogCategory>, onSelect: (CatalogCategory) -> Unit) {
+  if (categories.isEmpty()) {
+    TvPanel { Text("No packages were returned for this section.", color = Muted, fontSize = 18.sp) }
+    return
+  }
+  LazyVerticalGrid(
+    columns = GridCells.Fixed(4),
+    modifier = Modifier.fillMaxSize(),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    gridItems(categories, key = { it.id }) { category ->
+      PackageCard(category, categories.indexOf(category) + 1, onSelect)
+    }
+  }
+}
+
+@Composable
+private fun PackageCard(category: CatalogCategory, index: Int, onSelect: (CatalogCategory) -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(10.dp)
+  Card(
+    onClick = { onSelect(category) },
+    modifier = Modifier
+      .height(132.dp)
+      .scale(if (focused) 1.035f else 1f)
+      .onFocusChanged { focused = it.isFocused }
+      .then(if (focused) Modifier.border(3.dp, Gold, shape) else Modifier.border(1.dp, Border, shape)),
+  ) {
+    Box(
+      modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard).padding(16.dp),
+      contentAlignment = Alignment.CenterStart,
+    ) {
+      Column {
+        Text(index.toString().padStart(2, '0'), color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(category.name, color = Color.White, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        category.itemCount?.takeIf { it > 0 }?.let {
+          Text("$it ITEMS  ›", color = if (focused) GoldBright else Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
       }
     }
-    if (screen == TvScreen.HOME) {
-      HomeRows(catalog, onNavigate, onPlay)
-    } else {
-      ItemGrid(items, onPlay)
+  }
+}
+
+@Composable
+private fun LoadingPackage() {
+  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      CircularProgressIndicator(color = Gold)
+      Text("Loading package items…", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 14.dp))
     }
   }
 }
 
 @Composable
-private fun HomeRows(catalog: CatalogSnapshot, onNavigate: (TvScreen) -> Unit, onPlay: (CatalogItem) -> Unit) {
-  val sections = listOf("live" to "Live TV", "vod" to "Movies", "series" to "Series")
-  LazyColumn(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 24.dp)) {
-    items(sections) { (kind, title) ->
-      val items = catalog.items.filter { it.kind == kind }.take(12)
-      if (items.isNotEmpty()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-          Spacer(Modifier.width(18.dp))
-          Button(onClick = { onNavigate(if (kind == "live") TvScreen.LIVE else if (kind == "vod") TvScreen.MOVIES else TvScreen.SERIES) }) { Text("View all") }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 10.dp)) {
-          items(items, key = { it.id }) { TvItemCard(it, onPlay) }
-        }
-      }
+private fun ItemGrid(
+  items: List<CatalogItem>,
+  favoriteIds: Set<String>,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  LazyVerticalGrid(
+    columns = GridCells.Fixed(5),
+    modifier = Modifier.fillMaxSize(),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    gridItems(items, key = { "${it.kind}:${it.id}" }) {
+      TvItemCard(it, it.id in favoriteIds, onPlay, onToggleFavorite)
     }
   }
 }
 
 @Composable
-private fun ItemGrid(items: List<CatalogItem>, onPlay: (CatalogItem) -> Unit) {
-  LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 22.dp)) {
-    items(items.chunked(5)) { row ->
-      Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { row.forEach { TvItemCard(it, onPlay) } }
-    }
-  }
-}
-
-@Composable
-private fun TvItemCard(item: CatalogItem, onPlay: (CatalogItem) -> Unit) {
+private fun TvItemCard(
+  item: CatalogItem,
+  favorite: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
   val canOpen = item.kind == "series" || !item.streamUrl.isNullOrBlank()
-  Card(onClick = { if (canOpen) onPlay(item) }, modifier = Modifier.width(210.dp).height(126.dp)) {
-    Column(modifier = Modifier.fillMaxSize().background(NavyCard).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Text(item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-      Text(item.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-      Text(if (item.kind == "series") "View episodes" else if (canOpen) "▶  Watch now" else "Unavailable", color = GoldBright, fontSize = 13.sp)
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(10.dp)
+  Card(
+    onClick = { if (canOpen) onPlay(item) },
+    modifier = Modifier.height(138.dp).scale(if (focused) 1.035f else 1f).onFocusChanged { focused = it.isFocused }
+      .onPreviewKeyEvent { event ->
+        val keyCode = event.nativeKeyEvent.keyCode
+        if (event.type == KeyEventType.KeyDown &&
+          (keyCode == android.view.KeyEvent.KEYCODE_MENU || keyCode == android.view.KeyEvent.KEYCODE_BOOKMARK)
+        ) {
+          onToggleFavorite(item)
+          true
+        } else false
+      }
+      .then(if (focused) Modifier.border(3.dp, Gold, shape) else Modifier.border(1.dp, Border, shape)),
+  ) {
+    Column(modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+      Row(modifier = Modifier.fillMaxWidth()) {
+        Text(item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        if (favorite) Text("★", color = GoldBright, fontSize = 17.sp)
+      }
+      Text(item.title, color = Color.White, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(
+        if (focused) "MENU  ${if (favorite) "REMOVE ★" else "SAVE ☆"}   ·   OK TO WATCH" else if (item.kind == "series") "VIEW EPISODES" else if (canOpen) "WATCH NOW" else "UNAVAILABLE",
+        color = if (focused) GoldBright else Muted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+      )
     }
   }
 }
@@ -573,6 +829,7 @@ private fun EpisodeCard(episode: CatalogEpisode, onPlay: (CatalogEpisode) -> Uni
 @Composable
 private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose: () -> Unit) {
   BackHandler(onBack = onClose)
+  val playerFocusRequester = remember { FocusRequester() }
   var playerView by remember { mutableStateOf<PlayerView?>(null) }
   var resizeMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
   var status by remember(item.id) { mutableStateOf("Preparing") }
@@ -581,6 +838,8 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
   var controlsVisible by remember(item.id) { mutableStateOf(true) }
   var errorMessage by remember(item.id) { mutableStateOf<String?>(null) }
   var tracks by remember(item.id) { mutableStateOf(Tracks.EMPTY) }
+  var position by remember(item.id) { mutableStateOf(0L) }
+  var duration by remember(item.id) { mutableStateOf(0L) }
 
   DisposableEffect(engine.player) {
     val listener = object : Player.Listener {
@@ -624,6 +883,17 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
   }
 
   LaunchedEffect(item.id) { item.streamUrl?.let { engine.play(it, item.title) } }
+  LaunchedEffect(item.id) {
+    delay(250)
+    playerFocusRequester.requestFocus()
+  }
+  LaunchedEffect(item.id) {
+    while (true) {
+      position = engine.player.currentPosition.coerceAtLeast(0L)
+      duration = engine.player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+      delay(500)
+    }
+  }
   LaunchedEffect(status, errorMessage) {
     controlsVisible = true
     if (status == "Playing" && errorMessage == null) {
@@ -635,6 +905,8 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
     modifier = Modifier
       .fillMaxSize()
       .background(Color.Black)
+      .focusRequester(playerFocusRequester)
+      .focusable()
       .onPreviewKeyEvent { event ->
         if (!controlsVisible && event.type == KeyEventType.KeyDown) {
           controlsVisible = true
@@ -648,7 +920,9 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
       factory = {
         PlayerView(it).apply {
           player = engine.player
-          useController = true
+          useController = false
+          isFocusable = false
+          isFocusableInTouchMode = false
           resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
           playerView = this
         }
@@ -660,29 +934,55 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
       playerView = it
     }
     if (controlsVisible || errorMessage != null || status != "Playing") Box(
-      modifier = Modifier
-        .align(Alignment.TopStart)
-        .padding(30.dp)
-        .fillMaxWidth(.72f)
-        .background(Navy.copy(alpha = .94f), RoundedCornerShape(18.dp))
-        .border(BorderStroke(1.dp, Gold.copy(alpha = .55f)), RoundedCornerShape(18.dp)),
+      modifier = Modifier.fillMaxSize().background(
+        Brush.verticalGradient(
+          0f to Color.Black.copy(alpha = .82f),
+          .28f to Color.Transparent,
+          .62f to Color.Transparent,
+          1f to Color.Black.copy(alpha = .94f),
+        ),
+      ).padding(horizontal = 54.dp, vertical = 38.dp),
     ) {
-      Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(item.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(
-          item.description?.take(150) ?: "${item.kind.uppercase()}  •  Crystal Stream",
-          color = Muted,
-          fontSize = 14.sp,
-          maxLines = 2,
-        )
-        Text(status.uppercase(), color = GoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        errorMessage?.let { Text(it, color = Color(0xFFFFA0A0), fontSize = 14.sp, maxLines = 2) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Button(onClick = onClose) { Text("Back") }
-          Button(onClick = {
+      Row(modifier = Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+        Button(onClick = onClose) { Text("‹  BACK") }
+        Column(modifier = Modifier.padding(start = 22.dp)) {
+          Text(item.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          Text(item.description?.take(120) ?: "${item.kind.uppercase()} · CRYSTAL STREAM", color = Muted, fontSize = 14.sp, maxLines = 1)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(status.uppercase(), color = GoldBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+      }
+
+      if (status == "Buffering" || status == "Preparing") {
+        Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+          CircularProgressIndicator(color = Gold, modifier = Modifier.width(54.dp).height(54.dp))
+          Text(status.uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        }
+      }
+
+      Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        errorMessage?.let {
+          Text(it, color = Color(0xFFFFB4B4), fontSize = 15.sp, maxLines = 2, modifier = Modifier.padding(bottom = 16.dp))
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(5.dp).background(Color.White.copy(alpha = .28f), RoundedCornerShape(4.dp))) {
+          Box(
+            modifier = Modifier.fillMaxWidth(if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f)
+              .height(5.dp).background(Gold, RoundedCornerShape(4.dp)),
+          )
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text("${formatPlaybackTime(position)}  /  ${formatPlaybackTime(duration)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+          Spacer(Modifier.weight(1f))
+          Text(if (item.kind == "live") "LIVE" else "NOW PLAYING", color = GoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 18.dp)) {
+          PlayerAction("↶ 10") { engine.player.seekBack() }
+          PlayerAction(if (isPlaying) "Ⅱ  PAUSE" else "▶  PLAY", primary = true) {
             if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
-          }) { Text(if (isPlaying) "Pause" else "Play") }
-          Button(onClick = {
+          }
+          PlayerAction("10 ↷") { engine.player.seekForward() }
+          Spacer(Modifier.width(18.dp))
+          PlayerAction("AUDIO") {
             val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
             val options = audioGroups.flatMap { group ->
               (0 until group.length).filter(group::isTrackSupported).map { group to it }
@@ -696,8 +996,8 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
                 .setOverrideForType(TrackSelectionOverride(nextGroup.mediaTrackGroup, nextIndex))
                 .build()
             }
-          }) { Text("Audio") }
-          Button(onClick = {
+          }
+          PlayerAction("SUBTITLES") {
             val selected = tracks.groups.any { group ->
               group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any(group::isTrackSelected)
             }
@@ -705,27 +1005,41 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
               .buildUpon()
               .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selected)
               .build()
-          }) { Text("${if (tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }) "CC" else "No"} subs") }
-          Button(onClick = {
+          }
+          PlayerAction(when (resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "ZOOM"
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> "FILL"
+            else -> "FIT"
+          }) {
             resizeMode = when (resizeMode) {
               AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
               AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
               else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
             }
             playerView?.resizeMode = resizeMode
-          }) {
-            Text(when (resizeMode) {
-              AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
-              AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Fill"
-              else -> "Fit"
-            })
           }
           if (errorMessage != null) {
-            Button(onClick = { errorMessage = null; status = "Retrying"; engine.retry() }) { Text("Retry") }
+            PlayerAction("RETRY", primary = true) { errorMessage = null; status = "Retrying"; engine.retry() }
           }
         }
       }
     }
+  }
+}
+
+@Composable
+private fun PlayerAction(label: String, primary: Boolean = false, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  Card(onClick = onClick, modifier = Modifier.onFocusChanged { focused = it.isFocused }) {
+    Text(
+      label,
+      color = if (primary || focused) Navy else Color.White,
+      fontSize = 14.sp,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.background(if (primary || focused) Gold else NavyPanel.copy(alpha = .92f), RoundedCornerShape(10.dp))
+        .border(1.dp, if (focused) Color.White else Border, RoundedCornerShape(10.dp))
+        .padding(horizontal = 22.dp, vertical = 15.dp),
+    )
   }
 }
 
@@ -772,6 +1086,35 @@ private fun ModeButton(label: String, selected: Boolean, modifier: Modifier = Mo
 private fun NavButton(label: String, selected: Boolean, onClick: () -> Unit) {
   Card(onClick = onClick, modifier = Modifier.focusable()) {
     Text(label, color = if (selected) Navy else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.background(if (selected) GoldBright else NavyCard).padding(horizontal = 15.dp, vertical = 10.dp))
+  }
+}
+
+@Composable
+private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp).onFocusChanged { focused = it.isFocused },
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().background(
+        when {
+          selected -> Gold
+          focused -> NavyCard
+          else -> NavyPanel
+        },
+      ).padding(horizontal = 18.dp, vertical = 17.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (selected) Box(Modifier.width(4.dp).height(24.dp).background(Navy, RoundedCornerShape(4.dp)))
+      Text(
+        label,
+        color = if (selected) Navy else Color.White,
+        fontSize = 19.sp,
+        fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.padding(start = if (selected) 14.dp else 0.dp),
+      )
+    }
   }
 }
 
