@@ -8,6 +8,27 @@ import org.junit.Test
 
 class PersonalIptvClientTest {
   @Test
+  fun `streams large M3U input in bounded insertion batches`() {
+    val client = PersonalIptvClient(allowCleartext = true)
+    val playlist = buildString {
+      appendLine("#EXTM3U")
+      repeat(1_201) { index ->
+        appendLine("#EXTINF:-1 group-title=\"News\",Channel $index")
+        appendLine("https://media.example/live/$index.ts")
+      }
+    }
+    val batchSizes = mutableListOf<Int>()
+
+    val total = client.parseM3uInBatches(
+      playlist,
+      "https://provider.example/list.m3u".toHttpUrl(),
+    ) { batch -> batchSizes += batch.size }
+
+    assertEquals(1_201, total)
+    assertEquals(listOf(500, 500, 201), batchSizes)
+  }
+
+  @Test
   fun `parses direct M3U entries without sending them through the platform API`() {
     val client = PersonalIptvClient(allowCleartext = true)
 

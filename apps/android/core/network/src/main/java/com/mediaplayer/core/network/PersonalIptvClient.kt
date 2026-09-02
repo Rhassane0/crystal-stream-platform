@@ -14,6 +14,9 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,7 +29,14 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import okhttp3.Call
+import okhttp3.EventListener
+import okhttp3.Protocol
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
 import okio.Buffer
+import okio.BufferedSource
 
 /**
  * Loads a customer-owned Xtream or M3U playlist directly on the Android device.
@@ -35,14 +45,23 @@ import okio.Buffer
 class PersonalIptvClient(
   private val allowCleartext: Boolean = false,
   private val client: OkHttpClient = defaultClient(),
+  private val timingObserver: ((ProviderTiming) -> Unit)? = null,
 ) {
   private val json = Json { ignoreUnknownKeys = true }
   private var cachedM3uRequest: IptvPreviewRequest? = null
   private var cachedM3uCatalog: CatalogSnapshot? = null
 
-  fun loadCatalog(request: IptvPreviewRequest): CatalogSnapshot = when (request.type) {
+  fun loadCatalog(
+    request: IptvPreviewRequest,
+    m3uBatchConsumer: ((List<CatalogItem>) -> Unit)? = null,
+    m3uValidators: M3uValidators? = null,
+    m3uMetadataConsumer: ((M3uResponseMetadata) -> Unit)? = null,
+    timingConsumer: ((ProviderTiming) -> Unit)? = null,
+  ): CatalogSnapshot = when (request.type) {
     "xtream" -> loadXtreamCatalog(request)
-    "m3u" -> loadM3uCatalog(request).let { catalog ->
+    "m3u" -> loadM3uCatalog(
+      request, m3uBatchConsumer, m3uValidators, m3uMetadataConsumer, timingConsumer,
+    ).let { catalog ->
       val initialItems = catalog.items.take(INITIAL_M3U_ITEMS)
       catalog.copy(
         items = initialItems,
@@ -176,16 +195,21 @@ class PersonalIptvClient(
       throw IOException("Xtream credential is inactive")
     }
 
-    val categories = mutableListOf<CatalogCategory>()
-    for (kind in SUPPORTED_KINDS) {
-      val categoryValues = requestXtreamArray(request, categoryActionForKind(kind), null)
-      categories += categoryValues.mapNotNull { element ->
-        val value = element.jsonObject
-        val id = value.string("category_id") ?: return@mapNotNull null
-        val name = value.string("category_name")?.trim()?.takeIf(String::isNotEmpty)
-          ?: return@mapNotNull null
-        CatalogCategory(id, name, kind)
-      }
+    val categoryExecutor = Executors.newFixedThreadPool(SUPPORTED_KINDS.size)
+    val categories = try {
+      categoryExecutor.invokeAll(SUPPORTED_KINDS.map { kind ->
+        Callable {
+          requestXtreamArray(request, categoryActionForKind(kind), null).mapNotNull { element ->
+            val value = element.jsonObject
+            val id = value.string("category_id") ?: return@mapNotNull null
+            val name = value.string("category_name")?.trim()?.takeIf(String::isNotEmpty)
+              ?: return@mapNotNull null
+            CatalogCategory(id, name, kind)
+          }
+        }
+      }).flatMap { it.get() }
+    } finally {
+      categoryExecutor.shutdownNow()
     }
     return CatalogSnapshot(
       provider = "personal-xtream",
@@ -201,20 +225,29 @@ class PersonalIptvClient(
     )
   }
 
-  private fun loadM3uCatalog(request: IptvPreviewRequest): CatalogSnapshot {
+  private fun loadM3uCatalog(
+    request: IptvPreviewRequest,
+    batchConsumer: ((List<CatalogItem>) -> Unit)? = null,
+    validators: M3uValidators? = null,
+    metadataConsumer: ((M3uResponseMetadata) -> Unit)? = null,
+    timingConsumer: ((ProviderTiming) -> Unit)? = null,
+  ): CatalogSnapshot {
     val playlistUrl = request.url
     require(request.type == "m3u" && !playlistUrl.isNullOrBlank())
-    if (request == cachedM3uRequest) return cachedM3uCatalog!!
+    if (request == cachedM3uRequest && batchConsumer == null) return cachedM3uCatalog!!
     val sourceUrl = requirePersonalUrl(playlistUrl)
-    val body = execute(Request.Builder().url(sourceUrl).get().build(), MAX_M3U_BYTES)
-    val items = parseM3u(body.decodeToString(), sourceUrl)
-    if (items.isEmpty()) throw IOException("The M3U playlist contains no playable entries")
-    val counts = items.mapNotNull { item -> item.categoryId?.let { "${item.kind}:$it" } }
-      .groupingBy(String::toString)
-      .eachCount()
-    val categories = items.mapNotNull { item ->
-      item.categoryId?.let { CatalogCategory(it, it, item.kind, counts["${item.kind}:$it"] ?: 0) }
-    }.distinctBy { "${it.kind}:${it.id}" }
+    val requestBuilder = Request.Builder().url(sourceUrl).get()
+    validators?.etag?.let { requestBuilder.header("If-None-Match", it) }
+    validators?.lastModified?.let { requestBuilder.header("If-Modified-Since", it) }
+    val parsed = executeM3u(
+      requestBuilder.build(), sourceUrl, batchConsumer, metadataConsumer, timingConsumer,
+    )
+    val items = parsed.items
+    if (parsed.total == 0) throw IOException("The M3U playlist contains no playable entries")
+    val categories = parsed.categoryCounts.map { (key, count) ->
+      val separator = key.indexOf(':')
+      CatalogCategory(key.substring(separator + 1), key.substring(separator + 1), key.substring(0, separator), count)
+    }
     val catalog = CatalogSnapshot(
       provider = "personal-m3u",
       fetchedAt = Instant.now().toString(),
@@ -222,8 +255,8 @@ class PersonalIptvClient(
       items = items,
       offset = 0,
       limit = items.size,
-      total = items.size,
-      hasMore = false,
+      total = parsed.total,
+      hasMore = parsed.total > items.size,
     )
     cachedM3uRequest = request
     cachedM3uCatalog = catalog
@@ -231,21 +264,43 @@ class PersonalIptvClient(
   }
 
   internal fun parseM3u(text: String, sourceUrl: HttpUrl): List<CatalogItem> {
-    val items = mutableListOf<CatalogItem>()
+    return parseM3uSource(Buffer().writeUtf8(text), sourceUrl, null, Long.MAX_VALUE).items
+  }
+
+  internal fun parseM3uInBatches(
+    text: String,
+    sourceUrl: HttpUrl,
+    batchConsumer: (List<CatalogItem>) -> Unit,
+  ): Int = parseM3uSource(Buffer().writeUtf8(text), sourceUrl, batchConsumer, Long.MAX_VALUE).total
+
+  private fun parseM3uSource(
+    source: BufferedSource,
+    sourceUrl: HttpUrl,
+    batchConsumer: ((List<CatalogItem>) -> Unit)?,
+    maxBytes: Long,
+  ): ParsedM3u {
+    val retainedItems = mutableListOf<CatalogItem>()
+    val batch = ArrayList<CatalogItem>(M3U_INSERT_CHUNK_SIZE)
+    val categoryCounts = linkedMapOf<String, Int>()
     var metadata: Pair<String, Map<String, String>>? = null
-    text.removePrefix("\uFEFF").lineSequence().forEach { raw ->
-      val line = raw.trim()
+    var total = 0
+    var consumedBytes = 0L
+    while (!source.exhausted()) {
+      val raw = source.readUtf8Line() ?: break
+      consumedBytes += raw.encodeToByteArray().size + 2L
+      if (consumedBytes > maxBytes) throw IOException("Playlist provider response is too large")
+      val line = raw.removePrefix("\uFEFF").trim()
       when {
         line.startsWith("#EXTINF:") -> metadata = parseExtInf(line)
         line.isEmpty() || line.startsWith("#") -> Unit
         metadata != null -> {
           val (fallbackTitle, attributes) = metadata
           metadata = null
-          val url = sourceUrl.resolve(line) ?: return@forEach
-          if (url.scheme !in setOf("http", "https")) return@forEach
-          if (url.scheme == "http" && !allowCleartext) return@forEach
+          val url = sourceUrl.resolve(line) ?: continue
+          if (url.scheme !in setOf("http", "https")) continue
+          if (url.scheme == "http" && !allowCleartext) continue
           val title = attributes["tvg-name"].orEmpty().ifBlank { fallbackTitle }
-          if (title.isBlank()) return@forEach
+          if (title.isBlank()) continue
           val kind = when {
             url.encodedPath.lowercase().contains("/movie/") -> "vod"
             url.encodedPath.lowercase().contains("/series/") -> "vod"
@@ -254,7 +309,7 @@ class PersonalIptvClient(
           val idSource = attributes["tvg-id"].orEmpty().ifBlank { url.toString() }
           val id = MessageDigest.getInstance("SHA-256").digest(idSource.toByteArray())
             .take(12).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-          items += CatalogItem(
+          val item = CatalogItem(
             id = id,
             title = title,
             kind = kind,
@@ -262,10 +317,50 @@ class PersonalIptvClient(
             streamUrl = url.toString(),
             logoUrl = attributes["tvg-logo"]?.let(::safeMediaUrl),
           )
+          total += 1
+          item.categoryId?.let { category ->
+            val key = "${item.kind}:$category"
+            categoryCounts[key] = (categoryCounts[key] ?: 0) + 1
+          }
+          if (batchConsumer == null || retainedItems.size < INITIAL_M3U_ITEMS) retainedItems += item
+          if (batchConsumer != null) {
+            batch += item
+            if (batch.size == M3U_INSERT_CHUNK_SIZE) {
+              batchConsumer(batch.toList())
+              batch.clear()
+            }
+          }
         }
       }
     }
-    return items
+    if (batch.isNotEmpty()) batchConsumer?.invoke(batch.toList())
+    return ParsedM3u(retainedItems, categoryCounts, total)
+  }
+
+  private fun executeM3u(
+    request: Request,
+    sourceUrl: HttpUrl,
+    batchConsumer: ((List<CatalogItem>) -> Unit)?,
+    metadataConsumer: ((M3uResponseMetadata) -> Unit)?,
+    timingConsumer: ((ProviderTiming) -> Unit)?,
+  ): ParsedM3u {
+    val trace = CallTrace()
+    val started = System.nanoTime()
+    return client.newBuilder().eventListener(trace).build().newCall(request).execute().use { response ->
+      val metadata = M3uResponseMetadata(response.header("ETag"), response.header("Last-Modified"))
+      metadataConsumer?.invoke(metadata)
+      if (response.code == 304) {
+        timingConsumer?.invoke(trace.snapshot("m3u_refresh", started, 0, 0, true))
+        throw ProviderNotModifiedException()
+      }
+      if (!response.isSuccessful) throw IOException("Playlist provider returned HTTP ${response.code}")
+      if (response.body.contentLength() > MAX_M3U_BYTES) throw IOException("Playlist provider response is too large")
+      val parseStarted = System.nanoTime()
+      val parsed = parseM3uSource(response.body.source(), sourceUrl, batchConsumer, MAX_M3U_BYTES)
+      val parseMillis = elapsedMillis(parseStarted)
+      timingConsumer?.invoke(trace.snapshot("m3u_download", started, parseMillis, parsed.total, false))
+      parsed
+    }
   }
 
   private fun pageFromItems(
@@ -315,9 +410,19 @@ class PersonalIptvClient(
         parameters.forEach(::addQueryParameter)
       }
       .build()
-    val bytes = execute(Request.Builder().url(url).get().header("Accept", "application/json").build(), MAX_JSON_BYTES)
+    val operation = action.ifBlank { "xtream_auth" }
+    val measured = execute(
+      Request.Builder().url(url).get().header("Accept", "application/json").build(),
+      MAX_JSON_BYTES,
+    )
+    val parseStarted = System.nanoTime()
     return try {
-      json.parseToJsonElement(bytes.decodeToString())
+      json.parseToJsonElement(measured.bytes.decodeToString()).also { result ->
+        val count = (result as? JsonArray)?.size ?: 0
+        timingObserver?.invoke(
+          measured.trace.snapshot(operation, measured.started, elapsedMillis(parseStarted), count, false),
+        )
+      }
     } catch (error: Exception) {
       throw IOException("The Xtream provider returned an invalid response", error)
     }
@@ -411,10 +516,13 @@ class PersonalIptvClient(
     requirePersonalUri(value)
   }
 
-  private fun execute(request: Request, maxBytes: Long): ByteArray {
-    client.newCall(request).execute().use { response ->
+  private fun execute(request: Request, maxBytes: Long): MeasuredBytes {
+    val trace = CallTrace()
+    val started = System.nanoTime()
+    client.newBuilder().eventListener(trace).build().newCall(request).execute().use { response ->
       if (!response.isSuccessful) throw IOException("Playlist provider returned HTTP ${response.code}")
-      return readBounded(response.body, maxBytes)
+      val bytes = readBounded(response.body, maxBytes)
+      return MeasuredBytes(bytes, trace, started)
     }
   }
 
@@ -482,6 +590,7 @@ class PersonalIptvClient(
     private val ATTRIBUTE_PATTERN = Regex("([\\w-]+)=\"([^\"]*)\"")
     private val BASE64_PATTERN = Regex("^[A-Za-z0-9+/]*={0,2}$")
     private const val INITIAL_M3U_ITEMS = 450
+    private const val M3U_INSERT_CHUNK_SIZE = 500
     private const val MAX_PAGE_SIZE = 500
     private const val MAX_JSON_BYTES = 128L * 1024L * 1024L
     // M3U providers deliver one full export rather than the paged category calls
@@ -495,5 +604,55 @@ class PersonalIptvClient(
       .callTimeout(Duration.ofMinutes(4))
       .retryOnConnectionFailure(true)
       .build()
+
+    private fun elapsedMillis(started: Long): Long =
+      TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
   }
+
+  private data class ParsedM3u(
+    val items: List<CatalogItem>,
+    val categoryCounts: Map<String, Int>,
+    val total: Int,
+  )
+
+  private data class MeasuredBytes(
+    val bytes: ByteArray,
+    val trace: CallTrace,
+    val started: Long,
+  )
+
+  private class CallTrace : EventListener() {
+    private var dnsStarted = 0L
+    private var dnsMillis = 0L
+    private var connectStarted = 0L
+    private var connectMillis = 0L
+    private var headersAt = 0L
+    private var bytesRead = 0L
+
+    override fun dnsStart(call: Call, domainName: String) { dnsStarted = System.nanoTime() }
+    override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
+      dnsMillis += elapsedMillis(dnsStarted)
+    }
+    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+      connectStarted = System.nanoTime()
+    }
+    override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
+      connectMillis += elapsedMillis(connectStarted)
+    }
+    override fun responseHeadersStart(call: Call) { headersAt = System.nanoTime() }
+    override fun responseBodyEnd(call: Call, byteCount: Long) { bytesRead = byteCount }
+
+    fun snapshot(operation: String, started: Long, parseMillis: Long, itemCount: Int, notModified: Boolean) = ProviderTiming(
+      operation = operation,
+      dnsMillis = dnsMillis,
+      connectMillis = connectMillis,
+      headersMillis = if (headersAt == 0L) 0 else TimeUnit.NANOSECONDS.toMillis(headersAt - started),
+      parseMillis = parseMillis,
+      totalMillis = elapsedMillis(started),
+      bytesRead = bytesRead,
+      itemCount = itemCount,
+      notModified = notModified,
+    )
+  }
+
 }

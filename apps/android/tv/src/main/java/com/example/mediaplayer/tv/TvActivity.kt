@@ -74,9 +74,14 @@ import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.IptvPreviewRequest
+import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.PersonalIptvClient
+import com.mediaplayer.core.network.M3uResponseMetadata
+import com.mediaplayer.core.network.ProviderNotModifiedException
+import com.mediaplayer.core.network.ProviderTiming
+import android.util.Log
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.net.URI
 import java.net.URLDecoder
@@ -100,10 +105,19 @@ private val Border = Color(0xFF232D4A)
 
 private enum class TvScreen { CONNECT, HOME, LIVE, MOVIES, SERIES, FAVORITES, SETTINGS }
 
+private fun logProviderTiming(timing: ProviderTiming) {
+  Log.i("CrystalStreamTv", "Provider timing operation=${timing.operation} dns=${timing.dnsMillis}ms " +
+    "connect=${timing.connectMillis}ms headers=${timing.headersMillis}ms parse=${timing.parseMillis}ms " +
+    "total=${timing.totalMillis}ms bytes=${timing.bytesRead} items=${timing.itemCount} " +
+    "notModified=${timing.notModified}")
+}
+
 private fun optimizeM3uRequest(request: IptvPreviewRequest): IptvPreviewRequest {
   if (request.type != "m3u") return request
   return runCatching {
-    val uri = URI(request.url.orEmpty().trim())
+    val normalized = request.url.orEmpty().trim()
+      .replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
+    val uri = URI(normalized)
     if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching request
     val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
       val separator = pair.indexOf('=')
@@ -149,7 +163,13 @@ private fun TvPlayerApp() {
       previewKey = BuildConfig.STAGING_PREVIEW_KEY.ifBlank { null },
     )
   }
-  val personalIptv = remember { PersonalIptvClient(allowCleartext = BuildConfig.DEBUG) }
+  val personalIptv = remember {
+    PersonalIptvClient(
+      allowCleartext = BuildConfig.DEBUG,
+      timingObserver = { timing -> logProviderTiming(timing) },
+    )
+  }
+  val catalogDiskCache = remember { CatalogCache(context.applicationContext) }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
   val installationId = remember {
     prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
@@ -227,7 +247,37 @@ private fun TvPlayerApp() {
       status = "Checking the provider and building its package index…"
       runCatching {
         val optimizedRequest = optimizeM3uRequest(request)
-        val catalog = withContext(Dispatchers.IO) { personalIptv.loadCatalog(optimizedRequest) }
+        val catalog = withContext(Dispatchers.IO) {
+          val diskScope = CatalogCache.scopeFor(optimizedRequest)
+          catalogDiskCache.initial(diskScope)?.let { cached ->
+            withContext(Dispatchers.Main) {
+              snapshot = cached
+              status = "Showing saved packages while checking for updates…"
+            }
+          }
+          val streamingReplace = if (optimizedRequest.type == "m3u") {
+            catalogDiskCache.beginStreamingReplace(diskScope)
+          } else null
+          var responseMetadata: M3uResponseMetadata? = null
+          try {
+            personalIptv.loadCatalog(
+              request = optimizedRequest,
+              m3uBatchConsumer = { batch -> streamingReplace?.append(batch) },
+              m3uValidators = catalogDiskCache.validators(diskScope),
+              m3uMetadataConsumer = { responseMetadata = it },
+              timingConsumer = ::logProviderTiming,
+            ).also {
+              if (streamingReplace != null) streamingReplace.commit(it) else catalogDiskCache.replace(diskScope, it)
+              responseMetadata?.let { metadata -> catalogDiskCache.updateValidators(diskScope, metadata) }
+            }
+          } catch (notModified: ProviderNotModifiedException) {
+            streamingReplace?.abort()
+            catalogDiskCache.initial(diskScope) ?: throw IllegalStateException("Cached playlist is unavailable")
+          } catch (error: Exception) {
+            streamingReplace?.abort()
+            throw error
+          }
+        }
         lastPreviewRequest = optimizedRequest
         snapshot = catalog
         selectedCategory = null
@@ -378,10 +428,15 @@ private fun TvPlayerApp() {
               runCatching {
                 withContext(Dispatchers.IO) {
                   token?.let { api.getCatalog(it, category.kind, 0, 300, category.id) }
-                    ?: lastPreviewRequest?.let { personalIptv.loadCatalogPage(it, category.kind, category.id, 0, 300) }
+                    ?: lastPreviewRequest?.let {
+                      catalogDiskCache.page(CatalogCache.scopeFor(it), category.kind, category.id, 0, 300)
+                        ?.takeIf { cached -> cached.items.isNotEmpty() }
+                        ?: personalIptv.loadCatalogPage(it, category.kind, category.id, 0, 300)
+                    }
                     ?: error("No active provider")
                 }
               }.onSuccess { page ->
+                lastPreviewRequest?.let { catalogDiskCache.putPage(CatalogCache.scopeFor(it), page) }
                 val base = snapshot ?: page
                 val merged = (base.items + page.items).distinctBy { "${it.kind}:${it.id}" }
                 snapshot = base.copy(items = merged, total = maxOf(base.total, merged.size))

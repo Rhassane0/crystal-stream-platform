@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -61,9 +62,13 @@ import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.SupabaseSession
+import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.PersonalIptvClient
+import com.mediaplayer.core.network.M3uResponseMetadata
+import com.mediaplayer.core.network.ProviderNotModifiedException
+import com.mediaplayer.core.network.ProviderTiming
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
@@ -77,6 +82,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
@@ -128,6 +134,7 @@ class MainActivity : ComponentActivity() {
   private var currentPlaybackTitle: String? = null
   private var currentPlaybackUrl: String? = null
   private var playerResizeModeIndex = 1
+  private var appLanguage = "ar"
   private val playerPreferences by lazy {
     getSharedPreferences("crystal-player-state", MODE_PRIVATE)
   }
@@ -146,12 +153,14 @@ class MainActivity : ComponentActivity() {
     )
   }
   private val personalIptv by lazy {
-    PersonalIptvClient(allowCleartext = BuildConfig.DEBUG)
+    PersonalIptvClient(allowCleartext = BuildConfig.DEBUG, timingObserver = ::logProviderTiming)
   }
+  private val catalogDiskCache by lazy { CatalogCache(applicationContext) }
 
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    appLanguage = playerPreferences.getString(APP_LANGUAGE_KEY, "ar").let { if (it == "en") "en" else "ar" }
     if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
     deviceIdentity = DeviceIdentityProvider.fromContext(this)
     sessionStore = SecureAuthSessionStore(this)
@@ -162,10 +171,10 @@ class MainActivity : ComponentActivity() {
         mainHandler.post {
           if (!::playerStatusView.isInitialized) return@post
           playerStatusView.text = when (playbackState) {
-            Player.STATE_BUFFERING -> "BUFFERING"
-            Player.STATE_READY -> if (mediaPlayer.player.isPlaying) "PLAYING" else "READY"
-            Player.STATE_ENDED -> "ENDED"
-            else -> "PREPARING"
+            Player.STATE_BUFFERING -> localized("جارٍ التحميل", "BUFFERING")
+            Player.STATE_READY -> if (mediaPlayer.player.isPlaying) localized("يعمل الآن", "PLAYING") else localized("جاهز", "READY")
+            Player.STATE_ENDED -> localized("انتهى", "ENDED")
+            else -> localized("جارٍ التحضير", "PREPARING")
           }
           updatePlayerProgressUi()
         }
@@ -285,7 +294,7 @@ class MainActivity : ComponentActivity() {
       setPadding(0, dp(4), 0, 0)
     }
     playerStatusView = TextView(this).apply {
-      text = "PREPARING"
+      text = localized("جارٍ التحضير", "PREPARING")
       textSize = 10f
       letterSpacing = .12f
       setTextColor(Color.rgb(232, 201, 122))
@@ -293,8 +302,8 @@ class MainActivity : ComponentActivity() {
       setPadding(dp(13), dp(7), dp(13), dp(7))
       background = GradientDrawable().apply {
         cornerRadius = dp(99).toFloat()
-        setColor(0x8A56606A.toInt())
-        setStroke(dp(1), 0x99DDE4E8.toInt())
+        setColor(0xCC14243A.toInt())
+        setStroke(dp(1), 0x99C5A059.toInt())
       }
     }
     val playerInfoColumn = LinearLayout(this).apply {
@@ -312,7 +321,7 @@ class MainActivity : ComponentActivity() {
     }
     playerCloseButton = Button(this).apply {
       text = ""
-      contentDescription = "Close player"
+      contentDescription = localized("إغلاق المشغل", "Close player")
       isAllCaps = false
       setTextColor(Color.rgb(232, 201, 122))
       setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_player_close, 0, 0)
@@ -323,11 +332,11 @@ class MainActivity : ComponentActivity() {
       backgroundTintList = null
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(0x5A8E989F)
-        setStroke(dp(1), 0xC8E8EDF0.toInt())
+        setColor(0xD914243A.toInt())
+        setStroke(dp(1), 0xB8C5A059.toInt())
       }
-      layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
-        marginStart = dp(12)
+      layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+        marginStart = dp(14)
       }
       setOnClickListener { closeNativePlayer() }
     }
@@ -376,13 +385,13 @@ class MainActivity : ComponentActivity() {
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(20), dp(18), dp(16), dp(18))
-      background = playerPanelBackground(0x5A778187, 0xB8E5EBEE.toInt())
+      background = playerPanelBackground(0xE60A1728.toInt(), 0x80466A91.toInt())
       addView(playerHeader)
     }
     val playerFeatureDock = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(4), dp(4), dp(4), dp(4))
-      background = playerPanelBackground(0x5A747E84, 0xA8DDE4E8.toInt())
+      background = playerPanelBackground(0xE60A1728.toInt(), 0x805478A0.toInt())
       addView(playerFeatureBar)
       addView(playerErrorRow)
     }
@@ -411,7 +420,7 @@ class MainActivity : ComponentActivity() {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
       setPadding(dp(12), dp(9), dp(12), dp(9))
-      background = playerPanelBackground(0x62747E84, 0xC8E5EBEE.toInt())
+      background = playerPanelBackground(0xE60A1728.toInt(), 0x8095AFCB.toInt())
       addView(previousButton)
       addView(rewindButton)
       addView(playerPlayPauseButton)
@@ -468,14 +477,14 @@ class MainActivity : ComponentActivity() {
     }
     playerChrome = FrameLayout(this).apply {
       visibility = View.GONE
-      setBackgroundColor(0x3D05090C)
+      setBackgroundColor(0x69030910)
       addView(
         playerTopCard,
         FrameLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT,
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.START,
-        ).apply { setMargins(dp(16), dp(18), dp(16), 0) },
+        ).apply { setMargins(dp(14), dp(14), dp(14), 0) },
       )
       addView(
         playerFeatureDock,
@@ -483,7 +492,7 @@ class MainActivity : ComponentActivity() {
           ViewGroup.LayoutParams.WRAP_CONTENT,
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        ).apply { topMargin = dp(154) },
+        ).apply { topMargin = dp(142) },
       )
       addView(
         playerTransportDock,
@@ -840,6 +849,13 @@ class MainActivity : ComponentActivity() {
 
   private inner class NativePlaybackBridge {
     @JavascriptInterface
+    fun setAppLanguage(language: String) {
+      appLanguage = if (language == "en") "en" else "ar"
+      playerPreferences.edit().putString(APP_LANGUAGE_KEY, appLanguage).apply()
+      mainHandler.post { applyNativePlayerLanguage() }
+    }
+
+    @JavascriptInterface
     fun signOut() {
       mainHandler.post { signOutDevice() }
     }
@@ -867,7 +883,8 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun loadPersonalM3u(url: String) {
-      loadPersonalPlaylist(xtreamRequestFromM3uUrl(url) ?: IptvPreviewRequest(type = "m3u", url = url))
+      val normalized = url.trim().replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
+      loadPersonalPlaylist(xtreamRequestFromM3uUrl(normalized) ?: IptvPreviewRequest(type = "m3u", url = normalized))
     }
 
     @JavascriptInterface
@@ -888,12 +905,16 @@ class MainActivity : ComponentActivity() {
       }
       networkExecutor.execute {
         try {
-          val page = if (token != null) {
+          val page = personalRequest?.let { request ->
+            catalogDiskCache.page(CatalogCache.scopeFor(request), kind, categoryId, offset, 300)
+              ?.takeIf { it.items.isNotEmpty() }
+          } ?: if (token != null) {
             api.getCatalog(token, kind, offset, 300, categoryId)
           } else {
             personalIptv.loadCatalogPage(personalRequest!!, kind, categoryId, offset, 300)
           }
           if (generation != sessionGeneration.get()) return@execute
+          personalRequest?.let { catalogDiskCache.putPage(CatalogCache.scopeFor(it), page) }
           synchronized(catalogPageCache) { catalogPageCache[pageKey] = page }
           showCatalogPageStatus(page)
         } catch (error: Exception) {
@@ -1042,11 +1063,22 @@ class MainActivity : ComponentActivity() {
 
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+  private fun localized(arabic: String, english: String): String = if (appLanguage == "ar") arabic else english
+
+  private fun applyNativePlayerLanguage() {
+    if (!::playerFavoriteButton.isInitialized) return
+    playerCloseButton.contentDescription = localized("إغلاق المشغل", "Close player")
+    playerRetryButton.text = localized("إعادة المحاولة", "RETRY")
+    updateFavoriteButton()
+    updateTrackButtons(mediaPlayer.player.currentTracks)
+    setPlayerResizeMode(playerResizeModeIndex)
+  }
+
   private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
     GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
-      cornerRadius = dp(24).toFloat()
-      colors = intArrayOf(fillColor, 0x5A465057)
+      cornerRadius = dp(20).toFloat()
+      colors = intArrayOf(fillColor, 0xE607111F.toInt())
       orientation = GradientDrawable.Orientation.TL_BR
       setStroke(dp(1), strokeColor)
     }
@@ -1157,9 +1189,14 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showPlayerSettingsDialog() {
-    val labels = arrayOf("Fit video", "Zoom video", "Fill screen", "Toggle auto-resume")
-    AlertDialog.Builder(this)
-      .setTitle("Player settings")
+    val labels = arrayOf(
+      localized("احتواء الفيديو", "Fit video"),
+      localized("تكبير الفيديو", "Zoom video"),
+      localized("ملء الشاشة", "Fill screen"),
+      localized("تبديل الاستئناف التلقائي", "Toggle auto-resume"),
+    )
+    val dialog = AlertDialog.Builder(this)
+      .setTitle(localized("إعدادات المشغل", "Player settings"))
       .setItems(labels) { _, index ->
         when (index) {
           0 -> setPlayerResizeMode(0)
@@ -1168,12 +1205,37 @@ class MainActivity : ComponentActivity() {
           else -> {
             val enabled = !playerPreferences.getBoolean(AUTO_RESUME_KEY, true)
             playerPreferences.edit().putBoolean(AUTO_RESUME_KEY, enabled).apply()
-            Toast.makeText(this, "Auto-resume ${if (enabled) "enabled" else "disabled"}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+              this,
+              if (enabled) localized("تم تفعيل الاستئناف التلقائي", "Auto-resume enabled")
+              else localized("تم إيقاف الاستئناف التلقائي", "Auto-resume disabled"),
+              Toast.LENGTH_SHORT,
+            ).show()
           }
         }
       }
-      .setNegativeButton("Close", null)
+      .setNegativeButton(localized("إغلاق", "Close"), null)
       .show()
+    dialog.window?.apply {
+      setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+      setDimAmount(.72f)
+    }
+    dialog.findViewById<View>(resources.getIdentifier("parentPanel", "id", "android"))?.apply {
+      background = playerPanelBackground(0xFF0B192B.toInt(), 0x80678BAF.toInt())
+      clipToOutline = true
+      elevation = dp(18).toFloat()
+    }
+    dialog.listView.apply {
+      setBackgroundColor(0xFF0B192B.toInt())
+      divider = ColorDrawable(0x33243D5C)
+      dividerHeight = dp(1)
+      setPadding(0, dp(6), 0, dp(6))
+    }
+    dialog.findViewById<TextView>(resources.getIdentifier("alertTitle", "id", "android"))?.apply {
+      setTextColor(Color.WHITE)
+      textSize = 19f
+    }
+    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(232, 201, 122))
   }
 
   private fun setPlayerTitle(title: String) {
@@ -1218,15 +1280,15 @@ class MainActivity : ComponentActivity() {
     currentPlaybackUrl = streamUrl
     setPlayerTitle(currentPlaybackTitle ?: "Crystal Stream")
     playerGuideView.text = when {
-      item?.kind == "live" -> "Loading programme guide…"
-      !episode?.description.isNullOrBlank() -> episode?.description
-      !item?.description.isNullOrBlank() -> item?.description
-      !item?.year.isNullOrBlank() -> item?.year
-      else -> "Crystal Stream secure native playback"
+      item?.kind == "live" -> localized("جارٍ تحميل دليل البرامج…", "Loading programme guide…")
+      !episode?.description.isNullOrBlank() -> episode.description
+      !item?.description.isNullOrBlank() -> item.description
+      !item?.year.isNullOrBlank() -> item.year
+      else -> localized("تشغيل أصلي وآمن من Crystal Stream", "Crystal Stream secure native playback")
     }
     updateFavoriteButton()
     updateTrackButtons(mediaPlayer.player.currentTracks)
-    playerStatusView.text = "PREPARING"
+    playerStatusView.text = localized("جارٍ التحضير", "PREPARING")
     playerErrorRow.visibility = View.GONE
     val resumePosition = resumePosition(itemId, currentPlaybackKind)
     mediaPlayer.play(streamUrl, currentPlaybackTitle, resumePosition)
@@ -1243,7 +1305,7 @@ class MainActivity : ComponentActivity() {
   private fun retryCurrentPlayback() {
     if (currentPlaybackUrl.isNullOrBlank()) return
     playerErrorRow.visibility = View.GONE
-    playerStatusView.text = "RETRYING"
+    playerStatusView.text = localized("جارٍ إعادة المحاولة", "RETRYING")
     mediaPlayer.retry()
     playerView.showController()
   }
@@ -1259,25 +1321,28 @@ class MainActivity : ComponentActivity() {
         PlaybackException.ERROR_CODE_DECODING_FAILED,
       ) && (decoderDetails.contains("3840") || decoderDetails.contains("2160") || decoderDetails.contains("HEVC"))
     ) {
-      "This is a real 4K HEVC stream, but this device cannot decode its profile. Choose the provider's HD/FHD version; 4K remains available on compatible devices."
+      localized(
+        "هذا بث 4K HEVC حقيقي، لكن الجهاز لا يدعم ملف الترميز الخاص به. اختر نسخة HD/FHD من المزود؛ وتبقى 4K متاحة على الأجهزة المتوافقة.",
+        "This is a real 4K HEVC stream, but this device cannot decode its profile. Choose the provider's HD/FHD version; 4K remains available on compatible devices.",
+      )
     } else {
       when (error.errorCode) {
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FAILED ->
-          "This device cannot decode the stream's video format. Try another quality supplied by the provider."
+          localized("لا يستطيع هذا الجهاز فك ترميز صيغة الفيديو. جرّب جودة أخرى يوفرها المزود.", "This device cannot decode the stream's video format. Try another quality supplied by the provider.")
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-          "The provider rejected this stream or the channel is currently offline."
+          localized("رفض المزود هذا البث أو أن القناة غير متاحة حالياً.", "The provider rejected this stream or the channel is currently offline.")
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-          "The connection to the provider was interrupted or timed out."
+          localized("انقطع الاتصال بالمزود أو انتهت مهلة الطلب.", "The connection to the provider was interrupted or timed out.")
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
-          "This stream uses a malformed or unsupported media container."
-        else -> "Playback failed for this stream (${error.errorCodeName})."
+          localized("يستخدم هذا البث حاوية وسائط تالفة أو غير مدعومة.", "This stream uses a malformed or unsupported media container.")
+        else -> localized("فشل تشغيل هذا البث (${error.errorCodeName}).", "Playback failed for this stream (${error.errorCodeName}).")
       }
     }
-    playerStatusView.text = "PLAYBACK UNAVAILABLE"
+    playerStatusView.text = localized("التشغيل غير متاح", "PLAYBACK UNAVAILABLE")
     playerGuideView.text = message
     playerErrorRow.visibility = View.VISIBLE
     setPlayerChromeVisible(true)
@@ -1287,7 +1352,7 @@ class MainActivity : ComponentActivity() {
 
   private fun loadChannelEpg(item: CatalogItem) {
     if (!item.id.matches(Regex("^[0-9]+$"))) {
-      playerGuideView.text = "Programme guide is not available for this source."
+      playerGuideView.text = localized("دليل البرامج غير متاح لهذا المصدر.", "Programme guide is not available for this source.")
       return
     }
     val requestedId = item.id
@@ -1311,7 +1376,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun formatGuide(guide: ChannelEpg): String {
-    if (guide.programmes.isEmpty()) return "No programme guide supplied by this provider."
+    if (guide.programmes.isEmpty()) return localized("لا يتوفر دليل برامج من هذا المزود.", "No programme guide supplied by this provider.")
     val nowEpoch = Instant.now().epochSecond
     val currentIndex = guide.programmes.indexOfFirst { programme ->
       val start = programme.startTimestamp
@@ -1321,14 +1386,14 @@ class MainActivity : ComponentActivity() {
     if (currentIndex >= 0) {
       val current = guide.programmes[currentIndex]
       val next = guide.programmes.getOrNull(currentIndex + 1)
-      val currentLine = "NOW ${epgTime(current.startTimestamp)}  ${current.title}".trim()
-      val nextLine = next?.let { "NEXT ${epgTime(it.startTimestamp)}  ${it.title}".trim() }
+      val currentLine = "${localized("الآن", "NOW")} ${epgTime(current.startTimestamp)}  ${current.title}".trim()
+      val nextLine = next?.let { "${localized("التالي", "NEXT")} ${epgTime(it.startTimestamp)}  ${it.title}".trim() }
       return listOfNotNull(currentLine, nextLine, current.description?.take(120)).joinToString("\n")
     }
     val upcoming = guide.programmes.firstOrNull { (it.startTimestamp ?: 0L) > nowEpoch }
       ?: guide.programmes.first()
     return listOf(
-      "NEXT ${epgTime(upcoming.startTimestamp)}  ${upcoming.title}".trim(),
+      "${localized("التالي", "NEXT")} ${epgTime(upcoming.startTimestamp)}  ${upcoming.title}".trim(),
       upcoming.description?.take(120),
     ).filterNotNull().joinToString("\n")
   }
@@ -1370,7 +1435,7 @@ class MainActivity : ComponentActivity() {
 
   private fun updateFavoriteButton() {
     val selected = currentPlaybackId?.let { it in favoriteIds() } == true
-    playerFavoriteButton.text = if (selected) "SAVED" else "SAVE"
+    playerFavoriteButton.text = if (selected) localized("محفوظ", "SAVED") else localized("حفظ", "SAVE")
     playerFavoriteButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
       0,
       if (selected) R.drawable.ic_player_favorite else R.drawable.ic_player_favorite_border,
@@ -1392,10 +1457,10 @@ class MainActivity : ComponentActivity() {
     if (!::playerAudioButton.isInitialized || !::playerSubtitleButton.isInitialized) return
     val hasAudio = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }
     val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-    playerAudioButton.text = "AUDIO"
+    playerAudioButton.text = localized("الصوت", "AUDIO")
     playerAudioButton.isEnabled = hasAudio
     playerAudioButton.alpha = if (hasAudio) 1f else .65f
-    playerSubtitleButton.text = "SUBTITLES"
+    playerSubtitleButton.text = localized("الترجمة", "SUBTITLES")
     playerSubtitleButton.isEnabled = hasText
     playerSubtitleButton.alpha = if (hasText) 1f else .65f
   }
@@ -1413,7 +1478,7 @@ class MainActivity : ComponentActivity() {
           ?.takeIf { it.isNotBlank() }
         val base = format.label?.takeIf { it.isNotBlank() }
           ?: language
-          ?: if (trackType == C.TRACK_TYPE_AUDIO) "Audio" else "Subtitles"
+          ?: if (trackType == C.TRACK_TYPE_AUDIO) localized("الصوت", "Audio") else localized("الترجمة", "Subtitles")
         val detail = listOfNotNull(
           format.sampleMimeType?.substringAfter('/'),
           format.channelCount.takeIf { it > 0 }?.let { "$it ch" },
@@ -1423,16 +1488,16 @@ class MainActivity : ComponentActivity() {
       }
     }
     if (choices.isEmpty()) {
-      Toast.makeText(this, "No ${if (trackType == C.TRACK_TYPE_AUDIO) "audio" else "subtitle"} tracks are available.", Toast.LENGTH_SHORT).show()
+      Toast.makeText(this, if (trackType == C.TRACK_TYPE_AUDIO) localized("لا تتوفر مسارات صوت.", "No audio tracks are available.") else localized("لا تتوفر مسارات ترجمة.", "No subtitle tracks are available."), Toast.LENGTH_SHORT).show()
       return
     }
     val labels = if (trackType == C.TRACK_TYPE_TEXT) {
-      listOf("Off", "Automatic") + choices.map { it.first }
+      listOf(localized("إيقاف", "Off"), localized("تلقائي", "Automatic")) + choices.map { it.first }
     } else {
-      listOf("Automatic") + choices.map { it.first }
+      listOf(localized("تلقائي", "Automatic")) + choices.map { it.first }
     }
     AlertDialog.Builder(this)
-      .setTitle(if (trackType == C.TRACK_TYPE_AUDIO) "Audio track" else "Subtitles")
+      .setTitle(if (trackType == C.TRACK_TYPE_AUDIO) localized("مسار الصوت", "Audio track") else localized("الترجمة", "Subtitles"))
       .setItems(labels.toTypedArray()) { _, selectedIndex ->
         val builder = player.trackSelectionParameters.buildUpon()
           .clearOverridesOfType(trackType)
@@ -1445,7 +1510,7 @@ class MainActivity : ComponentActivity() {
         }
         player.trackSelectionParameters = builder.build()
       }
-      .setNegativeButton("Cancel", null)
+      .setNegativeButton(localized("إلغاء", "Cancel"), null)
       .show()
   }
 
@@ -1459,7 +1524,7 @@ class MainActivity : ComponentActivity() {
       AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
       AspectRatioFrameLayout.RESIZE_MODE_FILL,
     )
-    val labels = arrayOf("FIT", "ZOOM", "FILL")
+    val labels = if (appLanguage == "ar") arrayOf("احتواء", "تكبير", "ملء") else arrayOf("FIT", "ZOOM", "FILL")
     playerResizeModeIndex = index.coerceIn(modes.indices)
     playerView.resizeMode = modes[playerResizeModeIndex]
     playerAspectButton.text = labels[playerResizeModeIndex]
@@ -1552,11 +1617,49 @@ class MainActivity : ComponentActivity() {
     showPlaylistLoadState("loading", "Connecting directly to your playlist provider…")
     networkExecutor.execute {
       try {
-        val catalog = personalIptv.loadCatalog(request)
-        if (generation != sessionGeneration.get()) return@execute
+        val diskScope = CatalogCache.scopeFor(request)
+        catalogDiskCache.initial(diskScope)?.let { cached ->
+          val cachedKinds = cached.items.mapTo(mutableSetOf()) { it.kind }
+          if (generation == sessionGeneration.get() && cachedKinds.containsAll(setOf("live", "vod", "series"))) {
+            showCatalogStatus(cached)
+          }
+        }
+        val streamingReplace = if (request.type == "m3u") catalogDiskCache.beginStreamingReplace(diskScope) else null
+        var responseMetadata: M3uResponseMetadata? = null
+        var catalog = try {
+          personalIptv.loadCatalog(
+            request = request,
+            m3uBatchConsumer = { batch -> streamingReplace?.append(batch) },
+            m3uValidators = catalogDiskCache.validators(diskScope),
+            m3uMetadataConsumer = { responseMetadata = it },
+            timingConsumer = ::logProviderTiming,
+          )
+        } catch (notModified: ProviderNotModifiedException) {
+          streamingReplace?.abort()
+          val cached = catalogDiskCache.initial(diskScope) ?: throw IOException("Cached playlist is unavailable")
+          if (generation == sessionGeneration.get()) showCatalogStatus(cached)
+          return@execute
+        } catch (error: Exception) {
+          streamingReplace?.abort()
+          throw error
+        }
+        if (request.type == "xtream") {
+          catalogDiskCache.replace(diskScope, catalog)
+          catalog = loadInitialXtreamPreview(request, catalog, diskScope)
+        }
+        if (generation != sessionGeneration.get()) {
+          streamingReplace?.abort()
+          return@execute
+        }
         if (catalog.items.isEmpty() && catalog.categories.isEmpty()) {
           throw IOException("Empty personal catalog")
         }
+        if (streamingReplace != null && responseMetadata != null) {
+          streamingReplace.commit(catalog)
+        } else if (streamingReplace == null && request.type != "xtream") {
+          catalogDiskCache.replace(diskScope, catalog)
+        }
+        responseMetadata?.let { catalogDiskCache.updateValidators(diskScope, it) }
         showCatalogStatus(catalog)
       } catch (error: Exception) {
         if (generation != sessionGeneration.get()) return@execute
@@ -1569,16 +1672,53 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun loadInitialXtreamPreview(
+    request: IptvPreviewRequest,
+    index: CatalogSnapshot,
+    diskScope: String,
+  ): CatalogSnapshot {
+    val firstCategories = listOf("live", "vod", "series").mapNotNull { kind ->
+      index.categories.firstOrNull { it.kind == kind }
+    }
+    if (firstCategories.isEmpty()) return index
+    val executor = Executors.newFixedThreadPool(firstCategories.size.coerceAtMost(3))
+    return try {
+      val tasks = firstCategories.map { category ->
+        Callable {
+          personalIptv.loadCatalogPage(request, category.kind, category.id, 0, 48).also {
+            catalogDiskCache.putPage(diskScope, it)
+          }
+        }
+      }
+      val pages = executor.invokeAll(tasks).mapNotNull { future -> runCatching { future.get() }.getOrNull() }
+      index.copy(
+        items = pages.flatMap { it.items },
+        limit = pages.sumOf { it.items.size },
+        total = pages.sumOf { it.total },
+        hasMore = pages.any { it.hasMore },
+      )
+    } finally {
+      executor.shutdownNow()
+    }
+  }
+
+  private fun logProviderTiming(timing: ProviderTiming) {
+    Log.i(LOG_TAG, "Provider timing operation=${timing.operation} dns=${timing.dnsMillis}ms " +
+      "connect=${timing.connectMillis}ms headers=${timing.headersMillis}ms parse=${timing.parseMillis}ms " +
+      "total=${timing.totalMillis}ms bytes=${timing.bytesRead} items=${timing.itemCount} " +
+      "notModified=${timing.notModified}")
+  }
+
   private fun personalPlaylistErrorMessage(error: Exception): String = when (error) {
     is ApiException -> when (error.statusCode) {
-      400 -> "Check the server URL, username, password, or M3U URL."
-      503 -> "The IPTV provider rejected or timed out the request."
-      else -> "The playlist provider could not be reached (HTTP ${error.statusCode})."
+      400 -> localized("تحقق من رابط الخادم واسم المستخدم وكلمة المرور أو رابط M3U.", "Check the server URL, username, password, or M3U URL.")
+      503 -> localized("رفض مزود IPTV الطلب أو انتهت مهلته.", "The IPTV provider rejected or timed out the request.")
+      else -> localized("تعذر الوصول إلى مزود القائمة (HTTP ${error.statusCode}).", "The playlist provider could not be reached (HTTP ${error.statusCode}).")
     }
-    is SocketTimeoutException -> "The provider is responding slowly. Try again."
-    is IllegalArgumentException -> error.message ?: "Check the playlist server URL."
-    is IOException -> error.message ?: "Cannot reach the playlist provider."
-    else -> "The playlist response could not be read."
+    is SocketTimeoutException -> localized("استجابة المزود بطيئة. حاول مرة أخرى.", "The provider is responding slowly. Try again.")
+    is IllegalArgumentException -> error.message ?: localized("تحقق من رابط خادم القائمة.", "Check the playlist server URL.")
+    is IOException -> error.message ?: localized("تعذر الوصول إلى مزود القائمة.", "Cannot reach the playlist provider.")
+    else -> localized("تعذرت قراءة استجابة القائمة.", "The playlist response could not be read.")
   }
 
   private fun showPlaylistLoadState(state: String, message: String) {
@@ -1785,5 +1925,6 @@ class MainActivity : ComponentActivity() {
     private const val FAVORITE_IDS_KEY = "favorite-item-ids"
     private const val PROGRESS_PREFIX = "resume."
     private const val AUTO_RESUME_KEY = "auto-resume-enabled"
+    private const val APP_LANGUAGE_KEY = "app-language"
   }
 }

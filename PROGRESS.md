@@ -7,6 +7,24 @@
 
 ## Handoff metadata
 
+### Android catalog-cache foundation (2026-09-02, local uncommitted work)
+
+- Added a shared `core:catalog` Android module using Room 2.8.4 and WorkManager 2.11.2 for both mobile and Android TV.
+- Personal catalog indexes and fetched package pages are persisted under a one-way provider scope; raw Xtream passwords and credential-bearing M3U URLs are not stored in Room or WorkManager.
+- Repeat provider connections now show the saved package index before the foreground provider refresh completes. Cached package reads use indexed SQL `LIMIT`/`OFFSET` queries rather than Kotlin `drop`/`take`.
+- Xtream category-index refreshes preserve previously cached package pages. Foreground package responses are upserted for later phone/TV reuse.
+- Added unique, network-constrained WorkManager scheduling infrastructure, but deliberately left the worker credential-free until a managed-session resolver or an explicit encrypted personal-credential opt-in exists.
+- M3U downloads now parse directly from Okio's `BufferedSource`, retain only the first UI preview plus category counters, and insert normalized items into Room in bounded 500-row chunks. Completed imports are atomically promoted from a temporary generation; failures delete the partial generation and preserve the last-known-good catalog.
+- Direct M3U input now tolerates Markdown-escaped separators and automatically uses Xtream endpoints when the URL is a compatible `get.php` playlist. Raw M3U refreshes retain ETag/Last-Modified validators for conditional requests.
+- Xtream category indexes are fetched concurrently, followed by one concurrent preview package per Live/VOD/Series kind. The home screen is published only as one coherent three-kind snapshot, preventing the temporary Live-only or coverless states seen after login.
+- Provider timing telemetry measures authentication, category, package, and M3U download/parse phases without logging credentials. N15 cold-login verification against the temporary test subscription improved the critical catalog path from roughly 6–7 seconds to about 3.6 seconds.
+- The phone series detail screen now uses a vertical, cover-backed episode list. Returning to all series restores the exact category, preview limit, and scroll position; this was visually verified on the N15 Android 15 emulator.
+- Refined the phone series detail spacing so the return action is visually separated from episode one. Rebuilt the native player chrome around dark navy translucent panels, a contained close action, clearer transport hierarchy, and a matching navy/gold settings sheet instead of the platform-gray dialog.
+- Added persistent Arabic/English selection to both login and in-app Settings. The mobile shell switches RTL/LTR and localizes authentication, navigation, catalog controls, settings, episode labels, native player actions/status, track dialogs, programme-guide states, and playback errors. Arabic and English login plus the English player/settings flow were visually verified on N15.
+- Completed the mobile bilingual audit for catalog search, package-browser counts/pagination, empty states, provider loading, and playlist error paths. Dynamic provider titles remain provider-supplied rather than translated. The language choice is stored locally and passed to the native player without persisting credentials.
+- Final no-emulator verification passed: inline mobile JavaScript syntax, Android mobile and TV debug APK assembly, network unit tests, and `git diff --check`. No test subscription URL, credentials, or GitHub token is present in tracked changes.
+- Full Android debug unit tests and mobile/TV APK assembly pass across 173 tasks. The next optimization slice is evidence-led tuning from provider timings, especially slow hosts and very large raw M3U playlists.
+
 - Last consolidated: **2026-08-31**.
 - Repository: `Rhassane0/crystal-stream-platform`.
 - Current branch: `main`.

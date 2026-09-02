@@ -68,6 +68,9 @@
         .glass-btn .iconify{font-size:23px!important}.settings-icon .iconify{font-size:23px!important}.catalog-search>.iconify,.package-search>.iconify{font-size:21px!important}
 
         .catalog-group{margin-bottom:24px}.catalog-group-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:0 20px;margin-bottom:10px;font-size:13px;font-weight:800;color:#fff}.catalog-group-title>span:first-child{min-width:0;overflow-wrap:anywhere;line-height:1.35}.catalog-group-count{display:flex;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;color:#7B93B0;font-size:9px;font-weight:500}.catalog-empty{margin:0 20px;padding:24px 16px;border:1px dashed #243D5C;border-radius:14px;color:#7B93B0;text-align:center;font-size:12px}
+        .episode-list{display:flex;flex-direction:column;gap:10px;padding:0 18px 110px}.episode-card{display:grid;grid-template-columns:112px minmax(0,1fr);min-height:88px;overflow:hidden;border:1px solid #213956;border-radius:15px;background:linear-gradient(135deg,#10243d,#091522);text-align:start}.episode-card:active{transform:scale(.985)}.episode-cover{position:relative;min-height:88px;background:#0b192b;overflow:hidden}.episode-cover img{width:100%;height:100%;object-fit:cover}.episode-cover .artwork-fallback{inset:0;padding:8px;gap:5px}.episode-cover .artwork-mark{font-size:21px}.episode-copy{min-width:0;padding:12px 13px;display:flex;flex-direction:column;justify-content:center}.episode-number{color:#e8c97a;font:800 9px/1.2 'Inter',sans-serif;letter-spacing:.08em}.episode-title{margin-top:6px;color:#fff;font-size:13px;font-weight:850;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.episode-description{margin-top:5px;color:#8fa6bf;font-size:9px;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.series-back{display:block;margin:-4px 18px 30px;min-height:42px;padding:10px 15px;border:1px solid rgba(197,160,89,.42);border-radius:12px;background:rgba(197,160,89,.1);color:#e8c97a;font-size:11px;font-weight:800}
+
+        .language-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid #2a3656;border-radius:10px;background:#0a1128;direction:ltr}.language-switch button{min-width:38px;height:31px;padding:0 8px;border-radius:7px;color:#8f9bb2;font:800 10px/1 'Inter',sans-serif}.language-switch button.active{background:#d4af37;color:#091126;box-shadow:0 4px 14px rgba(212,175,55,.18)}.login-language{position:absolute;top:calc(env(safe-area-inset-top,0px) + 13px);right:18px;z-index:3}html[dir="rtl"] .login-language{right:auto;left:18px}.settings-language{margin-top:10px;justify-content:flex-start}.login-brand{padding-top:30px}
 
         /* PROVIDER PACKAGE LIBRARY */
         .library-toolbar{position:relative;margin:10px 16px 0;padding:16px;border:1px solid rgba(197,160,89,.34);border-radius:20px;background:radial-gradient(circle at 0 0,rgba(197,160,89,.14),transparent 42%),linear-gradient(135deg,rgba(16,35,59,.98),rgba(9,21,37,.98));overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.2)}
@@ -230,6 +233,7 @@
         <!-- ===== LOGIN SCREEN ===== -->
         <div id="login-screen" class="app-screen flex flex-col overflow-y-auto">
           <div class="login-shell">
+            <div class="language-switch login-language" aria-label="Language"><button type="button" data-language="ar" onclick="setAppLanguage('ar')">ع</button><button type="button" data-language="en" onclick="setAppLanguage('en')">EN</button></div>
             <header class="login-brand"><img src="brand-logo.png" alt="شعار Crystal Stream"><div><h1>CRYSTAL STREAM</h1><p>اختر طريقة الدخول للبدء</p></div></header>
             <div class="login-methods" role="tablist" aria-label="طريقة الدخول">
                 <button id="login-tab-xtream" class="login-method" type="button" role="tab" aria-selected="false" aria-controls="xtream-form" onclick="switchLoginTab('xtream')">Xtream</button>
@@ -357,6 +361,7 @@
                     </section>
                     <section class="settings-card">
                         <div class="settings-card-head"><span class="settings-icon"><span class="iconify" data-icon="solar:magic-stick-3-linear" data-width="19">auto_awesome</span></span><div><p>التخصيص</p><h3>تفضيلات المشاهدة</h3></div></div>
+                        <div class="settings-row"><span>لغة التطبيق<small>اختر العربية أو الإنجليزية لكل الواجهات والمشغل.</small></span><div class="language-switch settings-language" aria-label="Language"><button type="button" data-language="ar" onclick="setAppLanguage('ar')">ع</button><button type="button" data-language="en" onclick="setAppLanguage('en')">EN</button></div></div>
                         <label class="settings-row"><span>تقليل الحركة<small>انتقالات أكثر هدوءاً على الأجهزة القديمة.</small></span><input id="setting-reduced-motion" type="checkbox" onchange="setUiPreference('reducedMotion', this.checked)"><i class="settings-switch"></i></label>
                         <label class="settings-row"><span>فهرس مضغوط<small>اعرض قنوات وعناوين أكثر في كل صف.</small></span><input id="setting-compact-catalog" type="checkbox" onchange="setUiPreference('compactCatalog', this.checked)"><i class="settings-switch"></i></label>
                         <label class="settings-row"><span>تباين عالٍ<small>رفع وضوح النص أثناء التصفح.</small></span><input id="setting-high-contrast" type="checkbox" onchange="setUiPreference('highContrast', this.checked)"><i class="settings-switch"></i></label>
@@ -514,6 +519,65 @@
 </div>
 
 <script>
+    const languagePairs = [
+        ['اختر طريقة الدخول للبدء','Choose how you want to sign in'],['طريقة الدخول','Sign-in method'],['تفعيل الجهاز','Device activation'],
+        ['ملء حساب التجربة تلقائياً','Fill demo account automatically'],['بيانات Xtream','Xtream credentials'],['أدخل بيانات اشتراكك الخاص. يتم الاتصال مباشرة بمزود الخدمة.','Enter your own subscription details. The app connects directly to your provider.'],
+        ['اسم المستخدم','Username'],['كلمة المرور','Password'],['رابط الخادم','Server URL'],['رابط قائمة M3U','M3U playlist URL'],['ألصق رابط قائمتك الخاصة لتحميلها مباشرة على هذا الجهاز.','Paste your private playlist URL to load it directly on this device.'],['رابط M3U','M3U URL'],['رفع ملف M3U من الجهاز','Upload an M3U file from this device'],
+        ['فعّل هذا الجهاز','Activate this device'],['استخدم الرمزين التاليين في صفحة تفعيل الجهاز على الموقع.','Use the following two codes on the website device-activation page.'],['جاري تسجيل الجهاز…','Registering device…'],['كيف أفعّل الجهاز؟','How do I activate the device?'],
+        ['افتح موقع Crystal Stream وسجّل الدخول.','Open the Crystal Stream website and sign in.'],['انتقل إلى صفحة تفعيل الجهاز بعد إتمام الاشتراك.','Open device activation after completing your subscription.'],['أدخل MAC Address وDevice Key الظاهرين أعلاه.','Enter the MAC Address and Device Key shown above.'],
+        ['التحقق من التفعيل','Check activation'],['الدخول عبر Xtream','Sign in with Xtream'],['تحميل قائمة M3U','Load M3U playlist'],
+        ['بحث','Search'],['تسجيل الخروج','Sign out'],['الرئيسية','Home'],['مباشر','Live'],['أفلام','Movies'],['مسلسلات','Series'],['إعدادات','Settings'],
+        ['القنوات المباشرة','Live television'],['اختر التصنيف ثم ابدأ المشاهدة فوراً.','Choose a category and start watching.'],['اختيار الليلة','Tonight’s pick'],['جاهز للمشاهدة','Ready to watch'],['تشغيل','Play'],['أضف إلى المفضلة','Add to favorites'],['إزالة من المفضلة','Remove from favorites'],
+        ['خصص تجربة المشاهدة وحافظ على هوية جهازك في متناول يدك.','Personalize playback and keep your device identity close at hand.'],['الجهاز الحالي','Current device'],['هوية التفعيل','Activation identity'],['جارٍ التحقق','Checking'],['مفعّل','Active'],['بانتظار التفعيل','Awaiting activation'],['غير متصل','Offline'],
+        ['ستظهر هنا حالة تفعيل الجهاز من الموقع.','Website activation status appears here.'],['التخصيص','Personalization'],['تفضيلات المشاهدة','Viewing preferences'],['لغة التطبيق','App language'],['اختر العربية أو الإنجليزية لكل الواجهات والمشغل.','Choose Arabic or English for every screen and the player.'],
+        ['تقليل الحركة','Reduce motion'],['انتقالات أكثر هدوءاً على الأجهزة القديمة.','Use calmer transitions on older devices.'],['فهرس مضغوط','Compact catalog'],['اعرض قنوات وعناوين أكثر في كل صف.','Show more channels and titles per row.'],['تباين عالٍ','High contrast'],['رفع وضوح النص أثناء التصفح.','Increase text clarity while browsing.'],
+        ['المشغل','Player'],['تفضيلات التشغيل','Playback preferences'],['متابعة المشاهدة تلقائياً','Resume automatically'],['استئناف الفيلم أو الحلقة من آخر موضع محفوظ.','Resume a movie or episode from its saved position.'],['الصوت والترجمة','Audio and subtitles'],['اختر المسار المتاح أثناء تشغيل الفيديو.','Choose an available track during playback.'],
+        ['أمان الحساب','Account security'],['الوصول إلى القائمة','Playlist access'],['تبقى بيانات الدخول والقائمة تحت إدارة المشغل الأصلي الآمن. سجّل الخروج عند تبديل مزود الخدمة.','Credentials and playlists remain managed by the secure native player. Sign out before changing providers.'],['إعادة تفضيلات المظهر','Reset appearance preferences'],
+        ['تم النسخ إلى الحافظة','Copied to clipboard'],['غير معيّن','Not assigned'],['مكتبة المزود','Provider library'],['كل حزم القائمة','All playlist packages'],['مجموعات المزود الأصلية دون حدود مخفية','Provider-native groups, without hidden limits'],['حزم','packages'],['كل العناصر','all items'],['معاينة','preview'],
+        ['ابحث في القنوات والعناوين المحمّلة','Search loaded channels and titles'],['افتح فهرس الحزم الكامل','Open complete package index'],['أضيف مؤخراً','Recently added'],['الأكثر رواجاً','Trending'],['حصرياتنا','Our exclusives'],['عرض الكل','View all'],['كل الحزم','All packages'],['ابحث عن بلد أو لغة أو حزمة','Search country, language or package'],['ترتيب المزود','Provider order'],['عرض حزم إضافية','Show more packages'],
+        ['المواسم والحلقات مرتبة وسهلة المتابعة','Seasons and episodes, organized and easy to follow'],['‹ العودة إلى كل المسلسلات','‹ Back to all series'],['لا توجد حلقات متاحة لهذا المسلسل.','No episodes are available for this series.'],
+        ['كل محتواك في مكان واحد','All your content in one place'],['بث مباشر منظم حسب البلد والتصنيف','Live channels organized by country and category'],['مكتبة أفلام عربية وعالمية بجودة عالية','Arabic and international movies in high quality'],
+        ['أحدث الأفلام','Latest movies'],['متابعة المشاهدة','Continue watching'],['المفضلة','Favorites'],['بدون تصنيف','Uncategorized'],['أخرى','Other'],['عرض المزيد','Show more'],['جار التحميل…','Loading…'],
+        ['القنوات الأكثر مشاهدة','Most watched channels'],['الرياضة الآن','Sports now'],['الأخبار والترفيه','News and entertainment'],['أفلام عربية','Arabic movies'],['أفلام عالمية','International movies'],['الأكثر مشاهدة هذا الأسبوع','Most watched this week'],['مسلسلات عربية','Arabic series'],['أحدث الحلقات','Latest episodes'],['أكمل المشاهدة','Continue watching'],
+        ['الكل','All'],['مقترح لك','Recommended'],['الأكثر مشاهدة','Most watched'],['أضيف حديثاً','Recently added'],['عربي','Arabic'],['أجنبي','International'],['أكشن','Action'],['كوميديا','Comedy'],['دراما','Drama'],['عائلي','Family'],['تركي','Turkish'],['رمضان','Ramadan'],
+        ['تفعيل الجهاز غير متاح في هذا الإصدار.','Device activation is unavailable in this build.'],['جارٍ التحقق من تفعيل جهاز Crystal Stream…','Checking your Crystal Stream device activation…'],['أدخل بيانات اشتراك Xtream أو رابط M3U صحيحاً.','Enter valid Xtream credentials or an M3U URL.'],['القوائم الشخصية غير متاحة في هذا الإصدار.','Personal playlists are unavailable in this build.'],['جارٍ الاتصال مباشرة بمزود القائمة…','Connecting directly to your playlist provider…'],['وضع القائمة هذا غير متصل في الإصدار الحالي.','This playlist mode is not connected in the current build.'],['تعذر على واجهة القائمة الأصلية بدء الطلب.','The native playlist bridge could not start the request.'],
+        ['الجهاز مسجل وينتظر التفعيل من الموقع.','The device is registered and awaiting website activation.'],['تم تفعيل الجهاز والاشتراك جاهز للمشاهدة.','The device is active and the subscription is ready.'],['تعذر الاتصال بالخادم حالياً؛ ستتم إعادة المحاولة تلقائياً.','The server is currently unreachable; the app will retry automatically.'],
+        ['تم تسجيل الدخول. يجري التحقق من تفعيل الجهاز.','Signed in. Checking device activation.'],['تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.','Sign-in failed. Check your email and password.'],['لا يتوفر دليل برامج من هذا المزود.','No programme guide supplied by this provider.'],['دليل البرامج غير متاح لهذا المصدر.','Programme guide is not available for this source.']
+    ];
+    let appLanguage = localStorage.getItem('crystal-language') === 'en' ? 'en' : 'ar';
+    let lastActivationState = 'waiting';
+    const phraseLookup = new Map();
+    languagePairs.forEach(([ar,en]) => { phraseLookup.set(ar,{ar,en}); phraseLookup.set(en,{ar,en}); });
+    function tr(value) {
+        if (value == null) return value;
+        const text = String(value), direct = phraseLookup.get(text.trim());
+        if (direct) return text.replace(text.trim(), direct[appLanguage]);
+        return text;
+    }
+    const local = (arabic, english) => appLanguage === 'ar' ? arabic : english;
+    function translateTree(root=document.body) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(node => { if (!['SCRIPT','STYLE'].includes(node.parentElement?.tagName)) { const translated=tr(node.nodeValue); if(translated!==node.nodeValue) node.nodeValue=translated; } });
+        root.querySelectorAll?.('[placeholder],[aria-label],[title],[alt]').forEach(element => {
+            ['placeholder','aria-label','title','alt'].forEach(attribute => { if (element.hasAttribute(attribute)) { const value=element.getAttribute(attribute), translated=tr(value); if(value!==translated) element.setAttribute(attribute,translated); } });
+        });
+    }
+    function setAppLanguage(language, refresh=true) {
+        appLanguage = language === 'en' ? 'en' : 'ar';
+        localStorage.setItem('crystal-language', appLanguage);
+        document.documentElement.lang = appLanguage;
+        document.documentElement.dir = appLanguage === 'ar' ? 'rtl' : 'ltr';
+        document.querySelectorAll('[data-language]').forEach(button => button.classList.toggle('active', button.dataset.language === appLanguage));
+        translateTree(document.body);
+        if (window.CrystalPlayer && typeof window.CrystalPlayer.setAppLanguage === 'function') window.CrystalPlayer.setAppLanguage(appLanguage);
+        if (refresh) {
+            const activeTab = ['xtream','m3u','mac'].find(tab => !document.getElementById(`${tab}-form`).classList.contains('hidden')) || 'mac';
+            switchLoginTab(activeTab);
+            setActivationState(lastActivationState);
+            if (typeof currentSection !== 'undefined' && document.getElementById('home-screen').classList.contains('active')) renderCurrentSection();
+        }
+    }
     function setDeviceIdentity(virtualMac, deviceKey) {
         document.getElementById('device-virtual-mac').textContent = virtualMac;
         document.getElementById('device-key').textContent = deviceKey;
@@ -605,11 +669,16 @@
             target.textContent = '';
             return;
         }
-        const label = kind === 'live' ? 'قناة' : kind === 'vod' ? 'فيلم' : kind === 'series' ? 'مسلسل' : 'عنصر';
-        target.textContent = `${count} ${label} متاحة في المعاينة`;
+        const labels = appLanguage === 'ar'
+            ? {live:'قناة',vod:'فيلم',series:'مسلسل',item:'عنصر'}
+            : {live:'channels',vod:'movies',series:'series',item:'items'};
+        target.textContent = appLanguage === 'ar'
+            ? `${count} ${labels[kind] || labels.item} متاحة في المعاينة`
+            : `${count} ${labels[kind] || labels.item} available in preview`;
     }
 
     function setActivationState(state) {
+        lastActivationState = state;
         const status = document.getElementById('device-activation-status');
         status.dataset.state = state;
         const states = {
@@ -619,14 +688,14 @@
         };
         const current = states[state] || states.offline;
         status.className = `mt-3 text-[10px] ${current[0]}`;
-        status.textContent = current[1];
+        status.textContent = tr(current[1]);
         const settingsStatus = document.getElementById('settings-activation-badge');
         const settingsCopy = document.getElementById('settings-activation-copy');
         if (settingsStatus) {
             settingsStatus.className = `settings-status ${state === 'active' ? 'active' : state === 'offline' ? 'error' : ''}`;
-            settingsStatus.textContent = state === 'active' ? 'مفعّل' : state === 'waiting' ? 'بانتظار التفعيل' : 'غير متصل';
+            settingsStatus.textContent = tr(state === 'active' ? 'مفعّل' : state === 'waiting' ? 'بانتظار التفعيل' : 'غير متصل');
         }
-        if (settingsCopy) settingsCopy.textContent = current[1];
+        if (settingsCopy) settingsCopy.textContent = tr(current[1]);
     }
 
     function setAuthenticationState(state) {
@@ -675,9 +744,11 @@
     // 2. Login Tab Switcher (3 Tabs)
     function switchLoginTab(type) {
         const tabs = ['xtream', 'm3u', 'mac'];
+        const tabLabels = { xtream: 'Xtream', m3u: 'M3U', mac: tr('تفعيل الجهاز') };
         tabs.forEach(t => {
             const btn = document.getElementById(`login-tab-${t}`);
             const form = document.getElementById(`${t}-form`);
+            btn.textContent = tabLabels[t];
             const selected = t === type;
             btn.setAttribute('aria-selected', String(selected));
             btn.tabIndex = selected ? 0 : -1;
@@ -692,7 +763,7 @@
             }
         });
         const labels = { xtream: 'الدخول عبر Xtream', m3u: 'تحميل قائمة M3U', mac: 'التحقق من التفعيل' };
-        document.getElementById('playlist-login-button').textContent = labels[type];
+        document.getElementById('playlist-login-button').textContent = tr(labels[type]);
         window.requestAnimationFrame(() => document.getElementById('login-screen').scrollTo({ top: 0, behavior: 'auto' }));
     }
 
@@ -771,6 +842,8 @@
     let catalogItemLimit = 48;
     let activeSeriesEpisodes = null;
     let activeSeriesTitle = '';
+    let activeSeriesCover = null;
+    let seriesReturnState = null;
     let catalogSearchQuery = '';
     let catalogSearchItems = null;
     let catalogSearchTotal = 0;
@@ -893,21 +966,22 @@
             id: episode.id,
             title: episode.title,
             kind: 'episode',
-            logoUrl: null,
+            logoUrl: episode.logoUrl || (series && series.logoUrl) || null,
+            description: episode.description || '',
             year: `S${episode.season} E${episode.episode}`,
             season: episode.season,
             episode: episode.episode,
         }));
         activeSeriesEpisodes = items;
         activeSeriesTitle = series ? series.title : 'Series episodes';
-        selectedCatalogCategory = null;
+        activeSeriesCover = series && series.logoUrl || null;
         catalogItemLimit = 48;
         renderSeriesEpisodes();
-        onPlaylistLoadState('success', `Loaded ${items.length.toLocaleString()} episodes.`);
+        onPlaylistLoadState('success', local(`تم تحميل ${items.length.toLocaleString()} حلقة.`, `Loaded ${items.length.toLocaleString()} episodes.`));
     };
 
     window.onSeriesLoadFailed = function() {
-        onPlaylistLoadState('error', 'Unable to load series episodes. Please try again.');
+        onPlaylistLoadState('error', local('تعذر تحميل حلقات المسلسل. حاول مرة أخرى.', 'Unable to load series episodes. Please try again.'));
     };
 
     function catalogKindForSection(screen) {
@@ -970,7 +1044,7 @@
             catalogSearchItems = [];
             catalogSearchTotal = 0;
             catalogSearchHasMore = false;
-            state.textContent = 'Enter at least 2 characters.';
+            state.textContent = local('أدخل حرفين على الأقل.', 'Enter at least 2 characters.');
             renderCurrentSection();
             return;
         }
@@ -1008,13 +1082,13 @@
         catalogSearchHasMore = Boolean(result.hasMore);
         const state = document.getElementById('catalog-search-state');
         state.classList.remove('error');
-        state.textContent = `${catalogSearchTotal.toLocaleString()} matches • ${catalogSearchItems.length.toLocaleString()} loaded`;
+        state.textContent = local(`${catalogSearchTotal.toLocaleString()} نتيجة • تم تحميل ${catalogSearchItems.length.toLocaleString()}`, `${catalogSearchTotal.toLocaleString()} matches • ${catalogSearchItems.length.toLocaleString()} loaded`);
         renderCurrentSection();
     };
 
     window.onCatalogSearchFailed = function(message) {
         const state = document.getElementById('catalog-search-state');
-        state.textContent = message || 'Catalog search is temporarily unavailable.';
+        state.textContent = message || local('بحث القائمة غير متاح مؤقتاً.', 'Catalog search is temporarily unavailable.');
         state.classList.add('error');
     };
 
@@ -1022,7 +1096,7 @@
         const kind = catalogKindForSection(currentSection);
         const nativeSearch = providerCatalog.managed;
         if (!catalogSearchQuery || !catalogSearchHasMore || !nativeSearch || !kind) return;
-        document.getElementById('catalog-search-state').textContent = 'Loading more matches…';
+        document.getElementById('catalog-search-state').textContent = local('جارٍ تحميل نتائج إضافية…', 'Loading more matches…');
         window.CrystalPlayer.searchCatalog(kind, catalogSearchQuery, catalogSearchItems.length);
     }
 
@@ -1079,7 +1153,7 @@
             const loadKey = `${firstCategory.kind}:${firstCategory.id}`;
             if (!loadingCatalogCategories.has(loadKey) && window.CrystalPlayer && typeof window.CrystalPlayer.loadCatalogPage === 'function') {
                 loadingCatalogCategories.add(loadKey);
-                onPlaylistLoadState('loading', `Loading ${packageDisplayName(firstCategory.name)}…`);
+                onPlaylistLoadState('loading', local(`جارٍ تحميل ${packageDisplayName(firstCategory.name)}…`, `Loading ${packageDisplayName(firstCategory.name)}…`));
                 window.CrystalPlayer.loadCatalogPage(firstCategory.kind, firstCategory.id, 0);
             }
         }
@@ -1109,7 +1183,7 @@
         [{ id: null, name: 'All' }, ...visibleCategories].forEach((category) => {
             const button = document.createElement('button');
             const active = category.id === selectedCatalogCategory;
-            button.textContent = category.id ? packageDisplayName(category.name) : 'All';
+            button.textContent = category.id ? packageDisplayName(category.name) : local('الكل', 'All');
             button.className = `${active ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0`;
             button.addEventListener('click', () => selectCatalogCategory(category.id ? category : null));
             container.appendChild(button);
@@ -1117,7 +1191,7 @@
         if ((categories || []).length > visibleCategories.length) {
             const more = document.createElement('button');
             more.type = 'button';
-            more.textContent = `+${((categories || []).length - visibleCategories.length).toLocaleString()} packages`;
+            more.textContent = local(`+${((categories || []).length - visibleCategories.length).toLocaleString()} حزمة`, `+${((categories || []).length - visibleCategories.length).toLocaleString()} packages`);
             more.className = 'bg-cs-gold/15 text-cs-gold border border-cs-gold/40 px-4 py-1.5 rounded-full text-xs font-bold flex-shrink-0';
             more.addEventListener('click', openPackageBrowser);
             container.appendChild(more);
@@ -1135,7 +1209,7 @@
         document.getElementById('package-category-total').textContent = categories.length.toLocaleString();
         document.getElementById('package-provider-total').textContent = (Number(providerCatalog.total) || items.length).toLocaleString();
         document.getElementById('package-loaded-total').textContent = items.length.toLocaleString();
-        document.getElementById('package-open-button').firstElementChild.textContent = `Open all ${categories.length.toLocaleString()} packages`;
+        document.getElementById('package-open-button').firstElementChild.textContent = local(`افتح كل الحزم وعددها ${categories.length.toLocaleString()}`, `Open all ${categories.length.toLocaleString()} packages`);
     }
 
     function packageDisplayName(value) {
@@ -1198,7 +1272,7 @@
             && typeof window.CrystalPlayer.loadCatalogPage === 'function';
         if (needsCategoryPage) {
             loadingCatalogCategories.add(loadKey);
-            onPlaylistLoadState('loading', `Loading ${packageDisplayName(category.name)}…`);
+            onPlaylistLoadState('loading', local(`جارٍ تحميل ${packageDisplayName(category.name)}…`, `Loading ${packageDisplayName(category.name)}…`));
             showCatalogLoadingState(category);
             window.CrystalPlayer.loadCatalogPage(category.kind, category.id, 0);
         }
@@ -1225,7 +1299,7 @@
         if (!groups) return;
         const state = document.createElement('div');
         state.className = 'catalog-loading';
-        state.textContent = `Loading ${packageDisplayName(category.name)} directly from provider…`;
+        state.textContent = local(`جارٍ تحميل ${packageDisplayName(category.name)} مباشرة من المزود…`, `Loading ${packageDisplayName(category.name)} directly from provider…`);
         groups.prepend(state);
     }
 
@@ -1307,18 +1381,18 @@
                 && category.itemCount !== undefined
                 && Number.isFinite(Number(category.itemCount));
             const total = Number(category.itemCount);
-            count.textContent = hasTotal ? `${total.toLocaleString()} items` : loaded ? `${loaded.toLocaleString()}+ loaded` : 'Load';
+            count.textContent = hasTotal ? local(`${total.toLocaleString()} عنصر`, `${total.toLocaleString()} items`) : loaded ? local(`تم تحميل +${loaded.toLocaleString()}`, `${loaded.toLocaleString()}+ loaded`) : local('تحميل', 'Load');
             row.append(sequence, copy, count);
             list.appendChild(row);
         });
         if (!visible.length) {
-            list.innerHTML = '<p class="catalog-empty mt-5">No provider package matches this search.</p>';
+            list.innerHTML = `<p class="catalog-empty mt-5">${local('لا توجد حزمة مزود مطابقة لهذا البحث.', 'No provider package matches this search.')}</p>`;
         }
         document.getElementById('package-browser-total').textContent = source.length.toLocaleString();
-        document.getElementById('package-result-summary').textContent = `${visible.length.toLocaleString()} of ${filtered.length.toLocaleString()} packages shown`;
+        document.getElementById('package-result-summary').textContent = local(`عرض ${visible.length.toLocaleString()} من ${filtered.length.toLocaleString()} حزمة`, `${visible.length.toLocaleString()} of ${filtered.length.toLocaleString()} packages shown`);
         const more = document.getElementById('package-more');
         more.classList.toggle('hidden', visible.length >= filtered.length);
-        more.textContent = `Show next ${Math.min(60, filtered.length - visible.length).toLocaleString()} packages`;
+        more.textContent = local(`عرض ${Math.min(60, filtered.length - visible.length).toLocaleString()} حزمة تالية`, `Show next ${Math.min(60, filtered.length - visible.length).toLocaleString()} packages`);
         requestAnimationFrame(() => { list.scrollTop = previousScrollTop; });
     }
 
@@ -1329,40 +1403,84 @@
         groups.classList.remove('hidden');
         document.querySelectorAll('.fallback-row').forEach(row => row.classList.add('hidden'));
         document.getElementById('package-toolbar').classList.add('hidden');
-        document.getElementById('section-title').textContent = activeSeriesTitle || 'Series episodes';
+        document.getElementById('section-title').textContent = activeSeriesTitle || (appLanguage === 'ar' ? 'حلقات المسلسل' : 'Series episodes');
+        document.getElementById('section-description').textContent = tr(sectionContent.series.description);
 
         const chips = document.getElementById('category-chips');
         chips.innerHTML = '';
         const back = document.createElement('button');
         back.type = 'button';
         back.className = 'glass-btn text-white font-bold px-4 py-1.5 rounded-full text-xs flex-shrink-0';
-        back.textContent = '‹ Back to all series';
+        back.textContent = tr('‹ Back to all series');
         back.addEventListener('click', () => {
             activeSeriesEpisodes = null;
             activeSeriesTitle = '';
-            catalogItemLimit = 48;
-            document.getElementById('section-title').textContent = sectionContent.series.title;
-            document.getElementById('section-description').textContent = sectionContent.series.description;
+            activeSeriesCover = null;
+            const restore = seriesReturnState;
+            seriesReturnState = null;
+            if (restore) {
+                selectedCatalogCategory = restore.categoryId;
+                catalogItemLimit = restore.itemLimit;
+            }
+            document.getElementById('section-title').textContent = tr(sectionContent.series.title);
+            document.getElementById('section-description').textContent = tr(sectionContent.series.description);
             renderCurrentSection();
+            requestAnimationFrame(() => {
+                document.querySelector('.app-content').scrollTop = restore ? restore.scrollTop : 0;
+            });
         });
-        chips.appendChild(back);
 
         if (!episodes.length) {
-            groups.innerHTML = '<p class="catalog-empty">No episodes are available for this series.</p>';
+            groups.innerHTML = `<p class="catalog-empty">${tr('No episodes are available for this series.')}</p>`;
             setCatalogCount(0);
             return;
         }
-        const visible = episodes.slice(0, catalogItemLimit);
-        appendCatalogGroup(
-            groups,
-            activeSeriesTitle || 'Episodes',
-            visible,
-            'episode',
-            null,
-            episodes.length,
-            episodes.length > visible.length,
-            renderSeriesEpisodes,
-        );
+        groups.appendChild(back);
+        const list = document.createElement('div');
+        list.className = 'episode-list';
+        episodes.forEach(item => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'episode-card';
+            card.addEventListener('click', () => window.CrystalPlayer && window.CrystalPlayer.play(item.id, 'episode'));
+            const cover = document.createElement('div');
+            cover.className = 'episode-cover';
+            const fallback = document.createElement('div');
+            fallback.className = 'artwork-fallback series';
+            fallback.innerHTML = `<span class="artwork-mark">${String(item.season || 0).padStart(2, '0')}</span><span class="artwork-kind"><span class="iconify">play_circle</span>${appLanguage === 'ar' ? 'حلقة' : 'EPISODE'}</span>`;
+            cover.appendChild(fallback);
+            if (item.logoUrl || activeSeriesCover) {
+                const image = document.createElement('img');
+                image.src = item.logoUrl || activeSeriesCover;
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.referrerPolicy = 'no-referrer';
+                image.addEventListener('load', () => fallback.remove());
+                image.addEventListener('error', () => image.remove());
+                cover.appendChild(image);
+            }
+            const copy = document.createElement('span');
+            copy.className = 'episode-copy';
+            const number = document.createElement('span');
+            number.className = 'episode-number';
+            number.textContent = appLanguage === 'ar'
+                ? `الموسم ${item.season || 0}  •  الحلقة ${item.episode || 0}`
+                : `SEASON ${item.season || 0}  •  EPISODE ${item.episode || 0}`;
+            const title = document.createElement('strong');
+            title.className = 'episode-title';
+            title.textContent = item.title;
+            copy.append(number, title);
+            if (item.description) {
+                const description = document.createElement('span');
+                description.className = 'episode-description';
+                description.textContent = item.description;
+                copy.appendChild(description);
+            }
+            card.append(cover, copy);
+            list.appendChild(card);
+        });
+        groups.appendChild(list);
         setCatalogCount(episodes.length);
     }
 
@@ -1376,7 +1494,7 @@
         const filtered = items;
         if (catalogSearchQuery) {
             if (filtered.length === 0) {
-                groups.innerHTML = '<p class="catalog-empty">No channels or titles match this search.</p>';
+                groups.innerHTML = `<p class="catalog-empty">${local('لا توجد قنوات أو عناوين مطابقة لهذا البحث.', 'No channels or titles match this search.')}</p>`;
                 setCatalogCount(0);
                 return;
             }
@@ -1396,7 +1514,7 @@
                 const more = document.createElement('button');
                 more.type = 'button';
                 more.className = 'library-open mx-5 mb-7';
-                more.innerHTML = '<span>Load the next server results</span><span aria-hidden="true">+</span>';
+                more.innerHTML = `<span>${local('تحميل نتائج الخادم التالية', 'Load the next server results')}</span><span aria-hidden="true">+</span>`;
                 more.addEventListener('click', loadMoreCatalogSearch);
                 groups.appendChild(more);
             }
@@ -1404,7 +1522,7 @@
             return;
         }
         if (filtered.length === 0) {
-            groups.innerHTML = '<p class="catalog-empty">لا توجد عناصر في هذا التصنيف.</p>';
+            groups.innerHTML = `<p class="catalog-empty">${local('لا توجد عناصر في هذا التصنيف.', 'There are no items in this category.')}</p>`;
             setCatalogCount(0);
             return;
         }
@@ -1478,7 +1596,7 @@
             const morePackages = document.createElement('button');
             morePackages.type = 'button';
             morePackages.className = 'library-open mx-5 mb-7';
-            morePackages.innerHTML = `<span>Browse the remaining ${(orderedGroups.length - renderedGroups).toLocaleString()} loaded groups and every provider package</span><span aria-hidden="true">+</span>`;
+            morePackages.innerHTML = `<span>${local(`تصفح المجموعات المحمّلة المتبقية وعددها ${(orderedGroups.length - renderedGroups).toLocaleString()} وكل حزم المزود`, `Browse the remaining ${(orderedGroups.length - renderedGroups).toLocaleString()} loaded groups and every provider package`)}</span><span aria-hidden="true">+</span>`;
             morePackages.addEventListener('click', openPackageBrowser);
             groups.appendChild(morePackages);
         }
@@ -1495,13 +1613,13 @@
         const controls = document.createElement('span');
         controls.className = 'catalog-group-count flex items-center gap-2';
         const count = document.createElement('span');
-        count.textContent = `${nextOffset} عنصر`;
+        count.textContent = appLanguage === 'ar' ? `${nextOffset} عنصر` : `${nextOffset} items`;
         controls.appendChild(count);
         if (hasLocalMore) {
             const localMore = document.createElement('button');
             localMore.type = 'button';
             localMore.className = 'text-cs-gold underline underline-offset-2';
-            localMore.textContent = `عرض ${Math.min(48, nextOffset - items.length)} إضافية`;
+            localMore.textContent = local(`عرض ${Math.min(48, nextOffset - items.length)} إضافية`, `Show ${Math.min(48, nextOffset - items.length)} more`);
             localMore.addEventListener('click', () => {
                 catalogItemLimit += 48;
                 if (typeof onLocalMore === 'function') onLocalMore();
@@ -1515,10 +1633,10 @@
             const more = document.createElement('button');
             more.type = 'button';
             more.className = 'text-cs-gold underline underline-offset-2';
-            more.textContent = 'عرض المزيد';
+            more.textContent = tr('عرض المزيد');
             more.addEventListener('click', () => {
                 more.disabled = true;
-                more.textContent = 'جار التحميل…';
+                more.textContent = tr('جار التحميل…');
                 window.CrystalPlayer.loadCatalogPage(kind, categoryId, nextOffset);
             });
             controls.appendChild(more);
@@ -1552,7 +1670,12 @@
             card.className = 'row-card';
             card.addEventListener('click', () => {
                 if (item.kind === 'series' && window.CrystalPlayer && typeof window.CrystalPlayer.openSeries === 'function') {
-                    onPlaylistLoadState('loading', `Loading episodes for ${item.title}…`);
+                    seriesReturnState = {
+                        categoryId: selectedCatalogCategory,
+                        itemLimit: catalogItemLimit,
+                        scrollTop: document.querySelector('.app-content').scrollTop,
+                    };
+                    onPlaylistLoadState('loading', local(`جارٍ تحميل حلقات ${item.title}…`, `Loading episodes for ${item.title}…`));
                     window.CrystalPlayer.openSeries(item.id);
                 } else if (window.CrystalPlayer && typeof window.CrystalPlayer.play === 'function') {
                     window.CrystalPlayer.play(item.id, item.kind);
@@ -1642,12 +1765,12 @@
         renderCurrentSection();
         if (document.getElementById('package-browser').classList.contains('active')) renderPackageBrowser();
         requestAnimationFrame(() => { if (content) content.scrollTop = previousScrollTop; });
-        onPlaylistLoadState('success', `Loaded ${providerCatalog.items.length} playlist items.`);
+        onPlaylistLoadState('success', local(`تم تحميل ${providerCatalog.items.length} عنصر من القائمة.`, `Loaded ${providerCatalog.items.length} playlist items.`));
     };
 
     window.onCatalogPageFailed = function(message) {
         loadingCatalogCategories.clear();
-        onPlaylistLoadState('error', message || 'Unable to load more provider items.');
+        onPlaylistLoadState('error', message || local('تعذر تحميل المزيد من عناصر المزود.', 'Unable to load more provider items.'));
     };
 
     function switchNav(el, screen) {
@@ -1659,11 +1782,11 @@
         document.getElementById('home-screen').dataset.section = screen;
         const content = sectionContent[screen];
         document.getElementById('section-intro').classList.toggle('hidden', screen === 'home' || screen === 'settings');
-        document.getElementById('section-title').textContent = content.title;
-        document.getElementById('section-description').textContent = content.description;
-        document.getElementById('row-one-title').textContent = content.rows[0];
-        document.getElementById('row-two-title').textContent = content.rows[1];
-        document.querySelector('.gshim').textContent = content.rows[2];
+        document.getElementById('section-title').textContent = tr(content.title);
+        document.getElementById('section-description').textContent = tr(content.description);
+        document.getElementById('row-one-title').textContent = tr(content.rows[0]);
+        document.getElementById('row-two-title').textContent = tr(content.rows[1]);
+        document.querySelector('.gshim').textContent = tr(content.rows[2]);
         document.getElementById('content-hero').style.display = screen === 'home' ? 'block' : 'none';
         activeSeriesEpisodes = null;
         activeSeriesTitle = '';
@@ -1707,7 +1830,7 @@
 
     function renderCategories(categories) {
         document.getElementById('category-chips').innerHTML = categories.map((category, index) =>
-            `<button onclick="selectChip(this)" class="${index === 0 ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0">${category}</button>`
+            `<button onclick="selectChip(this)" class="${index === 0 ? 'bg-cs-gold text-cs-bg font-bold' : 'glass-btn text-white font-medium'} px-4 py-1.5 rounded-full text-xs flex-shrink-0">${tr(category)}</button>`
         ).join('');
     }
 
@@ -1727,7 +1850,7 @@
 
     function openSearch() {
         if (!providerCatalog) {
-            alert('سجّل الدخول إلى قائمة أولاً لبدء البحث.');
+            alert(local('سجّل الدخول إلى قائمة أولاً لبدء البحث.', 'Sign in to a playlist before searching.'));
             return;
         }
         if (currentSection === 'home') {
@@ -1740,7 +1863,7 @@
             setTimeout(() => document.getElementById('catalog-search-input').focus(), 180);
             return;
         }
-        alert('اختر القنوات أو الأفلام أو المسلسلات للبحث في العناصر المحمّلة.');
+        alert(local('اختر القنوات أو الأفلام أو المسلسلات للبحث في العناصر المحمّلة.', 'Choose Live, Movies, or Series to search loaded items.'));
     }
 
     let largestLoginViewport = window.innerHeight;
@@ -1807,6 +1930,11 @@
     generateAppRow('recent-row', sectionContent.home.names);
     generateAppRow('trending-row', [...sectionContent.home.names].reverse());
     generateAppRow('exclusive-row', sectionContent.home.names.slice(1).concat(sectionContent.home.names[0]));
+    setAppLanguage(appLanguage, false);
+    const languageObserver = new MutationObserver(mutations => mutations.forEach(mutation => {
+        mutation.addedNodes.forEach(node => { if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) translateTree(node); });
+    }));
+    languageObserver.observe(document.body, { childList: true, subtree: true });
 </script>
 </body>
 </html>
