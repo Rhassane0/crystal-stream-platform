@@ -31,10 +31,16 @@ export function useSiteLanguage() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     const saved = window.localStorage.getItem("platform-language");
     if (saved !== "ar" && saved !== "en") return;
     cachedLanguage = saved;
-    setLanguageState(saved);
+    queueMicrotask(() => {
+      if (!cancelled) setLanguageState(saved);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

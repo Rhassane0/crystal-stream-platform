@@ -1,6 +1,7 @@
 package com.example.mediaplayer.tv
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -74,6 +75,7 @@ import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.IptvPreviewRequest
+import com.mediaplayer.core.model.PerformanceSample
 import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
@@ -220,8 +222,24 @@ private fun TvPlayerApp() {
         val session = withContext(Dispatchers.IO) {
           api.issueDeviceSession(DeviceSessionRequest(virtualMac, deviceKey))
         }
-        val catalog = withContext(Dispatchers.IO) { api.getCatalog(session.accessToken) }
         token = session.accessToken
+        val diskScope = "subscription:${session.subscriptionId}"
+        catalogDiskCache.initial(diskScope)?.let { cached ->
+          snapshot = cached
+          screen = TvScreen.LIVE
+          status = "Showing your saved library while checking for updates…"
+        }
+        var catalog: CatalogSnapshot? = null
+        while (catalog == null) {
+          try {
+            catalog = withContext(Dispatchers.IO) { api.getCatalog(session.accessToken) }
+          } catch (error: ApiException) {
+            if (error.statusCode != 202) throw error
+            status = "Preparing your catalog for the first time… It will appear automatically."
+            delay(3_000)
+          }
+        }
+        catalogDiskCache.replace(diskScope, catalog)
         snapshot = catalog
         screen = TvScreen.LIVE
         status = "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready."
@@ -374,6 +392,8 @@ private fun TvPlayerApp() {
       playing != null -> TvPlayerScreen(
         item = playing!!,
         engine = playerEngine,
+        api = api,
+        playerSessionToken = token,
         onClose = { playing = null },
       )
       openedSeries != null -> SeriesScreen(
@@ -882,7 +902,13 @@ private fun EpisodeCard(episode: CatalogEpisode, onPlay: (CatalogEpisode) -> Uni
 }
 
 @Composable
-private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose: () -> Unit) {
+private fun TvPlayerScreen(
+  item: CatalogItem,
+  engine: MediaPlayerEngine,
+  api: BackendApiClient,
+  playerSessionToken: String?,
+  onClose: () -> Unit,
+) {
   BackHandler(onBack = onClose)
   val playerFocusRequester = remember { FocusRequester() }
   var playerView by remember { mutableStateOf<PlayerView?>(null) }
@@ -890,6 +916,8 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
   var status by remember(item.id) { mutableStateOf("Preparing") }
   var isPlaying by remember(item.id) { mutableStateOf(false) }
   var playbackStarted by remember(item.id) { mutableStateOf(false) }
+  val playbackRequestedAt = remember(item.id) { SystemClock.elapsedRealtime() }
+  val telemetryScope = rememberCoroutineScope()
   var controlsVisible by remember(item.id) { mutableStateOf(true) }
   var errorMessage by remember(item.id) { mutableStateOf<String?>(null) }
   var tracks by remember(item.id) { mutableStateOf(Tracks.EMPTY) }
@@ -909,7 +937,20 @@ private fun TvPlayerScreen(item: CatalogItem, engine: MediaPlayerEngine, onClose
 
       override fun onIsPlayingChanged(playingNow: Boolean) {
         isPlaying = playingNow
-        if (playingNow) playbackStarted = true
+        if (playingNow && !playbackStarted) {
+          playbackStarted = true
+          playerSessionToken?.let { activeToken ->
+            val duration = SystemClock.elapsedRealtime() - playbackRequestedAt
+            telemetryScope.launch(Dispatchers.IO) {
+              runCatching {
+                api.reportPerformance(
+                  activeToken,
+                  PerformanceSample("playback_start", duration, "success", "android_tv"),
+                )
+              }
+            }
+          }
+        }
         if (engine.player.playbackState == Player.STATE_READY) status = if (playingNow) "Playing" else "Paused"
       }
 

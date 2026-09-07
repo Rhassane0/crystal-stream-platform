@@ -51,6 +51,7 @@ describe('IptvController debug preview', () => {
       catalog as never,
       xtream as never,
       m3u as never,
+      { record: jest.fn() } as never,
     );
   });
 

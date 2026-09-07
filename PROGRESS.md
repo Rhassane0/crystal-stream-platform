@@ -7,6 +7,39 @@
 
 ## Handoff metadata
 
+### Deferred owner decisions and external dependencies (2026-09-07)
+
+- The owner has not yet selected the final hosting/deployment platform, production database/Redis arrangement, payment provider or webhook contract, or IPTV control-panel integration. Do not invent these contracts or bind core business logic to a vendor before the owner supplies details.
+- If the control panel will provision subscriptions automatically, obtain its API/authentication, webhook, error-code, rate-limit, package, renewal, suspension, and external-reference/idempotency documentation. If management will be manual, expose the existing server-side inventory operations through a separately authorized admin boundary instead.
+- The dedicated catalog worker is implemented but intentionally not deployed because no continuously running worker host has been selected. Vercel continues serving the API with request-path catalog refresh enabled; do not disable it until a worker is deployed and observed healthy.
+- Multi-provider IPTV compatibility remains pending until an active authorized test subscription from another provider is available. Never encode Eagle-specific assumptions into shared parsing, authentication, or playback logic.
+
+### Catalog resilience, durable storage, and telemetry foundation (2026-09-07, local uncommitted work)
+
+- Distributed catalog refresh locking now fails closed when Redis is unavailable; an API instance no longer pretends it acquired the lock and contacts the provider during a Redis fault.
+- Added a bounded per-host provider bulkhead with configurable active/waiting limits, Redis-backed cross-replica leases, fail-closed coordination, hashed hostname keys, and regression tests.
+- Split catalog queue production from timer-worker execution. A serverless API can keep `CATALOG_QUEUE_ENABLED=true` while `BACKGROUND_WORKERS_ENABLED=false`, and a continuously running process can consume the same Redis queue through the new `start:catalog-worker` entry point.
+- Added a staged `CATALOG_REQUEST_REFRESH_ENABLED=false` mode. With a healthy dedicated worker, an uncached managed first login returns HTTP 202 `Catalog preparing` rather than synchronously performing a long provider refresh; mobile retries after three seconds and TV keeps retrying while showing any saved Room catalog.
+- Expanded cache-first managed behavior on both Android clients. Mobile and TV now render their saved subscription-scoped Room snapshot before checking the API, then replace it after a successful refresh.
+- Added the `durable_catalog_storage` migration with private forced-RLS catalog snapshot/category/item tables and indexed SQL paging. Stream URLs are AES-256-GCM encrypted with purpose-bound AAD before Postgres storage; 500-row staging inserts plus a short atomic generation-pointer promotion avoid exposing partial catalogs or holding a long transaction during encryption/import.
+- Redis remains the fresh/hot-page layer. Managed catalog reads now fall back to the durable Postgres index/page before contacting a provider.
+- Added low-cardinality performance samples and Prometheus p50/p95/p99 output for login/home/category/catalog-sync/playback-start metrics. Catalog timings are recorded server-side; managed mobile and TV report playback startup without sending account IDs, subscription IDs, titles, URLs, or credentials.
+- Added focused lock-failure, provider-bulkhead, first-login 202, and Android preparing-response regression tests plus a `test:load` command. API typecheck, 87 API tests (2 skipped), PGlite migration verification, Android network tests, and mobile/TV Kotlin compilation pass. No emulator was run.
+- The `durable_catalog_storage` migration was applied to hosted Supabase staging on 2026-09-07 and verified with all four private catalog/telemetry tables under forced RLS. The updated API was deployed to Vercel staging as `dpl_5vqJheKwX8WmZT9k8zygvoDXLg6y`; liveness/readiness pass with PostgreSQL available and Redis active. The dedicated worker still needs a continuously running host and observation before request-path refresh is disabled. See `docs/catalog-worker.md`.
+- Documented a SwiftUI path in `docs/ios-swiftui-architecture.md`: managed HTTP/JSON contracts are directly reusable, while Media3/Room/WorkManager and personal Xtream/M3U execution need native Apple equivalents or a Kotlin Multiplatform extraction.
+
+### Provider-neutral order idempotency (2026-09-07, local uncommitted work)
+
+- Checkout creation now requires a client-generated UUID in the `Idempotency-Key` header. The profile keeps one key in session storage across network failures and clears it only after paid-session confirmation succeeds.
+- Added provider-neutral private order fields for the key, SHA-256 purchase fingerprint, payment-provider name, provider checkout reference, and private redirect URL. A unique `(user_id, idempotency_key)` index is the final database race guard.
+- Order creation is serialized per customer with a transaction-scoped PostgreSQL advisory lock, preventing two simultaneous requests—even with different retry keys—from both passing the open-checkout check.
+- Reusing a key with the same canonical provider/plan/amount/currency/quantity/customer reference returns the original order and checkout URL. Reusing it for a different purchase returns HTTP 409.
+- Stripe receives a deterministic hashed provider idempotency key. Ambiguous provider/network failures preserve the order and inventory reservation so the same request can safely recover the original Stripe Checkout Session instead of creating or cancelling competing orders.
+- The shared `PaymentIdempotencyService` is not Stripe-specific; future payment adapters should reuse the same API/database contract and pass its derived key to providers that support native idempotency.
+- The `provider_neutral_order_idempotency` migration was applied to hosted Supabase staging on 2026-09-07. Hosted verification confirmed the new columns and both uniqueness indexes. The API deployment above and web deployment `dpl_FWC9irnBLJhi54snx4zUK23H6Hxi` now serve the implementation on staging.
+- Provider-independent verification after deployment passed all 3 synthetic load/failure/bulkhead tests and all 6 checkout-idempotency tests. No live IPTV-provider test was possible because no active test subscription was available.
+- Final provider-independent release gate passed on 2026-09-07: 93 API tests (2 skipped), API typecheck/build, all 9 database migrations, web lint/typecheck/production build, and Android debug unit tests plus mobile/TV APK assembly across 173 Gradle tasks. No emulator or live IPTV subscription was used. The two prior React effect lint findings were fixed, and a tracked-file credential scan found no test host credentials, GitHub token, Supabase service-role token, or private key.
+
 ### Android catalog-cache foundation (2026-09-02, local uncommitted work)
 
 - Added a shared `core:catalog` Android module using Room 2.8.4 and WorkManager 2.11.2 for both mobile and Android TV.

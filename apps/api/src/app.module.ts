@@ -14,6 +14,7 @@ import { SessionsModule } from './sessions/sessions.module';
 import { PaymentsModule } from './payments/payments.module';
 import { AuditModule } from './audit/audit.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     PaymentsModule,
     AuditModule,
     NotificationsModule,
+    ObservabilityModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Headers,
+  HttpException,
   Param,
   Post,
   Query,
@@ -20,10 +21,15 @@ import {
   IptvCredential,
   xtreamCredentialFromM3u,
 } from './domain/credential';
-import { DebugIptvPreviewDto, IptvCatalogQueryDto } from './iptv.dto';
+import {
+  DebugIptvPreviewDto,
+  IptvCatalogQueryDto,
+  PerformanceSampleDto,
+} from './iptv.dto';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { PerformanceTelemetryService } from '../observability/performance-telemetry.service';
 
 @Controller('device-sessions')
 export class IptvController {
@@ -36,6 +42,7 @@ export class IptvController {
     private readonly catalog: CatalogService,
     private readonly xtream: XtreamProviderAdapter,
     private readonly m3u: M3uProviderAdapter,
+    private readonly performance: PerformanceTelemetryService,
   ) {}
 
   @Get('debug/iptv-preview')
@@ -233,16 +240,51 @@ export class IptvController {
     @Req() request: PlayerAuthenticatedRequest,
     @Query() query: IptvCatalogQueryDto,
   ) {
+    const started = Date.now();
     if (query.kind && query.categoryId && !query.search) {
-      return this.catalog.getCatalogPage(
-        request.playerSession!,
-        query.kind,
-        query.categoryId,
-        query.offset,
-        query.limit,
-      );
+      try {
+        const page = await this.catalog.getCatalogPage(
+          request.playerSession!,
+          query.kind,
+          query.categoryId,
+          query.offset,
+          query.limit,
+        );
+        await this.performance.record(
+          'category_load',
+          Date.now() - started,
+          page.stale ? 'stale' : 'success',
+          { provider: page.provider },
+        );
+        return page;
+      } catch (error) {
+        await this.performance.record(
+          'category_load',
+          Date.now() - started,
+          'failure',
+        );
+        throw error;
+      }
     }
-    const catalog = await this.catalog.getCatalog(request.playerSession!);
+    let catalog: CatalogSnapshot;
+    try {
+      catalog = await this.catalog.getCatalog(request.playerSession!);
+      await this.performance.record(
+        'home_load',
+        Date.now() - started,
+        catalog.stale ? 'stale' : 'success',
+        { provider: catalog.provider },
+      );
+    } catch (error) {
+      await this.performance.record(
+        'home_load',
+        Date.now() - started,
+        error instanceof HttpException && error.getStatus() === 202
+          ? 'preparing'
+          : 'failure',
+      );
+      throw error;
+    }
     const search = this.normalizeSearch(query.search);
     const kinds = query.kind
       ? [query.kind]
@@ -317,6 +359,20 @@ export class IptvController {
   ) {
     this.assertStreamId(streamId);
     return this.catalog.getChannelEpg(request.playerSession!, streamId);
+  }
+
+  @Post('telemetry/performance')
+  @UseGuards(PlayerSessionGuard)
+  async recordPerformance(@Body() input: PerformanceSampleDto) {
+    await this.performance.record(
+      input.metric,
+      input.durationMs,
+      input.outcome,
+      {
+        platform: input.platform,
+      },
+    );
+    return { accepted: true } as const;
   }
 
   private assertDebugPreviewEnabled(previewKey?: string) {

@@ -47,12 +47,16 @@ export class CatalogCacheService implements OnModuleDestroy {
   }
 
   async getFresh(subscriptionId: string): Promise<CatalogSnapshot | null> {
-    const cached = await this.read<CachedCatalog>(this.key(subscriptionId, 'fresh'));
+    const cached = await this.read<CachedCatalog>(
+      this.key(subscriptionId, 'fresh'),
+    );
     return cached ? this.toSnapshot(cached) : null;
   }
 
   async getStale(subscriptionId: string): Promise<CatalogSnapshot | null> {
-    const cached = await this.read<CachedCatalog>(this.key(subscriptionId, 'stale'));
+    const cached = await this.read<CachedCatalog>(
+      this.key(subscriptionId, 'stale'),
+    );
     return cached ? { ...this.toSnapshot(cached), stale: true } : null;
   }
 
@@ -136,7 +140,9 @@ export class CatalogCacheService implements OnModuleDestroy {
           (await this.redis.set(lockKey, token, 'EX', 120, 'NX')) === 'OK';
         if (!acquired) return null;
       } catch {
-        acquired = true;
+        // A distributed lock failure must fail closed. Pretending that the lock
+        // was acquired lets every API instance stampede the same provider.
+        return null;
       }
     }
     try {

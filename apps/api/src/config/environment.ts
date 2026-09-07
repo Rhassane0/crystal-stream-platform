@@ -27,6 +27,33 @@ const environmentSchema = z
       .default(5000),
     REDIS_URL: z.url().optional(),
     BACKGROUND_WORKERS_ENABLED: z.enum(['true', 'false']).default('true'),
+    WORKER_ROLE: z.enum(['all', 'api', 'catalog']).default('all'),
+    CATALOG_QUEUE_ENABLED: z.enum(['true', 'false']).default('true'),
+    CATALOG_REQUEST_REFRESH_ENABLED: z.enum(['true', 'false']).default('true'),
+    IPTV_PROVIDER_MAX_CONCURRENT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(2),
+    IPTV_PROVIDER_MAX_WAITING: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(500)
+      .default(20),
+    IPTV_PROVIDER_WAIT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(120000)
+      .default(30000),
+    IPTV_PROVIDER_LEASE_MS: z.coerce
+      .number()
+      .int()
+      .min(10000)
+      .max(600000)
+      .default(300000),
     PLAYER_SESSION_TTL_SECONDS: z.coerce
       .number()
       .int()

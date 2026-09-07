@@ -46,6 +46,7 @@ export class NotificationWorkerService
   onModuleInit(): void {
     if (
       this.config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false' &&
+      this.config.get<string>('WORKER_ROLE') !== 'catalog' &&
       this.email.isConfigured()
     ) {
       this.stopped = false;

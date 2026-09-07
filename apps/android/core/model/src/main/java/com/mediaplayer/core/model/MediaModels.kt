@@ -113,6 +113,17 @@ data class PlayerHeartbeatResult(
 )
 
 @Serializable
+data class PerformanceSample(
+  val metric: String,
+  val durationMs: Long,
+  val outcome: String,
+  val platform: String,
+)
+
+@Serializable
+data class PerformanceAccepted(val accepted: Boolean)
+
+@Serializable
 data class ActivationRequest(
   val code: String,
   @SerialName("device_id") val deviceId: String,

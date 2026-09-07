@@ -10,6 +10,8 @@ import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PlayerHeartbeatResult
+import com.mediaplayer.core.model.PerformanceAccepted
+import com.mediaplayer.core.model.PerformanceSample
 import com.mediaplayer.core.model.SeriesDetail
 import java.io.IOException
 import java.net.URLEncoder
@@ -189,6 +191,16 @@ class BackendApiClient(
   fun heartbeat(playerSessionToken: String): PlayerHeartbeatResult =
     postEmpty("/v1/device-sessions/heartbeat", PlayerHeartbeatResult.serializer(), playerSessionToken)
 
+  fun reportPerformance(playerSessionToken: String, sample: PerformanceSample) {
+    postJson(
+      "/v1/device-sessions/telemetry/performance",
+      PerformanceSample.serializer(),
+      sample,
+      PerformanceAccepted.serializer(),
+      playerSessionToken,
+    )
+  }
+
   private fun <RequestType, ResponseType> postJson(
     path: String,
     requestSerializer: kotlinx.serialization.KSerializer<RequestType>,
@@ -211,6 +223,7 @@ class BackendApiClient(
     val call = client.newCall(httpRequest)
     call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
     call.execute().use { response ->
+      if (response.code == 202) throw ApiException(202)
       if (!response.isSuccessful) throw ApiException(response.code)
       val responseBody = response.body
       val bytes = readBounded(responseBody, "API response")
@@ -271,6 +284,7 @@ class BackendApiClient(
     val call = client.newCall(request)
     call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
     call.execute().use { response ->
+      if (response.code == 202) throw ApiException(202)
       if (!response.isSuccessful) throw ApiException(response.code)
       val responseBody = response.body
       val bytes = readBounded(responseBody, "API response")

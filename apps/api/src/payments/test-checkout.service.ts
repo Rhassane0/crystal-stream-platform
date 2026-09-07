@@ -6,14 +6,23 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { CredentialVaultService } from '../iptv/credential-vault.service';
 import { XtreamProviderAdapter } from '../iptv/xtream-provider.adapter';
 import { InventoryService } from '../orders/inventory.service';
 import { PaymentProcessingService } from './payment-processing.service';
+import { PaymentIdempotencyService } from './payment-idempotency.service';
 
 const TEST_AMOUNT_MINOR = 9900;
+const TEST_PLAN_CODE = 'staging_xtream_1_day';
+
+interface IdempotentOrderRow {
+  id: string;
+  request_fingerprint: Buffer;
+  provider_checkout_id: string | null;
+  provider_checkout_url: string | null;
+}
 
 @Injectable()
 export class TestCheckoutService {
@@ -25,6 +34,7 @@ export class TestCheckoutService {
     private readonly inventory: InventoryService,
     private readonly xtream: XtreamProviderAdapter,
     private readonly processing: PaymentProcessingService,
+    private readonly idempotency: PaymentIdempotencyService,
     private readonly config: ConfigService,
   ) {
     this.stripe = new Stripe(
@@ -32,58 +42,89 @@ export class TestCheckoutService {
     );
   }
 
-  async create(userId: string, email?: string) {
+  async create(
+    userId: string,
+    email: string | undefined,
+    idempotencyKey: string,
+  ) {
     this.assertEnabled();
     const customerEmail = email?.trim().toLowerCase();
     if (!customerEmail) {
       throw new BadRequestException('Authenticated email is required');
     }
 
-    const existing = await this.database.query<{ exists: boolean }>(
-      `select exists(
-         select 1 from app_private.subscriptions
-          where user_id = $1 and status = 'active' and ends_at > now()
-       ) as exists`,
-      [userId],
-    );
-    if (existing.rows[0]?.exists) {
-      throw new ConflictException(
-        'This customer already has an active subscription',
-      );
+    const fingerprint = this.idempotency.fingerprint({
+      provider: 'stripe',
+      planCode: TEST_PLAN_CODE,
+      amountMinor: TEST_AMOUNT_MINOR,
+      currency: 'MAD',
+      quantity: 1,
+      customerReference: customerEmail,
+    });
+    const replay = await this.findIdempotentOrder(userId, idempotencyKey);
+    if (replay) {
+      const completedReplay = this.replayOrder(replay, fingerprint);
+      if (completedReplay) return completedReplay;
     }
 
-    await this.expireAbandonedCheckouts(userId);
-    const openCheckout = await this.database.query<{ id: string }>(
-      `select id
-         from app_private.orders
-        where user_id = $1
-          and status in ('pending', 'awaiting_payment')
-          and checkout_expires_at > now()
-        order by created_at desc
-        limit 1`,
-      [userId],
-    );
-    if (openCheckout.rows[0]) {
-      throw new ConflictException(
-        'A Stripe checkout is already open. Complete or cancel it before starting another one.',
-      );
+    if (!replay) {
+      await this.ensureAvailableCredential();
+      await this.expireAbandonedCheckouts(userId);
     }
 
-    await this.ensureAvailableCredential();
+    const order = await this.database.withTransaction(async (client) => {
+      // Serialize order creation per customer. Locking only the key would still
+      // allow two distinct retry keys to create simultaneous open checkouts.
+      await client.query(
+        'select pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`checkout:${userId}`],
+      );
+      const replayResult = await client.query<IdempotentOrderRow>(
+        `select id, request_fingerprint, provider_checkout_id, provider_checkout_url
+           from app_private.orders
+          where user_id = $1 and idempotency_key = $2`,
+        [userId, idempotencyKey],
+      );
+      if (replayResult.rows[0]) return replayResult.rows[0];
 
-    const orderId = await this.database.withTransaction(async (client) => {
+      const active = await client.query<{ exists: boolean }>(
+        `select exists(
+           select 1 from app_private.subscriptions
+            where user_id = $1 and status = 'active' and ends_at > now()
+         ) as exists`,
+        [userId],
+      );
+      if (active.rows[0]?.exists) {
+        throw new ConflictException(
+          'This customer already has an active subscription',
+        );
+      }
+      const open = await client.query<{ exists: boolean }>(
+        `select exists(
+           select 1 from app_private.orders
+            where user_id = $1 and status in ('pending', 'awaiting_payment')
+              and checkout_expires_at > now()
+         ) as exists`,
+        [userId],
+      );
+      if (open.rows[0]?.exists) {
+        throw new ConflictException(
+          'A payment checkout is already open. Complete or cancel it before starting another one.',
+        );
+      }
       const plan = await client.query<{ id: string }>(
         `insert into app_private.plans
            (code, name_ar, name_en, description_ar, description_en,
             duration_days, max_devices, max_connections, is_active)
          values
-           ('staging_xtream_1_day', 'اختبار Xtream ليوم واحد',
+           ($1, 'اختبار Xtream ليوم واحد',
             'One-day Xtream staging test', 'اختبار مرحلي، وليس للبيع.',
             'Staging-only test; not for sale.', 1, 1, 1, true)
          on conflict (code) do update
            set duration_days = 1, max_devices = 1, max_connections = 1,
                is_active = true, updated_at = now()
          returning id`,
+        [TEST_PLAN_CODE],
       );
       await client.query(
         `insert into app_private.profiles (id)
@@ -94,53 +135,95 @@ export class TestCheckoutService {
       await client.query(
         `insert into app_private.orders
            (id, user_id, plan_id, status, customer_email, locale,
-            currency, amount_minor, plan_snapshot)
+            currency, amount_minor, plan_snapshot, idempotency_key,
+            request_fingerprint, payment_provider)
          values ($1, $2, $3, 'pending', $4, 'en', 'MAD', $5,
-                 '{"code":"staging_xtream_1_day","test":true,"credentials_disclosed":false}'::jsonb)`,
-        [id, userId, plan.rows[0].id, customerEmail, TEST_AMOUNT_MINOR],
+                 '{"code":"staging_xtream_1_day","test":true,"credentials_disclosed":false}'::jsonb,
+                 $6, $7, 'stripe')
+         returning id, request_fingerprint, provider_checkout_id, provider_checkout_url`,
+        [
+          id,
+          userId,
+          plan.rows[0].id,
+          customerEmail,
+          TEST_AMOUNT_MINOR,
+          idempotencyKey,
+          fingerprint,
+        ],
       );
-      return id;
+      return {
+        id,
+        request_fingerprint: fingerprint,
+        provider_checkout_id: null,
+        provider_checkout_url: null,
+      } satisfies IdempotentOrderRow;
     });
 
+    if (!order.request_fingerprint.equals(fingerprint)) {
+      throw new ConflictException(
+        'Idempotency key was already used for a different purchase',
+      );
+    }
+    if (order.provider_checkout_url) {
+      return {
+        orderId: order.id,
+        checkoutUrl: order.provider_checkout_url,
+        replayed: true,
+      };
+    }
+
     try {
-      await this.inventory.reserveForCheckout(orderId, 30, 15);
+      await this.inventory.reserveForCheckout(order.id, 30, 15);
       const successUrl = new URL(
         this.config.get<string>('TEST_CHECKOUT_SUCCESS_URL')!,
       );
       successUrl.searchParams.set('payment', 'success');
       successUrl.searchParams.set('session_id', '{CHECKOUT_SESSION_ID}');
-      const session = await this.stripe.checkout.sessions.create({
-        mode: 'payment',
-        integration_identifier: this.integrationIdentifier(),
-        client_reference_id: userId,
-        customer_email: customerEmail,
-        line_items: [
-          {
-            price_data: {
-              currency: 'mad',
-              product_data: {
-                name: 'Crystal Stream one-day staging test',
+      const session = await this.stripe.checkout.sessions.create(
+        {
+          mode: 'payment',
+          integration_identifier: this.integrationIdentifier(idempotencyKey),
+          client_reference_id: userId,
+          customer_email: customerEmail,
+          line_items: [
+            {
+              price_data: {
+                currency: 'mad',
+                product_data: {
+                  name: 'Crystal Stream one-day staging test',
+                },
+                unit_amount: TEST_AMOUNT_MINOR,
               },
-              unit_amount: TEST_AMOUNT_MINOR,
+              quantity: 1,
             },
-            quantity: 1,
-          },
-        ],
-        metadata: { order_id: orderId, user_id: userId },
-        payment_intent_data: { metadata: { order_id: orderId } },
-        success_url: successUrl
-          .toString()
-          .replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'),
-        cancel_url: this.config.get<string>('TEST_CHECKOUT_CANCEL_URL')!,
-      });
+          ],
+          metadata: { order_id: order.id, user_id: userId },
+          payment_intent_data: { metadata: { order_id: order.id } },
+          success_url: successUrl
+            .toString()
+            .replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'),
+          cancel_url: this.config.get<string>('TEST_CHECKOUT_CANCEL_URL')!,
+        },
+        {
+          idempotencyKey: this.idempotency.providerKey(userId, idempotencyKey),
+        },
+      );
       if (!session.url) {
         throw new ServiceUnavailableException(
           'Stripe did not return a checkout URL',
         );
       }
-      return { orderId, checkoutUrl: session.url };
+      await this.database.query(
+        `update app_private.orders
+            set provider_checkout_id = $2, provider_checkout_url = $3, updated_at = now()
+          where id = $1 and payment_provider = 'stripe'`,
+        [order.id, session.id, session.url],
+      );
+      return { orderId: order.id, checkoutUrl: session.url, replayed: false };
     } catch (error) {
-      await this.cancelCheckout(orderId);
+      // A network error can happen after Stripe accepted the request. Preserve
+      // the order/reservation so retrying the same key can recover the same
+      // provider session through Stripe's idempotency contract.
       throw error;
     }
   }
@@ -347,10 +430,30 @@ export class TestCheckoutService {
     });
   }
 
-  private integrationIdentifier(): string {
-    const suffix = Array.from(randomBytes(8), (value) =>
-      String.fromCharCode(97 + (value % 26)),
-    ).join('');
-    return `crystal_stream_staging_${suffix}`;
+  private async findIdempotentOrder(userId: string, idempotencyKey: string) {
+    const result = await this.database.query<IdempotentOrderRow>(
+      `select id, request_fingerprint, provider_checkout_id, provider_checkout_url
+         from app_private.orders where user_id = $1 and idempotency_key = $2`,
+      [userId, idempotencyKey],
+    );
+    return result.rows[0];
+  }
+
+  private replayOrder(order: IdempotentOrderRow, fingerprint: Buffer) {
+    if (!order.request_fingerprint.equals(fingerprint)) {
+      throw new ConflictException(
+        'Idempotency key was already used for a different purchase',
+      );
+    }
+    if (!order.provider_checkout_url) return undefined;
+    return {
+      orderId: order.id,
+      checkoutUrl: order.provider_checkout_url,
+      replayed: true,
+    };
+  }
+
+  private integrationIdentifier(idempotencyKey: string): string {
+    return `crystal_stream_${idempotencyKey.replaceAll('-', '').slice(0, 24)}`;
   }
 }

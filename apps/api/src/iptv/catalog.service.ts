@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
 import { PlayerSession } from '../sessions/player-session-store.service';
 import { CredentialVaultService } from './credential-vault.service';
@@ -7,6 +13,9 @@ import { IptvCredential, xtreamCredentialFromM3u } from './domain/credential';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { CatalogCacheService } from './catalog-cache.service';
+import { CatalogStoreService } from './catalog-store.service';
+import { ProviderBulkheadService } from './provider-bulkhead.service';
+import { PerformanceTelemetryService } from '../observability/performance-telemetry.service';
 
 interface CredentialRow {
   encrypted_payload_ciphertext: Buffer;
@@ -25,19 +34,41 @@ export class CatalogService {
     private readonly xtream: XtreamProviderAdapter,
     private readonly m3u: M3uProviderAdapter,
     private readonly cache: CatalogCacheService,
+    private readonly store: CatalogStoreService,
+    private readonly bulkhead: ProviderBulkheadService,
+    private readonly telemetry: PerformanceTelemetryService,
+    private readonly config: ConfigService,
   ) {}
 
   async getCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const fresh = await this.cache.getFresh(session.subscriptionId);
     if (fresh) return fresh;
+    const durable = await this.store.getIndex(session.subscriptionId);
+    if (durable) return durable;
+    const stale = await this.cache.getStale(session.subscriptionId);
+    if (stale) return stale;
+    if (
+      this.config.get<string>('CATALOG_REQUEST_REFRESH_ENABLED') === 'false'
+    ) {
+      await this.telemetry.record('home_load', 0, 'preparing');
+      throw new HttpException(
+        { status: 'preparing', retryAfterSeconds: 3 },
+        HttpStatus.ACCEPTED,
+      );
+    }
     const refreshed = await this.cache.withRefreshLock(
       session.subscriptionId,
       () => this.refreshCatalog(session),
     );
     if (refreshed) return refreshed;
-    const stale = await this.cache.getStale(session.subscriptionId);
-    if (stale) return stale;
-    throw new NotFoundException('Catalog refresh is already in progress');
+    const fallback =
+      (await this.store.getIndex(session.subscriptionId)) ??
+      (await this.cache.getStale(session.subscriptionId));
+    if (fallback) return fallback;
+    throw new HttpException(
+      { status: 'preparing', retryAfterSeconds: 3 },
+      HttpStatus.ACCEPTED,
+    );
   }
 
   async getCatalogPage(
@@ -55,6 +86,22 @@ export class CatalogService {
       limit,
     );
     if (cached) return cached;
+    const durable = await this.store.getPage(
+      session.subscriptionId,
+      kind,
+      categoryId,
+      offset,
+      limit,
+    );
+    if (durable) {
+      await this.cache.setPage(
+        session.subscriptionId,
+        kind,
+        categoryId,
+        durable,
+      );
+      return durable;
+    }
     const credential = await this.loadCredential(session);
     const xtreamCredential =
       credential?.type === 'm3u'
@@ -63,12 +110,14 @@ export class CatalogService {
           ? credential
           : undefined;
     if (xtreamCredential) {
-      const page = await this.xtream.fetchCatalogPage(
-        xtreamCredential,
-        kind,
-        categoryId,
-        offset,
-        limit,
+      const page = await this.bulkhead.run(xtreamCredential.host, () =>
+        this.xtream.fetchCatalogPage(
+          xtreamCredential,
+          kind,
+          categoryId,
+          offset,
+          limit,
+        ),
       );
       await this.cache.setPage(session.subscriptionId, kind, categoryId, page);
       return page;
@@ -95,10 +144,14 @@ export class CatalogService {
 
   async refreshCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const credential = await this.loadCredential(session);
+    const started = Date.now();
     try {
       if (!credential) {
         const snapshot = this.localFixtureCatalog();
-        await this.cache.set(session.subscriptionId, snapshot);
+        await Promise.all([
+          this.cache.set(session.subscriptionId, snapshot),
+          this.store.replace(session.subscriptionId, snapshot),
+        ]);
         this.cache.recordSuccess(session.subscriptionId);
         return snapshot;
       }
@@ -106,22 +159,40 @@ export class CatalogService {
         credential.type === 'm3u'
           ? xtreamCredentialFromM3u(credential)
           : undefined;
-      const snapshot = m3uXtreamCredential
-        ? await this.xtream.fetchCatalog(m3uXtreamCredential)
-        : credential.type === 'm3u'
-          ? await this.m3u.fetchCatalog(credential)
-          : credential.type === 'xtream'
-            ? await this.xtream.fetchCatalog(credential)
-            : (() => {
-                throw new NotFoundException(
-                  `${credential.type} catalog adapter is not implemented yet`,
-                );
-              })();
-      await this.cache.set(session.subscriptionId, snapshot);
+      const providerUrl =
+        credential.type === 'xtream' ? credential.host : credential.url;
+      const snapshot = await this.bulkhead.run(providerUrl, () =>
+        m3uXtreamCredential
+          ? this.xtream.fetchCatalog(m3uXtreamCredential)
+          : credential.type === 'm3u'
+            ? this.m3u.fetchCatalog(credential)
+            : credential.type === 'xtream'
+              ? this.xtream.fetchCatalog(credential)
+              : (() => {
+                  throw new NotFoundException(
+                    `${credential.type} catalog adapter is not implemented yet`,
+                  );
+                })(),
+      );
+      await Promise.all([
+        this.cache.set(session.subscriptionId, snapshot),
+        this.store.replace(session.subscriptionId, snapshot),
+      ]);
       this.cache.recordSuccess(session.subscriptionId);
+      await this.telemetry.record(
+        'catalog_sync',
+        Date.now() - started,
+        'success',
+        { provider: snapshot.provider },
+      );
       return snapshot;
     } catch (error) {
       this.cache.recordFailure(session.subscriptionId);
+      await this.telemetry.record(
+        'catalog_sync',
+        Date.now() - started,
+        'failure',
+      );
       throw error;
     }
   }

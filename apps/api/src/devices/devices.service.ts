@@ -10,6 +10,7 @@ import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { PlayerSessionStore } from '../sessions/player-session-store.service';
 import { CatalogQueueService } from '../iptv/catalog-queue.service';
+import { PerformanceTelemetryService } from '../observability/performance-telemetry.service';
 import {
   deriveDeviceIdentity,
   generateSessionToken,
@@ -58,6 +59,7 @@ export class DevicesService {
     private readonly database: DatabaseService,
     private readonly playerSessions: PlayerSessionStore,
     private readonly catalogQueue: CatalogQueueService,
+    private readonly performance: PerformanceTelemetryService,
   ) {}
 
   async bootstrap(input: BootstrapDeviceDto) {
@@ -272,6 +274,7 @@ export class DevicesService {
   }
 
   async issueSession(userId: string | undefined, input: DeviceCredentialsDto) {
+    const started = Date.now();
     if (
       !(await this.playerSessions.consumeRateLimit(
         'issue-session',
@@ -351,6 +354,7 @@ export class DevicesService {
       subscriptionId: issued.subscriptionId,
       expiresAt: issued.expiresAt,
     });
+    await this.performance.record('login', Date.now() - started, 'success');
     return {
       status: issued.status,
       accessToken: issued.accessToken,

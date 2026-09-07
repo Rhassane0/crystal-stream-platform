@@ -22,6 +22,7 @@ export class CatalogWorkerService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (
       this.config.get<string>('BACKGROUND_WORKERS_ENABLED') !== 'false' &&
+      this.config.get<string>('WORKER_ROLE') !== 'api' &&
       this.queue.isConfigured()
     ) {
       this.stopped = false;

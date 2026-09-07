@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
@@ -61,6 +62,7 @@ import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
+import com.mediaplayer.core.model.PerformanceSample
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
@@ -133,6 +135,8 @@ class MainActivity : ComponentActivity() {
   private var currentPlaybackKind: String? = null
   private var currentPlaybackTitle: String? = null
   private var currentPlaybackUrl: String? = null
+  private var playbackRequestedAtElapsed = 0L
+  private var playbackStartupReported = false
   private var playerResizeModeIndex = 1
   private var appLanguage = "ar"
   private val playerPreferences by lazy {
@@ -180,6 +184,17 @@ class MainActivity : ComponentActivity() {
         }
         if (playbackState == Player.STATE_ENDED) {
           clearCurrentProgress()
+        }
+        if (playbackState == Player.STATE_READY && !playbackStartupReported && playbackRequestedAtElapsed > 0L) {
+          playbackStartupReported = true
+          val duration = SystemClock.elapsedRealtime() - playbackRequestedAtElapsed
+          playerSessionToken?.let { activeToken ->
+            if (!networkExecutor.isShutdown) networkExecutor.execute {
+              runCatching {
+                api.reportPerformance(activeToken, PerformanceSample("playback_start", duration, "success", "android"))
+              }
+            }
+          }
         }
       }
 
@@ -686,11 +701,16 @@ class MainActivity : ComponentActivity() {
     if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
     val token = playerSessionToken ?: return
     try {
+      catalogDiskCache.initial(currentLibraryScope)?.let { cached ->
+        Log.i(LOG_TAG, "Showing cached managed catalog while refreshing")
+        showCatalogStatus(cached)
+      }
       val catalog = api.getCatalog(token)
       Log.i(
         LOG_TAG,
         "Managed catalog loaded items=${catalog.items.size} categories=${catalog.categories.size}",
       )
+      catalogDiskCache.replace(currentLibraryScope, catalog)
       showCatalogStatus(catalog)
       scheduleHeartbeat(generation, virtualMac, deviceKey, 30_000)
     } catch (error: ApiException) {
@@ -699,6 +719,16 @@ class MainActivity : ComponentActivity() {
         playerSessionToken = null
         showActivationState("waiting")
         schedulePollForCurrentSession(generation, virtualMac, deviceKey, 1_000)
+      } else if (error.statusCode == 202) {
+        showActivationState("active")
+        showPlaylistLoadState(
+          "loading",
+          localized(
+            "يتم تجهيز مكتبتك لأول مرة… سنعرضها تلقائياً عند جاهزيتها.",
+            "Preparing your catalog for the first time… It will appear automatically when ready.",
+          ),
+        )
+        scheduleCatalogRetry(generation, virtualMac, deviceKey, 3_000)
       } else {
         showActivationState("active")
         showPlaylistLoadState("error", "The playlist service is temporarily unavailable. Retrying…")
@@ -1291,6 +1321,8 @@ class MainActivity : ComponentActivity() {
     playerStatusView.text = localized("جارٍ التحضير", "PREPARING")
     playerErrorRow.visibility = View.GONE
     val resumePosition = resumePosition(itemId, currentPlaybackKind)
+    playbackRequestedAtElapsed = SystemClock.elapsedRealtime()
+    playbackStartupReported = false
     mediaPlayer.play(streamUrl, currentPlaybackTitle, resumePosition)
     playerView.visibility = View.VISIBLE
     playerView.keepScreenOn = true
@@ -1757,6 +1789,8 @@ class MainActivity : ComponentActivity() {
     currentPlaybackKind = null
     currentPlaybackTitle = null
     currentPlaybackUrl = null
+    playbackRequestedAtElapsed = 0L
+    playbackStartupReported = false
     playerErrorRow.visibility = View.GONE
     updatePictureInPictureParams()
     showSignedInControls(sessionStore.load() != null)

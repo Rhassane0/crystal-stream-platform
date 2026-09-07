@@ -7,6 +7,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.Assert.assertThrows
 
 class BackendApiClientTest {
   @Test
@@ -72,5 +73,25 @@ class BackendApiClientTest {
 
     assertEquals("vod", requestedKind)
     assertEquals(arabicMovies, requestedSearch)
+  }
+
+  @Test
+  fun `catalog preparing response is exposed as retryable status instead of decoded as a catalog`() {
+    val client = OkHttpClient.Builder()
+      .addInterceptor { chain ->
+        Response.Builder()
+          .request(chain.request())
+          .protocol(Protocol.HTTP_1_1)
+          .code(202)
+          .message("Accepted")
+          .body("{\"status\":\"preparing\",\"retryAfterSeconds\":3}".toResponseBody("application/json".toMediaType()))
+          .build()
+      }
+      .build()
+
+    val error = assertThrows(ApiException::class.java) {
+      BackendApiClient("https://api.example", client = client).getCatalog("player-token")
+    }
+    assertEquals(202, error.statusCode)
   }
 }

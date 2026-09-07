@@ -72,3 +72,28 @@ export class IptvCatalogQueryDto {
   @Max(300)
   limit = 300;
 }
+
+export class PerformanceSampleDto {
+  @IsIn([
+    'login',
+    'home_load',
+    'category_load',
+    'catalog_sync',
+    'playback_start',
+  ])
+  metric!:
+    'login' | 'home_load' | 'category_load' | 'catalog_sync' | 'playback_start';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3_600_000)
+  durationMs!: number;
+
+  @IsIn(['success', 'failure', 'preparing', 'stale'])
+  outcome!: 'success' | 'failure' | 'preparing' | 'stale';
+
+  @IsOptional()
+  @IsIn(['android', 'android_tv', 'ios'])
+  platform?: 'android' | 'android_tv' | 'ios';
+}

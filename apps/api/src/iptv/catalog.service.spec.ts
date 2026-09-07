@@ -4,6 +4,34 @@ import { CredentialVaultService } from './credential-vault.service';
 import { CredentialCryptoService } from './security/credential-crypto.service';
 
 describe('CatalogService', () => {
+  it('returns a retryable preparing response instead of synchronously contacting a provider when request refresh is disabled', async () => {
+    const xtream = { fetchCatalog: jest.fn() };
+    const service = new CatalogService(
+      { query: jest.fn() } as never,
+      { open: jest.fn() } as never,
+      xtream as never,
+      { fetchCatalog: jest.fn() } as never,
+      {
+        getFresh: jest.fn().mockResolvedValue(null),
+        getStale: jest.fn().mockResolvedValue(null),
+      } as never,
+      { getIndex: jest.fn().mockResolvedValue(null) } as never,
+      { run: jest.fn() } as never,
+      { record: jest.fn() } as never,
+      new ConfigService({ CATALOG_REQUEST_REFRESH_ENABLED: 'false' }),
+    );
+
+    await expect(
+      service.getCatalog({
+        accountId: '10000000-0000-4000-8000-000000000001',
+        deviceId: '30000000-0000-4000-8000-000000000001',
+        subscriptionId: '20000000-0000-4000-8000-000000000001',
+        expiresAt: new Date(Date.now() + 60_000),
+      }),
+    ).rejects.toMatchObject({ status: 202 });
+    expect(xtream.fetchCatalog).not.toHaveBeenCalled();
+  });
+
   it('loads a selected managed Xtream category without rebuilding the full catalog', async () => {
     const credential = {
       type: 'xtream' as const,
@@ -14,14 +42,16 @@ describe('CatalogService', () => {
     const vault = { open: jest.fn().mockReturnValue(credential) };
     const database = {
       query: jest.fn().mockResolvedValue({
-        rows: [{
-          encrypted_payload_ciphertext: Buffer.alloc(1),
-          encrypted_payload_iv: Buffer.alloc(1),
-          encrypted_payload_auth_tag: Buffer.alloc(1),
-          encryption_key_version: 1,
-          source_type: 'xtream',
-          metadata: {},
-        }],
+        rows: [
+          {
+            encrypted_payload_ciphertext: Buffer.alloc(1),
+            encrypted_payload_iv: Buffer.alloc(1),
+            encrypted_payload_auth_tag: Buffer.alloc(1),
+            encryption_key_version: 1,
+            source_type: 'xtream',
+            metadata: {},
+          },
+        ],
       }),
     };
     const page = { provider: 'xtream', items: [], total: 0 };
@@ -39,6 +69,15 @@ describe('CatalogService', () => {
         getPage: jest.fn().mockResolvedValue(null),
         setPage: jest.fn(),
       } as never,
+      {
+        getIndex: jest.fn(),
+        getPage: jest.fn().mockResolvedValue(null),
+      } as never,
+      {
+        run: jest.fn((_url: string, operation: () => unknown) => operation()),
+      } as never,
+      { record: jest.fn() } as never,
+      new ConfigService(),
     );
     const session = {
       accountId: '10000000-0000-4000-8000-000000000001',
@@ -47,8 +86,16 @@ describe('CatalogService', () => {
       expiresAt: new Date(Date.now() + 60_000),
     };
 
-    await expect(service.getCatalogPage(session, 'live', 'sports', 0, 100)).resolves.toBe(page);
-    expect(xtream.fetchCatalogPage).toHaveBeenCalledWith(credential, 'live', 'sports', 0, 100);
+    await expect(
+      service.getCatalogPage(session, 'live', 'sports', 0, 100),
+    ).resolves.toBe(page);
+    expect(xtream.fetchCatalogPage).toHaveBeenCalledWith(
+      credential,
+      'live',
+      'sports',
+      0,
+      100,
+    );
     expect(xtream.fetchCatalog).not.toHaveBeenCalled();
   });
 
@@ -100,6 +147,16 @@ describe('CatalogService', () => {
       xtream as never,
       m3u as never,
       cache as never,
+      {
+        getIndex: jest.fn().mockResolvedValue(null),
+        getPage: jest.fn(),
+        replace: jest.fn(),
+      } as never,
+      {
+        run: jest.fn((_url: string, operation: () => unknown) => operation()),
+      } as never,
+      { record: jest.fn() } as never,
+      new ConfigService(),
     );
 
     await expect(
@@ -161,6 +218,16 @@ describe('CatalogService', () => {
       xtream as never,
       m3u as never,
       cache as never,
+      {
+        getIndex: jest.fn().mockResolvedValue(null),
+        getPage: jest.fn(),
+        replace: jest.fn(),
+      } as never,
+      {
+        run: jest.fn((_url: string, operation: () => unknown) => operation()),
+      } as never,
+      { record: jest.fn() } as never,
+      new ConfigService(),
     );
 
     try {

@@ -52,4 +52,22 @@ describe('CatalogCacheService', () => {
     await expect(first).resolves.toBe('first');
     await cache.onModuleDestroy();
   });
+
+  it('fails closed and never runs a refresh when the distributed lock is unavailable', async () => {
+    const cache = new CatalogCacheService(new ConfigService());
+    const operation = jest.fn(async () => 'unsafe-refresh');
+    Object.defineProperty(cache, 'redis', {
+      value: {
+        status: 'ready',
+        set: jest.fn().mockRejectedValue(new Error('redis unavailable')),
+        quit: jest.fn(),
+      },
+    });
+
+    await expect(
+      cache.withRefreshLock('subscription-1', operation),
+    ).resolves.toBeNull();
+    expect(operation).not.toHaveBeenCalled();
+    await cache.onModuleDestroy();
+  });
 });

@@ -15,6 +15,7 @@ import { TestCheckoutService } from './test-checkout.service';
 import { CustomerAuthGuard } from '../auth/customer-auth.guard';
 import type { AuthenticatedRequest } from '../auth/customer-auth.guard';
 import { PaymentProcessingService } from './payment-processing.service';
+import { PaymentIdempotencyService } from './payment-idempotency.service';
 
 @Controller('payments')
 export class PaymentsController {
@@ -22,14 +23,20 @@ export class PaymentsController {
     private readonly webhooks: PaymentWebhookService,
     private readonly processing: PaymentProcessingService,
     private readonly checkout: TestCheckoutService,
+    private readonly idempotency: PaymentIdempotencyService,
   ) {}
 
   @Post('test-checkout')
   @UseGuards(CustomerAuthGuard)
-  async testCheckout(@Req() request: AuthenticatedRequest) {
+  async testCheckout(
+    @Req() request: AuthenticatedRequest,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const normalizedKey = this.idempotency.normalizeKey(idempotencyKey);
     return this.checkout.create(
       request.authenticatedUser!.id,
       request.authenticatedUser!.email,
+      normalizedKey,
     );
   }
 

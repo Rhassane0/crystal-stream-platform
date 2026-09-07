@@ -131,6 +131,7 @@ export default function DashboardPage() {
             );
           }
           paymentConfirmed = true;
+          window.sessionStorage.removeItem("crystal:checkout:idempotency:v1");
           window.history.replaceState({}, "", "/profile");
         }
         let response = await fetch(`${apiBaseUrl}/v1/me/dashboard`, {
@@ -235,9 +236,16 @@ export default function DashboardPage() {
       const { data } = await supabase.auth.getSession();
       if (!data.session)
         throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in first.");
+      const storageKey = "crystal:checkout:idempotency:v1";
+      const idempotencyKey =
+        window.sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
+      window.sessionStorage.setItem(storageKey, idempotencyKey);
       const response = await fetch(`${apiBaseUrl}/v1/payments/test-checkout`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${data.session.access_token}` },
+        headers: {
+          Authorization: `Bearer ${data.session.access_token}`,
+          "Idempotency-Key": idempotencyKey,
+        },
       });
       const result = (await response.json()) as {
         checkoutUrl?: string;
@@ -359,7 +367,11 @@ export default function DashboardPage() {
                         ? "لا توجد اشتراكات نشطة في حسابك حالياً."
                         : "There are no active subscriptions on your account."}
                     </p>
-                    <button className="gold-button" onClick={startTestCheckout} disabled={isStartingCheckout}>
+                    <button
+                      className="gold-button"
+                      onClick={startTestCheckout}
+                      disabled={isStartingCheckout}
+                    >
                       {isArabic
                         ? "دفع Stripe تجريبي — دون رسوم"
                         : "Stripe sandbox payment — no charge"}

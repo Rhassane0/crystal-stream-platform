@@ -93,9 +93,14 @@ describe('DevicesService', () => {
     sessionStore = new PlayerSessionStore(
       new ConfigService({ PLAYER_SESSION_TTL_SECONDS: 120 }),
     );
-    service = new DevicesService(adapter, sessionStore, {
-      enqueue: jest.fn(),
-    } as unknown as CatalogQueueService);
+    service = new DevicesService(
+      adapter,
+      sessionStore,
+      {
+        enqueue: jest.fn(),
+      } as unknown as CatalogQueueService,
+      { record: jest.fn() } as never,
+    );
   });
 
   afterEach(async () => {
