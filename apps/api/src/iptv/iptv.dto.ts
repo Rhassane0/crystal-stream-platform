@@ -104,8 +104,8 @@ export class ViewingProgressDto {
   @IsUUID()
   eventId!: string;
 
-  @IsIn(['vod', 'series'])
-  kind!: 'vod' | 'series';
+  @IsIn(['live', 'vod', 'series'])
+  kind!: 'live' | 'vod' | 'series';
 
   @IsString()
   @Length(1, 256)

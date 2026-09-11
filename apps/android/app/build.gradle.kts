@@ -13,7 +13,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        manifestPlaceholders["usesCleartextTraffic"] = false
+        manifestPlaceholders["usesCleartextTraffic"] = true
         val supabaseUrl = providers.gradleProperty("CRYSTAL_SUPABASE_URL")
           .orElse(providers.environmentVariable("SUPABASE_URL")).getOrElse("")
         val supabasePublishableKey = providers.gradleProperty("CRYSTAL_SUPABASE_PUBLISHABLE_KEY")

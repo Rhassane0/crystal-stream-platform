@@ -52,11 +52,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -121,11 +123,14 @@ private fun logProviderTiming(timing: ProviderTiming) {
 
 private fun optimizeM3uRequest(request: IptvPreviewRequest): IptvPreviewRequest {
   if (request.type != "m3u") return request
+  val normalized = request.url.orEmpty().trim()
+    .removePrefix("<").removeSuffix(">")
+    .replace("\\&", "&")
+    .replace("\\_", "_")
+  val normalizedRequest = request.copy(url = normalized)
   return runCatching {
-    val normalized = request.url.orEmpty().trim()
-      .replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
     val uri = URI(normalized)
-    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching request
+    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching normalizedRequest
     val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
       val separator = pair.indexOf('=')
       if (separator < 1) return@mapNotNull null
@@ -139,7 +144,7 @@ private fun optimizeM3uRequest(request: IptvPreviewRequest): IptvPreviewRequest 
     val hostname = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching request
     val port = uri.port.takeIf { it >= 0 }?.let { ":$it" }.orEmpty()
     IptvPreviewRequest("xtream", host = "$scheme://$hostname$port", username = username, password = password)
-  }.getOrDefault(request)
+  }.getOrDefault(normalizedRequest)
 }
 
 private fun formatPlaybackTime(milliseconds: Long): String {
@@ -178,7 +183,7 @@ private fun TvPlayerApp() {
   }
   val personalIptv = remember {
     PersonalIptvClient(
-      allowCleartext = BuildConfig.DEBUG,
+      allowCleartext = true,
       timingObserver = { timing -> logProviderTiming(timing) },
     )
   }
@@ -190,8 +195,12 @@ private fun TvPlayerApp() {
     )
   }
   val authStore = remember { SecureAuthSessionStore(context.applicationContext) }
+  val storedProvider = remember { authStore.loadProvider() }
   val catalogDiskCache = remember { CatalogCache(context.applicationContext) }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
+  var appLanguage by remember { mutableStateOf(prefs.getString("app_language", "ar").takeIf { it == "en" } ?: "ar") }
+  val arabic = appLanguage == "ar"
+  fun local(ar: String, en: String) = if (arabic) ar else en
   val installationId = remember {
     prefs.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
       prefs.edit().putString("installation_id", it).apply()
@@ -204,13 +213,13 @@ private fun TvPlayerApp() {
   var accountEmail by remember { mutableStateOf("") }
   var accountPassword by remember { mutableStateOf("") }
   var loading by remember { mutableStateOf(false) }
-  var status by remember { mutableStateOf("Sign in with your +Nova account to continue.") }
-  var previewMode by remember { mutableStateOf("xtream") }
-  var host by remember { mutableStateOf("") }
-  var username by remember { mutableStateOf("") }
-  var password by remember { mutableStateOf("") }
-  var m3uUrl by remember { mutableStateOf("") }
-  var lastPreviewRequest by remember { mutableStateOf<IptvPreviewRequest?>(null) }
+  var status by remember { mutableStateOf(local("سجّل الدخول بحساب +Nova للمتابعة.", "Sign in with your +Nova account to continue.")) }
+  var previewMode by remember { mutableStateOf(storedProvider?.type ?: "xtream") }
+  var host by remember { mutableStateOf(storedProvider?.host.orEmpty()) }
+  var username by remember { mutableStateOf(storedProvider?.username.orEmpty()) }
+  var password by remember { mutableStateOf(storedProvider?.password.orEmpty()) }
+  var m3uUrl by remember { mutableStateOf(storedProvider?.url.orEmpty()) }
+  var lastPreviewRequest by remember { mutableStateOf<IptvPreviewRequest?>(storedProvider) }
   var playing by remember { mutableStateOf<CatalogItem?>(null) }
   var openedSeries by remember { mutableStateOf<CatalogItem?>(null) }
   var seriesEpisodes by remember { mutableStateOf<List<CatalogEpisode>>(emptyList()) }
@@ -348,6 +357,7 @@ private fun TvPlayerApp() {
           }
         }
         lastPreviewRequest = optimizedRequest
+        authStore.saveProvider(optimizedRequest)
         snapshot = catalog
         selectedCategory = null
         screen = TvScreen.HOME
@@ -414,6 +424,9 @@ private fun TvPlayerApp() {
     }
   }
 
+  androidx.compose.runtime.CompositionLocalProvider(
+    LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+  ) {
   Surface(modifier = Modifier.fillMaxSize().background(Navy)) {
     when {
       playing != null -> TvPlayerScreen(
@@ -440,6 +453,11 @@ private fun TvPlayerApp() {
         onClose = { openedSeries = null; seriesEpisodes = emptyList() },
       )
       screen == TvScreen.CONNECT -> ConnectScreen(
+        arabic = arabic,
+        onLanguageChange = {
+          appLanguage = if (appLanguage == "ar") "en" else "ar"
+          prefs.edit().putString("app_language", appLanguage).apply()
+        },
         accountEmail = accountEmail,
         accountPassword = accountPassword,
         loading = loading,
@@ -460,6 +478,11 @@ private fun TvPlayerApp() {
         onLoadPreview = ::loadPreview,
       )
       else -> LibraryScreen(
+        arabic = arabic,
+        onLanguageChange = {
+          appLanguage = if (appLanguage == "ar") "en" else "ar"
+          prefs.edit().putString("app_language", appLanguage).apply()
+        },
         screen = screen,
         catalog = snapshot,
         selectedCategory = selectedCategory,
@@ -515,6 +538,7 @@ private fun TvPlayerApp() {
         },
         onDisconnect = {
           authStore.clear()
+          authStore.clearProvider()
           accountEmail = ""
           accountPassword = ""
           snapshot = null
@@ -526,10 +550,13 @@ private fun TvPlayerApp() {
       )
     }
   }
+  }
 }
 
 @Composable
 private fun ConnectScreen(
+  arabic: Boolean,
+  onLanguageChange: () -> Unit,
   accountEmail: String,
   accountPassword: String,
   loading: Boolean,
@@ -566,39 +593,39 @@ private fun ConnectScreen(
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("+Nova", color = GoldBright, fontSize = 38.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.weight(1f))
-        Text("ANDROID TV", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Button(onClick = onLanguageChange) { Text(if (arabic) "EN" else "العربية") }
       }
-      Text("Your library, tuned for the big screen", color = Muted, fontSize = 20.sp, modifier = Modifier.padding(top = 8.dp))
+      Text(if (arabic) "مكتبتك مصممة للشاشة الكبيرة" else "Your library, tuned for the big screen", color = Muted, fontSize = 20.sp, modifier = Modifier.padding(top = 8.dp))
     }
     item {
       TvPanel {
-        Text("SIGN IN TO +Nova", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("Use the same account as the +Nova website and mobile app.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
-        TvInput("Email address", accountEmail, onAccountEmailChange, Modifier.padding(top = 14.dp))
-        TvInput("Password", accountPassword, onAccountPasswordChange, Modifier.padding(top = 12.dp), password = true)
+        Text(if (arabic) "تسجيل الدخول إلى +Nova" else "SIGN IN TO +Nova", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(if (arabic) "استخدم نفس حساب الموقع وتطبيق الهاتف." else "Use the same account as the +Nova website and mobile app.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        TvInput(if (arabic) "البريد الإلكتروني" else "Email address", accountEmail, onAccountEmailChange, Modifier.padding(top = 14.dp))
+        TvInput(if (arabic) "كلمة المرور" else "Password", accountPassword, onAccountPasswordChange, Modifier.padding(top = 12.dp), password = true)
         Text(status, color = if (status.contains("failed", true) || status.contains("offline", true)) Color(0xFFFFA7A7) else Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
         Button(onClick = onRefresh, enabled = !loading, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester)) {
-          if (loading) CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy) else Text("Sign in")
+          if (loading) CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy) else Text(if (arabic) "تسجيل الدخول" else "Sign in")
         }
       }
     }
     item {
       TvPanel {
-        Text("DIRECT PLAYLIST", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("Use your own Xtream credentials or direct M3U URL. No device activation code is required.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(if (arabic) "قائمة تشغيل مباشرة" else "DIRECT PLAYLIST", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(if (arabic) "استخدم بيانات Xtream أو رابط M3U المباشر الخاص بك." else "Use your own Xtream credentials or direct M3U URL. No device activation code is required.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
           Button(onClick = { onPreviewModeChange("xtream") }) { Text(if (previewMode == "xtream") "✓  Xtream" else "Xtream") }
           Button(onClick = { onPreviewModeChange("m3u") }) { Text(if (previewMode == "m3u") "✓  M3U URL" else "M3U URL") }
         }
         if (previewMode == "xtream") {
-          TvInput("Server URL", host, onHostChange, Modifier.padding(top = 14.dp))
-          TvInput("Username", username, onUsernameChange, Modifier.padding(top = 12.dp))
-          TvInput("Password", password, onPasswordChange, Modifier.padding(top = 12.dp), password = true)
+          TvInput(if (arabic) "رابط الخادم" else "Server URL", host, onHostChange, Modifier.padding(top = 14.dp))
+          TvInput(if (arabic) "اسم المستخدم" else "Username", username, onUsernameChange, Modifier.padding(top = 12.dp))
+          TvInput(if (arabic) "كلمة المرور" else "Password", password, onPasswordChange, Modifier.padding(top = 12.dp), password = true)
         } else {
-          TvInput("Direct M3U URL", m3uUrl, onM3uUrlChange, Modifier.padding(top = 14.dp))
+          TvInput(if (arabic) "رابط M3U مباشر" else "Direct M3U URL", m3uUrl, onM3uUrlChange, Modifier.padding(top = 14.dp))
         }
         Button(onClick = onLoadPreview, enabled = !loading, modifier = Modifier.padding(top = 14.dp)) {
-          Text(if (previewMode == "xtream") "Connect Xtream" else "Load M3U playlist")
+          Text(if (previewMode == "xtream") (if (arabic) "اتصال Xtream" else "Connect Xtream") else (if (arabic) "تحميل قائمة M3U" else "Load M3U playlist"))
         }
       }
     }
@@ -607,6 +634,8 @@ private fun ConnectScreen(
 
 @Composable
 private fun LibraryScreen(
+  arabic: Boolean,
+  onLanguageChange: () -> Unit,
   screen: TvScreen,
   catalog: CatalogSnapshot?,
   selectedCategory: String?,
@@ -645,19 +674,19 @@ private fun LibraryScreen(
       Brush.horizontalGradient(listOf(Navy, Color(0xFF0D1830), Navy)),
     ),
   ) {
-    TvNavigationRail(screen, onNavigate)
+    TvNavigationRail(screen, arabic, onNavigate)
     Column(modifier = Modifier.weight(1f).fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp)) {
       TvHeader(status)
       if (screen == TvScreen.SETTINGS) {
-        SettingsScreen(status, onRefresh, onDisconnect)
+        SettingsScreen(status, arabic, onLanguageChange, onRefresh, onDisconnect)
         return@Column
       }
       val sectionTitle = when (screen) {
-        TvScreen.HOME -> "DISCOVER"
-        TvScreen.MOVIES -> "MOVIES"
-        TvScreen.SERIES -> "SERIES"
-        TvScreen.FAVORITES -> "FAVORITES"
-        else -> "LIVE TV"
+        TvScreen.HOME -> if (arabic) "اكتشف" else "DISCOVER"
+        TvScreen.MOVIES -> if (arabic) "الأفلام" else "MOVIES"
+        TvScreen.SERIES -> if (arabic) "المسلسلات" else "SERIES"
+        TvScreen.FAVORITES -> if (arabic) "المفضلة" else "FAVORITES"
+        else -> if (arabic) "البث المباشر" else "LIVE TV"
       }
       Row(
         verticalAlignment = Alignment.Bottom,
@@ -705,19 +734,19 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun TvNavigationRail(screen: TvScreen, onNavigate: (TvScreen) -> Unit) {
+private fun TvNavigationRail(screen: TvScreen, arabic: Boolean, onNavigate: (TvScreen) -> Unit) {
   Column(
     modifier = Modifier.width(272.dp).fillMaxSize().background(NavyPanel.copy(alpha = .92f)).padding(horizontal = 28.dp, vertical = 34.dp),
   ) {
     Text("+NOVA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
     Text("TV", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(82.dp))
-    RailButton("HOME", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
-    RailButton("LIVE TV", screen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
-    RailButton("MOVIES", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
-    RailButton("SERIES", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
-    RailButton("★  FAVORITES", screen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
-    RailButton("SETTINGS", screen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
+    RailButton(if (arabic) "الرئيسية" else "HOME", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
+    RailButton(if (arabic) "مباشر" else "LIVE TV", screen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
+    RailButton(if (arabic) "الأفلام" else "MOVIES", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
+    RailButton(if (arabic) "المسلسلات" else "SERIES", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
+    RailButton(if (arabic) "★  المفضلة" else "★  FAVORITES", screen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
+    RailButton(if (arabic) "الإعدادات" else "SETTINGS", screen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
     Spacer(Modifier.weight(1f))
     Text("TEXT-ONLY MODE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     Text("Fast browsing · no covers", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
@@ -856,6 +885,7 @@ private fun HomeDiscoveryRails(
   val rails = listOf(
     "RECOMMENDED FOR YOU" to catalog.rails?.recommended.orEmpty(),
     "TRENDING" to catalog.rails?.trending.orEmpty(),
+    "MOST WATCHED LIVE" to catalog.rails?.popularLive.orEmpty(),
     "RECENTLY ADDED" to catalog.rails?.latest.orEmpty(),
   ).filter { it.second.isNotEmpty() }
   if (rails.isEmpty()) {
@@ -1051,14 +1081,27 @@ private fun TvPlayerScreen(
     onDispose { engine.player.removeListener(listener) }
   }
 
-  LaunchedEffect(item.id) { item.streamUrl?.let { engine.play(it, item.title) } }
+  LaunchedEffect(item.id) {
+    val url = item.streamUrl
+    if (url.isNullOrBlank()) {
+      status = "Playback unavailable"
+      errorMessage = "The provider did not return a playable stream URL."
+    } else {
+      runCatching { engine.play(url, item.title) }
+        .onFailure { error ->
+          Log.e("CrystalStreamTv", "Player setup failed kind=${item.kind} id=${item.id}", error)
+          status = "Playback unavailable"
+          errorMessage = "The stream address is invalid or unsupported."
+        }
+    }
+  }
   LaunchedEffect(item.id) {
     delay(250)
-    playerFocusRequester.requestFocus()
+    runCatching { playerFocusRequester.requestFocus() }
   }
   LaunchedEffect(item.id, playerSessionToken) {
     val activeToken = playerSessionToken ?: return@LaunchedEffect
-    if (item.kind !in setOf("vod", "series")) return@LaunchedEffect
+    if (item.kind !in setOf("live", "vod", "series")) return@LaunchedEffect
     var sentStart = false
     var completedSent = false
     while (true) {
@@ -1239,9 +1282,10 @@ private fun PlayerAction(label: String, primary: Boolean = false, onClick: () ->
 }
 
 @Composable
-private fun SettingsScreen(status: String, onRefresh: () -> Unit, onDisconnect: () -> Unit) {
+private fun SettingsScreen(status: String, arabic: Boolean, onLanguageChange: () -> Unit, onRefresh: () -> Unit, onDisconnect: () -> Unit) {
   Column(modifier = Modifier.fillMaxSize().padding(top = 34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-    Text("TV settings", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+    Text(if (arabic) "إعدادات التلفاز" else "TV settings", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+    Button(onClick = onLanguageChange) { Text(if (arabic) "Switch to English" else "التبديل إلى العربية") }
     TvPanel {
       Text("Playback & connection", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
       Text(status, color = Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))

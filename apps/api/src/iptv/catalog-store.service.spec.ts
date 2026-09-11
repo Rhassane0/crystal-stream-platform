@@ -4,7 +4,7 @@ describe('CatalogStoreService discovery rankings', () => {
   const subscriptionId = '10000000-0000-4000-8000-000000000001';
   const accountId = '20000000-0000-4000-8000-000000000002';
 
-  it.each(['trending', 'latest', 'recommended'] as const)(
+  it.each(['trending', 'latest', 'recommended', 'popular_live'] as const)(
     'gives every bound parameter an explicit PostgreSQL type for %s',
     async (rail) => {
       const database = {

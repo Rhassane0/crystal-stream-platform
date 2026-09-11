@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
     )
   }
   private val personalIptv by lazy {
-    PersonalIptvClient(allowCleartext = BuildConfig.DEBUG, timingObserver = ::logProviderTiming)
+    PersonalIptvClient(allowCleartext = true, timingObserver = ::logProviderTiming)
   }
   private val catalogDiskCache by lazy { CatalogCache(applicationContext) }
 
@@ -845,13 +845,13 @@ class MainActivity : ComponentActivity() {
     showCatalogStatusPayload(catalog, "onCatalogLoaded")
   }
 
-  private fun showCatalogPageStatus(catalog: CatalogSnapshot) {
+  private fun showCatalogPageStatus(catalog: CatalogSnapshot, kind: String, categoryId: String?) {
     catalogItems = (catalogItems.values + catalog.items).associateBy(::catalogItemKey)
     Log.i(
       LOG_TAG,
       "Catalog page loaded items=${catalog.items.size} offset=${catalog.offset} total=${catalog.total} hasMore=${catalog.hasMore}",
     )
-    showCatalogStatusPayload(catalog, "onCatalogPageLoaded")
+    showCatalogStatusPayload(catalog, "onCatalogPageLoaded", pageKind = kind, pageCategoryId = categoryId)
   }
 
   private fun showCatalogSearchStatus(catalog: CatalogSnapshot, query: String) {
@@ -863,6 +863,8 @@ class MainActivity : ComponentActivity() {
     catalog: CatalogSnapshot,
     callback: String,
     search: String? = null,
+    pageKind: String? = null,
+    pageCategoryId: String? = null,
   ) {
     val categories = JSONArray().apply {
       catalog.categories.forEach { category ->
@@ -904,6 +906,8 @@ class MainActivity : ComponentActivity() {
       put("limit", catalog.limit)
       put("total", catalog.total)
       put("hasMore", catalog.hasMore)
+      pageKind?.let { put("pageKind", it) }
+      pageCategoryId?.let { put("pageCategoryId", it) }
       catalog.rails?.let { rails -> put("rails", JSONObject().apply {
         put("trending", railItems(rails.trending))
         put("latest", railItems(rails.latest))
@@ -970,7 +974,8 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun loadPersonalM3u(url: String) {
-      val normalized = url.trim().replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
+      val normalized = url.trim().removePrefix("<").removeSuffix(">")
+        .replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
       loadPersonalPlaylist(xtreamRequestFromM3uUrl(normalized) ?: IptvPreviewRequest(type = "m3u", url = normalized))
     }
 
@@ -987,7 +992,7 @@ class MainActivity : ComponentActivity() {
       }
       val pageKey = "$currentLibraryScope:$kind:${categoryId.orEmpty()}:$offset"
       synchronized(catalogPageCache) { catalogPageCache[pageKey] }?.let { cached ->
-        showCatalogPageStatus(cached)
+        showCatalogPageStatus(cached, kind, categoryId)
         return
       }
       networkExecutor.execute {
@@ -1003,7 +1008,7 @@ class MainActivity : ComponentActivity() {
           if (generation != sessionGeneration.get()) return@execute
           personalRequest?.let { catalogDiskCache.putPage(CatalogCache.scopeFor(it), page) }
           synchronized(catalogPageCache) { catalogPageCache[pageKey] = page }
-          showCatalogPageStatus(page)
+          showCatalogPageStatus(page, kind, categoryId)
         } catch (error: Exception) {
           if (generation != sessionGeneration.get()) return@execute
           Log.w(
@@ -1673,7 +1678,7 @@ class MainActivity : ComponentActivity() {
   private fun reportCurrentViewing(force: Boolean, started: Boolean = false, completed: Boolean = false) {
     val itemId = currentDiscoveryId ?: return
     val kind = currentDiscoveryKind ?: return
-    if (kind !in setOf("vod", "series")) return
+    if (kind !in setOf("live", "vod", "series")) return
     if (!force && viewingWatchMillis < 30_000L) return
     val token = playerSessionToken ?: return
     val seconds = (viewingWatchMillis / 1_000L).toInt().coerceIn(0, 120)

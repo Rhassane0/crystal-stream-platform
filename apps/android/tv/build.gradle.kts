@@ -13,7 +13,7 @@ android {
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
-    manifestPlaceholders["usesCleartextTraffic"] = false
+    manifestPlaceholders["usesCleartextTraffic"] = true
     val apiUrl = providers.gradleProperty("CRYSTAL_API_URL").orElse("http://10.0.2.2:3002").get()
     val supabaseUrl = providers.gradleProperty("CRYSTAL_SUPABASE_URL")
       .orElse(providers.environmentVariable("SUPABASE_URL")).getOrElse("")

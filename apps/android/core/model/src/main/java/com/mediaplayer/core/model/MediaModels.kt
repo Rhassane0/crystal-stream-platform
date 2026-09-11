@@ -65,6 +65,7 @@ data class CatalogRails(
   val trending: List<CatalogItem> = emptyList(),
   val latest: List<CatalogItem> = emptyList(),
   val recommended: List<CatalogItem> = emptyList(),
+  val popularLive: List<CatalogItem> = emptyList(),
 )
 
 @Serializable

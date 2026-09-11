@@ -212,29 +212,41 @@ export class CatalogStoreService {
 
   async getRankedItems(
     subscriptionId: string,
-    rail: 'trending' | 'latest' | 'recommended',
+    rail: 'trending' | 'latest' | 'recommended' | 'popular_live',
     accountId: string,
     limit = 30,
   ): Promise<CatalogItem[]> {
     const ranking =
       rail === 'latest'
         ? `d.first_discovered_at desc, i.ordinal`
-        : rail === 'trending'
+        : rail === 'trending' || rail === 'popular_live'
           ? `(
-              ln(1 + count(*) filter (where e.started)) * 3
-              + ln(1 + count(distinct e.user_id)) * 5
-              + ln(1 + coalesce(sum(e.watch_seconds), 0) / 60.0) * 2
-              + count(*) filter (where e.completed) * 0.25
-            ) desc, max(e.occurred_at) desc nulls last`
+              ln(1 + count(*) filter (where e.started)) * 2
+              + ln(1 + count(distinct e.user_id)) * 6
+              + ln(1 + coalesce(sum(
+                  e.watch_seconds * case
+                    when e.occurred_at >= now() - interval '24 hours' then 4
+                    when e.occurred_at >= now() - interval '7 days' then 2
+                    else 0.5
+                  end
+                ), 0) / 60.0) * 2.5
+              + count(*) filter (where e.completed) * 0.35
+            ) desc,
+            (i.logo_url is not null) desc,
+            max(e.occurred_at) desc nulls last,
+            case when i.release_year ~ '^[0-9]{4}$' then i.release_year::integer else 0 end desc,
+            i.ordinal`
           : `coalesce(max(g.affinity), 0) desc,
              coalesce(sum(e.watch_seconds) filter (where e.user_id = $2), 0) asc,
+             count(distinct e.user_id) desc,
+             (i.logo_url is not null) desc,
              d.first_discovered_at desc`;
     const historyJoin =
       rail === 'latest'
         ? ''
         : `left join app_private.content_viewing_events e
              on e.subscription_id = i.subscription_id and e.kind = i.kind and e.item_id = i.item_id
-            ${rail === 'trending' ? "and e.occurred_at >= now() - interval '30 days'" : ''}`;
+            ${rail === 'trending' || rail === 'popular_live' ? "and e.occurred_at >= now() - interval '30 days'" : "and e.occurred_at >= now() - interval '180 days'"}`;
     const genreJoin =
       rail === 'recommended'
         ? `left join (
@@ -263,7 +275,14 @@ export class CatalogStoreService {
          ${genreJoin}
         where i.subscription_id = $1::uuid
           and $2::uuid is not null
-          and i.kind in ('vod', 'series')
+          and i.kind ${rail === 'popular_live' ? "= 'live'" : "in ('vod', 'series')"}
+          ${rail === 'recommended' ? `and exists (
+            select 1 from app_private.content_viewing_events personal_history
+             where personal_history.subscription_id = $1::uuid
+               and personal_history.user_id = $2::uuid
+               and personal_history.kind in ('vod', 'series')
+               and personal_history.occurred_at >= now() - interval '180 days'
+          )` : ''}
         group by i.subscription_id, i.generation_id, i.kind, i.item_id, i.title, i.category_id,
                  i.logo_url, i.description, i.release_year, i.stream_url_ciphertext, i.stream_url_iv,
                  i.stream_url_auth_tag, i.stream_url_key_version, i.ordinal, d.first_discovered_at

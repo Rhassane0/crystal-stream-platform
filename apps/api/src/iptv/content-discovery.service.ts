@@ -3,7 +3,7 @@ import { DatabaseService } from '../database/database.service';
 import { PlayerSession } from '../sessions/player-session-store.service';
 import { PlayerSessionStore } from '../sessions/player-session-store.service';
 import { CatalogStoreService } from './catalog-store.service';
-import { CatalogRails } from './domain/catalog';
+import type { CatalogItem, CatalogRails } from './domain/catalog';
 import { ViewingProgressDto } from './iptv.dto';
 
 @Injectable()
@@ -15,7 +15,7 @@ export class ContentDiscoveryService {
   ) {}
 
   async getRails(session: PlayerSession): Promise<CatalogRails> {
-    const [trending, latest, recommended] = await Promise.all([
+    const [trending, latest, recommended, popularLive] = await Promise.all([
       this.store.getRankedItems(
         session.subscriptionId,
         'trending',
@@ -31,12 +31,42 @@ export class ContentDiscoveryService {
         'recommended',
         session.accountId,
       ),
+      this.store.getRankedItems(
+        session.subscriptionId,
+        'popular_live',
+        session.accountId,
+      ),
     ]);
+    const diverseTrending = this.diversify(trending);
     return {
-      trending,
+      trending: diverseTrending,
       latest,
-      recommended: recommended.length > 0 ? recommended : trending,
+      recommended:
+        recommended.length > 0
+          ? this.diversify(recommended)
+          : diverseTrending,
+      popularLive,
     };
+  }
+
+  private diversify(items: CatalogItem[]): CatalogItem[] {
+    const selected: CatalogItem[] = [];
+    const deferred: CatalogItem[] = [];
+    const categoryCounts = new Map<string, number>();
+    const kindCounts = new Map<string, number>();
+    for (const item of items) {
+      const category = item.categoryId || 'uncategorized';
+      const categoryCount = categoryCounts.get(category) || 0;
+      const kindCount = kindCounts.get(item.kind) || 0;
+      if (categoryCount >= 2 || (selected.length < 8 && kindCount >= 5)) {
+        deferred.push(item);
+        continue;
+      }
+      selected.push(item);
+      categoryCounts.set(category, categoryCount + 1);
+      kindCounts.set(item.kind, kindCount + 1);
+    }
+    return [...selected, ...deferred];
   }
 
   async record(

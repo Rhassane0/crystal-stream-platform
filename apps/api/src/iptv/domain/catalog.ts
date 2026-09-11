@@ -35,6 +35,7 @@ export interface CatalogRails {
   trending: CatalogItem[];
   latest: CatalogItem[];
   recommended: CatalogItem[];
+  popularLive: CatalogItem[];
 }
 
 export interface CatalogEpisode {

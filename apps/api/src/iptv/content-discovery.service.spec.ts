@@ -14,7 +14,8 @@ describe('ContentDiscoveryService', () => {
         .fn()
         .mockResolvedValueOnce([{ id: 'popular' }])
         .mockResolvedValueOnce([{ id: 'new' }])
-        .mockResolvedValueOnce([]),
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'live-popular' }]),
     };
     const service = new ContentDiscoveryService(
       {} as never,
@@ -23,7 +24,8 @@ describe('ContentDiscoveryService', () => {
     );
     const rails = await service.getRails(session);
     expect(rails.recommended).toEqual([{ id: 'popular' }]);
-    expect(store.getRankedItems).toHaveBeenCalledTimes(3);
+    expect(rails.popularLive).toEqual([{ id: 'live-popular' }]);
+    expect(store.getRankedItems).toHaveBeenCalledTimes(4);
   });
 
   it('accepts an idempotent bounded checkpoint and verifies completion ratio', async () => {

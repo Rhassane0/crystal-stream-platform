@@ -7,6 +7,23 @@
 
 ## Handoff metadata
 
+### TV/M3U reliability release (2026-09-11)
+
+- Fixed direct M3U/Xtream compatibility in distributed APKs by allowing the HTTP provider endpoints commonly used by IPTV services in release builds, while keeping +Nova account/API traffic on HTTPS. Copied M3U URLs now tolerate angle brackets and Markdown-escaped query separators.
+- Android TV now defaults to Arabic with a persisted English/Arabic switch on both connection and Settings surfaces.
+- TV personal Xtream/M3U credentials are encrypted with an Android Keystore AES-GCM key and restored after process restart; explicit Change Provider still clears them.
+- TV player setup and focus requests are guarded so a missing/malformed stream URL becomes an in-player error instead of an uncaught process-ending exception.
+- Phone/TV unit tasks and hosted-API debug APK assembly pass. The hosted Supabase live-activity migration is applied and verified.
+
+### Content discovery V2 (2026-09-11, local uncommitted work)
+
+- Extended authenticated viewing checkpoints to live channels on Android phone and TV, and added a dedicated `popularLive` rail so channel popularity is driven by real starts, distinct viewers, and accumulated watch time rather than provider order.
+- Reweighted Trending with 24-hour/7-day/30-day time decay, stronger unique-viewer weighting, watch-time and completion signals, plus artwork/year quality tie-breakers for cold catalogs.
+- Personalized results now require actual 180-day account history, fall back to Trending for cold accounts, penalize already-watched titles, and apply category/media diversity so the first screen is not dominated by one package.
+- Home hero selection now prefers personalized, then Trending, then Latest candidates with usable artwork/metadata instead of selecting the provider's first movie or series.
+- Applied and verified the `content_discovery_v2_live_activity` migration on hosted Supabase staging; live viewing checkpoints are now accepted by the private activity table.
+- Focused discovery tests, API typecheck, all database migrations through the PGlite verifier, Android phone/TV Kotlin compilation, inline mobile JavaScript syntax, and whitespace checks pass.
+
 ### Dynamic discovery and personalization (2026-09-11, local uncommitted work)
 
 - Added a private catalog discovery registry whose first-seen timestamp survives catalog generation replacement. Existing current-catalog items are backfilled from their snapshot timestamp, and every later catalog sync upserts `last_seen_at` without changing `first_discovered_at`; Recently Added is therefore ordered by actual platform discovery time rather than provider/manual order.
