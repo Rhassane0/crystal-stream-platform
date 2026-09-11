@@ -1,0 +1,12 @@
+[
+  {"id":"shell","type":"vector","source_bbox":{"x":10,"y":8,"width":493,"height":1494},"scaled_bbox":{"x":15,"y":12,"width":722,"height":2188},"z_index":1},
+  {"id":"hero","type":"bitmap-dynamic","source_bbox":{"x":13,"y":10,"width":487,"height":376},"scaled_bbox":{"x":19,"y":15,"width":713,"height":551},"z_index":2,"transparent_required":false,"notes":"Dynamic featured catalog artwork."},
+  {"id":"header","type":"vector","source_bbox":{"x":31,"y":28,"width":449,"height":55},"scaled_bbox":{"x":45,"y":41,"width":658,"height":81},"z_index":20},
+  {"id":"hero-copy","type":"text","source_bbox":{"x":247,"y":142,"width":232,"height":204},"scaled_bbox":{"x":362,"y":208,"width":340,"height":299},"z_index":22},
+  {"id":"shortcut-strip","type":"vector","source_bbox":{"x":31,"y":391,"width":450,"height":97},"scaled_bbox":{"x":45,"y":573,"width":659,"height":142},"z_index":10},
+  {"id":"live-rail","type":"dynamic-content","source_bbox":{"x":27,"y":523,"width":463,"height":179},"scaled_bbox":{"x":40,"y":766,"width":678,"height":262},"z_index":10},
+  {"id":"latest-movies-rail","type":"dynamic-content","source_bbox":{"x":27,"y":736,"width":463,"height":194},"scaled_bbox":{"x":40,"y":1078,"width":678,"height":284},"z_index":10},
+  {"id":"series-rail","type":"dynamic-content","source_bbox":{"x":27,"y":965,"width":463,"height":194},"scaled_bbox":{"x":40,"y":1414,"width":678,"height":284},"z_index":10},
+  {"id":"recent-rail","type":"dynamic-content","source_bbox":{"x":27,"y":1200,"width":463,"height":174},"scaled_bbox":{"x":40,"y":1758,"width":678,"height":255},"z_index":10},
+  {"id":"bottom-navigation","type":"vector","source_bbox":{"x":14,"y":1399,"width":487,"height":99},"scaled_bbox":{"x":21,"y":2049,"width":713,"height":145},"z_index":40}
+]

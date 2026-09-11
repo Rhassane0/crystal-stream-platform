@@ -1,0 +1,10 @@
+[
+  {"id":"shell","type":"vector","source_bbox":{"x":10,"y":8,"width":493,"height":1494},"scaled_bbox":{"x":15,"y":12,"width":722,"height":2188},"z_index":1},
+  {"id":"popular-rail","type":"dynamic-content","source_bbox":{"x":28,"y":35,"width":463,"height":214},"scaled_bbox":{"x":41,"y":51,"width":678,"height":313},"z_index":10},
+  {"id":"quality-4k-rail","type":"dynamic-content","source_bbox":{"x":28,"y":290,"width":463,"height":214},"scaled_bbox":{"x":41,"y":425,"width":678,"height":313},"z_index":10},
+  {"id":"sports-rail","type":"dynamic-content","source_bbox":{"x":28,"y":542,"width":463,"height":201},"scaled_bbox":{"x":41,"y":794,"width":678,"height":294},"z_index":10},
+  {"id":"kids-rail","type":"dynamic-content","source_bbox":{"x":28,"y":784,"width":463,"height":201},"scaled_bbox":{"x":41,"y":1148,"width":678,"height":294},"z_index":10},
+  {"id":"recommended-rail","type":"dynamic-content","source_bbox":{"x":28,"y":1022,"width":463,"height":199},"scaled_bbox":{"x":41,"y":1497,"width":678,"height":291},"z_index":10},
+  {"id":"promo-banner","type":"vector","source_bbox":{"x":28,"y":1252,"width":465,"height":120},"scaled_bbox":{"x":41,"y":1834,"width":681,"height":176},"z_index":12},
+  {"id":"bottom-navigation","type":"vector","source_bbox":{"x":14,"y":1400,"width":487,"height":98},"scaled_bbox":{"x":21,"y":2051,"width":713,"height":144},"z_index":40}
+]

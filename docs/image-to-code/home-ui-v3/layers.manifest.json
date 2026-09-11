@@ -1,0 +1,466 @@
+[
+  {
+    "id": "artboard",
+    "type": "vector",
+    "source_bbox": {
+      "x": 0,
+      "y": 0,
+      "width": 512,
+      "height": 1536
+    },
+    "scaled_bbox": {
+      "x": 0,
+      "y": 0,
+      "width": 750,
+      "height": 2250
+    },
+    "z_index": 0
+  },
+  {
+    "id": "hero",
+    "type": "bitmap-dynamic",
+    "source_bbox": {
+      "x": 13,
+      "y": 8,
+      "width": 487,
+      "height": 378
+    },
+    "scaled_bbox": {
+      "x": 19,
+      "y": 12,
+      "width": 713,
+      "height": 554
+    },
+    "z_index": 1,
+    "transparent_required": false,
+    "notes": "Runtime catalog artwork replaces example content without changing the measured crop."
+  },
+  {
+    "id": "shortcuts",
+    "type": "dynamic-content",
+    "source_bbox": {
+      "x": 31,
+      "y": 391,
+      "width": 450,
+      "height": 97
+    },
+    "scaled_bbox": {
+      "x": 45,
+      "y": 573,
+      "width": 659,
+      "height": 142
+    },
+    "z_index": 10
+  },
+  {
+    "id": "content-rails",
+    "type": "dynamic-content",
+    "source_bbox": {
+      "x": 27,
+      "y": 523,
+      "width": 463,
+      "height": 851
+    },
+    "scaled_bbox": {
+      "x": 40,
+      "y": 766,
+      "width": 678,
+      "height": 1247
+    },
+    "z_index": 10
+  },
+  {
+    "id": "bottom-navigation",
+    "type": "vector",
+    "source_bbox": {
+      "x": 14,
+      "y": 1399,
+      "width": 487,
+      "height": 99
+    },
+    "scaled_bbox": {
+      "x": 21,
+      "y": 2049,
+      "width": 713,
+      "height": 145
+    },
+    "z_index": 40
+  },
+  {
+    "id": "icon-header-menu",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 37,
+      "y": 35,
+      "width": 34,
+      "height": 36
+    },
+    "scaled_bbox": {
+      "x": 54,
+      "y": 51,
+      "width": 50,
+      "height": 53
+    },
+    "z_index": 30,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-menu.png",
+    "asset_pixel_width": 136,
+    "asset_pixel_height": 144,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 50.0,
+    "css_display_height": 53.0,
+    "transparent_required": true,
+    "source_crop_width": 34,
+    "source_crop_height": 36,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-menu.png",
+    "width": 136,
+    "height": 144
+  },
+  {
+    "id": "icon-header-search",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 103,
+      "y": 33,
+      "width": 43,
+      "height": 44
+    },
+    "scaled_bbox": {
+      "x": 149,
+      "y": 48,
+      "width": 63,
+      "height": 64
+    },
+    "z_index": 30,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-search.png",
+    "asset_pixel_width": 172,
+    "asset_pixel_height": 176,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 63.0,
+    "css_display_height": 64.0,
+    "transparent_required": true,
+    "source_crop_width": 43,
+    "source_crop_height": 44,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-search.png",
+    "width": 172,
+    "height": 176
+  },
+  {
+    "id": "icon-header-bell",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 448,
+      "y": 33,
+      "width": 39,
+      "height": 42
+    },
+    "scaled_bbox": {
+      "x": 656,
+      "y": 48,
+      "width": 57,
+      "height": 62
+    },
+    "z_index": 30,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-bell.png",
+    "asset_pixel_width": 156,
+    "asset_pixel_height": 168,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 57.0,
+    "css_display_height": 62.0,
+    "transparent_required": true,
+    "source_crop_width": 39,
+    "source_crop_height": 42,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-header-bell.png",
+    "width": 156,
+    "height": 168
+  },
+  {
+    "id": "icon-shortcut-live",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 34,
+      "y": 386,
+      "width": 73,
+      "height": 70
+    },
+    "scaled_bbox": {
+      "x": 67,
+      "y": 584,
+      "width": 72,
+      "height": 69
+    },
+    "z_index": 20,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-live.png",
+    "asset_pixel_width": 292,
+    "asset_pixel_height": 280,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 107.0,
+    "css_display_height": 103.0,
+    "transparent_required": true,
+    "source_crop_width": 73,
+    "source_crop_height": 70,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-live.png",
+    "width": 292,
+    "height": 280
+  },
+  {
+    "id": "icon-shortcut-movies",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 137,
+      "y": 398,
+      "width": 49,
+      "height": 49
+    },
+    "scaled_bbox": {
+      "x": 201,
+      "y": 583,
+      "width": 72,
+      "height": 72
+    },
+    "z_index": 20,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-movies.png",
+    "asset_pixel_width": 196,
+    "asset_pixel_height": 196,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 72.0,
+    "css_display_height": 72.0,
+    "transparent_required": true,
+    "source_crop_width": 49,
+    "source_crop_height": 49,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-movies.png",
+    "width": 196,
+    "height": 196
+  },
+  {
+    "id": "icon-shortcut-series",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 236,
+      "y": 399,
+      "width": 46,
+      "height": 47
+    },
+    "scaled_bbox": {
+      "x": 346,
+      "y": 584,
+      "width": 67,
+      "height": 69
+    },
+    "z_index": 20,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-series.png",
+    "asset_pixel_width": 184,
+    "asset_pixel_height": 188,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 67.0,
+    "css_display_height": 69.0,
+    "transparent_required": true,
+    "source_crop_width": 46,
+    "source_crop_height": 47,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-series.png",
+    "width": 184,
+    "height": 188
+  },
+  {
+    "id": "icon-shortcut-favorites",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 319,
+      "y": 386,
+      "width": 72,
+      "height": 70
+    },
+    "scaled_bbox": {
+      "x": 488,
+      "y": 583,
+      "width": 66,
+      "height": 72
+    },
+    "z_index": 20,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-favorites.png",
+    "asset_pixel_width": 288,
+    "asset_pixel_height": 280,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 105.0,
+    "css_display_height": 103.0,
+    "transparent_required": true,
+    "source_crop_width": 72,
+    "source_crop_height": 70,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-favorites.png",
+    "width": 288,
+    "height": 280
+  },
+  {
+    "id": "icon-shortcut-recent",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 426,
+      "y": 398,
+      "width": 49,
+      "height": 49
+    },
+    "scaled_bbox": {
+      "x": 624,
+      "y": 583,
+      "width": 72,
+      "height": 72
+    },
+    "z_index": 20,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-recent.png",
+    "asset_pixel_width": 196,
+    "asset_pixel_height": 196,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 72.0,
+    "css_display_height": 72.0,
+    "transparent_required": true,
+    "source_crop_width": 49,
+    "source_crop_height": 49,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-shortcut-recent.png",
+    "width": 196,
+    "height": 196
+  },
+  {
+    "id": "icon-nav-home",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 48,
+      "y": 1404,
+      "width": 62,
+      "height": 55
+    },
+    "scaled_bbox": {
+      "x": 83,
+      "y": 2067,
+      "width": 64,
+      "height": 70
+    },
+    "z_index": 50,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-home.png",
+    "asset_pixel_width": 248,
+    "asset_pixel_height": 220,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 91.0,
+    "css_display_height": 81.0,
+    "transparent_required": true,
+    "source_crop_width": 62,
+    "source_crop_height": 55,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-home.png",
+    "width": 248,
+    "height": 220
+  },
+  {
+    "id": "icon-nav-live",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 151,
+      "y": 1412,
+      "width": 44,
+      "height": 45
+    },
+    "scaled_bbox": {
+      "x": 221,
+      "y": 2068,
+      "width": 64,
+      "height": 66
+    },
+    "z_index": 50,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-live.png",
+    "asset_pixel_width": 176,
+    "asset_pixel_height": 180,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 64.0,
+    "css_display_height": 66.0,
+    "transparent_required": true,
+    "source_crop_width": 44,
+    "source_crop_height": 45,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-live.png",
+    "width": 176,
+    "height": 180
+  },
+  {
+    "id": "icon-nav-movies",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 240,
+      "y": 1410,
+      "width": 45,
+      "height": 47
+    },
+    "scaled_bbox": {
+      "x": 352,
+      "y": 2065,
+      "width": 66,
+      "height": 69
+    },
+    "z_index": 50,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-movies.png",
+    "asset_pixel_width": 180,
+    "asset_pixel_height": 188,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 66.0,
+    "css_display_height": 69.0,
+    "transparent_required": true,
+    "source_crop_width": 45,
+    "source_crop_height": 47,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-movies.png",
+    "width": 180,
+    "height": 188
+  },
+  {
+    "id": "icon-nav-series",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 331,
+      "y": 1411,
+      "width": 47,
+      "height": 46
+    },
+    "scaled_bbox": {
+      "x": 485,
+      "y": 2067,
+      "width": 69,
+      "height": 67
+    },
+    "z_index": 50,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-series.png",
+    "asset_pixel_width": 188,
+    "asset_pixel_height": 184,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 69.0,
+    "css_display_height": 67.0,
+    "transparent_required": true,
+    "source_crop_width": 47,
+    "source_crop_height": 46,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-series.png",
+    "width": 188,
+    "height": 184
+  },
+  {
+    "id": "icon-nav-settings",
+    "type": "bitmap",
+    "source_bbox": {
+      "x": 421,
+      "y": 1407,
+      "width": 54,
+      "height": 51
+    },
+    "scaled_bbox": {
+      "x": 623,
+      "y": 2065,
+      "width": 67,
+      "height": 72
+    },
+    "z_index": 50,
+    "asset": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-settings.png",
+    "asset_pixel_width": 216,
+    "asset_pixel_height": 204,
+    "asset_scale_factor": 4.0,
+    "css_display_width": 79.0,
+    "css_display_height": 75.0,
+    "transparent_required": true,
+    "source_crop_width": 54,
+    "source_crop_height": 51,
+    "path": "docs\\image-to-code\\home-ui-v3\\assets\\icons\\icon-nav-settings.png",
+    "width": 216,
+    "height": 204
+  }
+]

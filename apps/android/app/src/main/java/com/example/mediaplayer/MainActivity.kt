@@ -3,6 +3,7 @@ package com.example.mediaplayer
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
   private lateinit var playerAudioButton: Button
   private lateinit var playerSubtitleButton: Button
   private lateinit var playerAspectButton: Button
+  private lateinit var playerRotateButton: Button
   private lateinit var playerRetryButton: Button
   private lateinit var playerErrorRow: LinearLayout
   private lateinit var playerPlayPauseButton: ImageButton
@@ -124,6 +126,8 @@ class MainActivity : ComponentActivity() {
   private val networkExecutor = Executors.newSingleThreadExecutor()
   private val sessionGeneration = AtomicInteger(0)
   @Volatile private var playerSessionToken: String? = null
+  @Volatile private var currentAuthSession: StoredAuthSession? = null
+  @Volatile private var persistAuthSession = false
   @Volatile private var personalPlaylistRequest: IptvPreviewRequest? = null
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   private val catalogPageCache = mutableMapOf<String, CatalogSnapshot>()
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity() {
   private var viewingStartedReported = false
   private var viewingWatchMillis = 0L
   private var viewingLastTickElapsed = 0L
-  private var playerResizeModeIndex = 1
+  private var playerResizeModeIndex = 0
   private var appLanguage = "ar"
   private val playerPreferences by lazy {
     getSharedPreferences("crystal-player-state", MODE_PRIVATE)
@@ -173,6 +177,8 @@ class MainActivity : ComponentActivity() {
     if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
     deviceIdentity = DeviceIdentityProvider.fromContext(this)
     sessionStore = SecureAuthSessionStore(this)
+    currentAuthSession = sessionStore.load()
+    persistAuthSession = currentAuthSession != null
     mediaPlayer = MediaPlayerEngine(this)
     mediaPlayer.player.addListener(object : Player.Listener {
       override fun onPlaybackStateChanged(playbackState: Int) {
@@ -285,7 +291,12 @@ class MainActivity : ComponentActivity() {
             null,
           )
           // Resume only when a customer session exists; signed-out devices stay on account login.
-          if (sessionStore.load() != null) {
+          if (BuildConfig.DEBUG && intent.getBooleanExtra("debug_login_preview", false)) {
+            showAuthenticationState("signed_out")
+            mainHandler.postDelayed({
+              view.evaluateJavascript("window.onSignedOut && window.onSignedOut()", null)
+            }, 1_600L)
+          } else if (activeAuthSession() != null) {
             resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
           } else {
             showAuthenticationState("signed_out")
@@ -302,7 +313,7 @@ class MainActivity : ComponentActivity() {
       setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
       visibility = View.GONE
       setBackgroundColor(Color.BLACK)
-      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
     playerTitleView = TextView(this).apply {
       setTextColor(Color.WHITE)
@@ -332,57 +343,68 @@ class MainActivity : ComponentActivity() {
         setColor(0xCC14243A.toInt())
         setStroke(dp(1), 0x99C5A059.toInt())
       }
+      setOnClickListener {
+        if (playerErrorRow.visibility == View.VISIBLE) retryCurrentPlayback()
+      }
     }
     val playerInfoColumn = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
       addView(playerTitleView)
       addView(playerGuideView)
-      addView(
-        playerStatusView,
-        LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(7) },
-      )
     }
     playerCloseButton = Button(this).apply {
-      text = ""
+      text = localized("رجوع", "BACK")
       contentDescription = localized("إغلاق المشغل", "Close player")
       isAllCaps = false
-      setTextColor(Color.rgb(232, 201, 122))
-      setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ic_player_close, 0, 0)
+      textSize = 11f
+      letterSpacing = .08f
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      gravity = Gravity.CENTER
+      setTextColor(Color.WHITE)
+      setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_player_back, 0, 0, 0)
       compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
-      minWidth = 0
-      minHeight = 0
-      setPadding(0, 0, 0, 0)
+      compoundDrawablePadding = dp(7)
+      minWidth = dp(92)
+      minHeight = dp(44)
+      setPadding(dp(13), 0, dp(15), 0)
       backgroundTintList = null
       background = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(0xD914243A.toInt())
-        setStroke(dp(1), 0xB8C5A059.toInt())
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(14).toFloat()
+        setColor(0xE6162538.toInt())
+        setStroke(dp(1), 0x99D8B962.toInt())
       }
-      layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+      elevation = dp(5).toFloat()
+      layoutParams = LinearLayout.LayoutParams(dp(96), dp(44)).apply {
         marginStart = dp(14)
       }
       setOnClickListener { closeNativePlayer() }
     }
     val playerHeader = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
-      gravity = Gravity.TOP or Gravity.CENTER_VERTICAL
+      gravity = Gravity.CENTER_VERTICAL
       addView(playerInfoColumn)
+      addView(
+        playerStatusView,
+        LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(14) },
+      )
       addView(playerCloseButton)
     }
     playerFavoriteButton = createPlayerActionButton("SAVE", R.drawable.ic_player_favorite_border) { toggleCurrentFavorite() }
     playerAudioButton = createPlayerActionButton("AUDIO", R.drawable.ic_player_audio) { showTrackDialog(C.TRACK_TYPE_AUDIO) }
     playerSubtitleButton = createPlayerActionButton("SUBTITLES", R.drawable.ic_player_subtitles) { showTrackDialog(C.TRACK_TYPE_TEXT) }
     playerAspectButton = createPlayerActionButton("FIT", R.drawable.ic_player_aspect) { cycleResizeMode() }
+    playerRotateButton = createPlayerActionButton("ROTATE", R.drawable.ic_player_rotate) { togglePlayerOrientation() }
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
       setPadding(dp(8), dp(7), dp(8), dp(7))
-      listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton).forEach { button ->
-        button.layoutParams = LinearLayout.LayoutParams(dp(76), dp(64)).apply {
+      listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton, playerRotateButton).forEach { button ->
+        button.layoutParams = LinearLayout.LayoutParams(dp(62), dp(52)).apply {
           setMargins(dp(2), 0, dp(2), 0)
         }
       }
@@ -390,6 +412,7 @@ class MainActivity : ComponentActivity() {
       addView(playerAudioButton)
       addView(playerSubtitleButton)
       addView(playerAspectButton)
+      addView(playerRotateButton)
     }
     playerRetryButton = createPlayerActionButton("RETRY", R.drawable.ic_player_retry) { retryCurrentPlayback() }.apply {
       layoutParams = LinearLayout.LayoutParams(dp(74), dp(56)).apply {
@@ -411,16 +434,15 @@ class MainActivity : ComponentActivity() {
     }
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(20), dp(18), dp(16), dp(18))
-      background = playerPanelBackground(0xE60A1728.toInt(), 0x80466A91.toInt())
+      setPadding(dp(18), dp(13), dp(13), dp(13))
+      background = playerPanelBackground(0xD90A1728.toInt(), 0x665F7D9D)
       addView(playerHeader)
     }
     val playerFeatureDock = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(4), dp(4), dp(4), dp(4))
-      background = playerPanelBackground(0xE60A1728.toInt(), 0x805478A0.toInt())
+      background = playerPanelBackground(0xD90A1728.toInt(), 0x665F7D9D)
       addView(playerFeatureBar)
-      addView(playerErrorRow)
     }
     val previousButton = createPlayerTransportButton(android.R.drawable.ic_media_previous, "Previous") {
       if (mediaPlayer.player.hasPreviousMediaItem()) mediaPlayer.player.seekToPreviousMediaItem()
@@ -447,7 +469,8 @@ class MainActivity : ComponentActivity() {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
       setPadding(dp(12), dp(9), dp(12), dp(9))
-      background = playerPanelBackground(0xE60A1728.toInt(), 0x8095AFCB.toInt())
+      background = playerPanelBackground(0xD90A1728.toInt(), 0x667A96B2)
+      translationY = dp(18).toFloat()
       addView(previousButton)
       addView(rewindButton)
       addView(playerPlayPauseButton)
@@ -504,7 +527,10 @@ class MainActivity : ComponentActivity() {
     }
     playerChrome = FrameLayout(this).apply {
       visibility = View.GONE
-      setBackgroundColor(0x69030910)
+      background = GradientDrawable().apply {
+        colors = intArrayOf(0xB3000710.toInt(), 0x22000710, 0xB8000710.toInt())
+        orientation = GradientDrawable.Orientation.TOP_BOTTOM
+      }
       addView(
         playerTopCard,
         FrameLayout.LayoutParams(
@@ -519,7 +545,7 @@ class MainActivity : ComponentActivity() {
           ViewGroup.LayoutParams.WRAP_CONTENT,
           ViewGroup.LayoutParams.WRAP_CONTENT,
           Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        ).apply { topMargin = dp(142) },
+        ).apply { topMargin = dp(100) },
       )
       addView(
         playerTransportDock,
@@ -558,7 +584,21 @@ class MainActivity : ComponentActivity() {
     }
 
     setContentView(root)
-    registerDevice(deviceIdentity.installationId)
+    if (BuildConfig.DEBUG && intent.getBooleanExtra("debug_player_preview", false)) {
+      "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4".let { url ->
+        mainHandler.postDelayed({
+          openNativePlayer(
+            "debug-preview",
+            url,
+            CatalogItem(id = "debug-preview", title = "+Nova Player Preview", kind = "vod", streamUrl = url),
+            null,
+          )
+        }, 500L)
+      }
+    }
+    if (!(BuildConfig.DEBUG && intent.getBooleanExtra("debug_login_preview", false))) {
+      registerDevice(deviceIdentity.installationId)
+    }
 
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
@@ -627,7 +667,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun registerDevice(installationId: String) {
-    if (sessionStore.load() == null) {
+    if (activeAuthSession() == null) {
       showActivationState("waiting")
       showAuthenticationState("signed_out")
     } else {
@@ -900,7 +940,7 @@ class MainActivity : ComponentActivity() {
       catalogItems = emptyMap()
       episodeStreams = emptyMap()
       episodeItems = emptyMap()
-      if (sessionStore.load() == null) {
+      if (activeAuthSession() == null) {
         showAuthenticationState("signed_out")
       } else {
         resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
@@ -908,12 +948,12 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
-    fun signIn(email: String, password: String) {
+    fun signIn(email: String, password: String, rememberMe: Boolean) {
       if (email.isBlank() || password.isBlank()) {
         showSignInError("Enter your email address and password.")
         return
       }
-      signInCustomer(email, password, deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+      signInCustomer(email, password, rememberMe, deviceIdentity.virtualMac, deviceIdentity.deviceKey)
     }
 
     @JavascriptInterface
@@ -1020,7 +1060,7 @@ class MainActivity : ComponentActivity() {
     fun getFavoriteIds(): String = JSONArray(favoriteIds().toList()).toString()
 
     @JavascriptInterface
-    fun toggleFavorite(itemId: String): Boolean = toggleFavoriteId(itemId)
+    fun toggleFavorite(itemId: String, kind: String): Boolean = toggleFavoriteId(itemId, kind)
 
     @JavascriptInterface
     fun getPlaybackProgress(): String = playbackProgressPayload().toString()
@@ -1115,7 +1155,9 @@ class MainActivity : ComponentActivity() {
   private fun applyNativePlayerLanguage() {
     if (!::playerFavoriteButton.isInitialized) return
     playerCloseButton.contentDescription = localized("إغلاق المشغل", "Close player")
+    playerCloseButton.text = localized("رجوع", "BACK")
     playerRetryButton.text = localized("إعادة المحاولة", "RETRY")
+    playerRotateButton.text = localized("تدوير", "ROTATE")
     updateFavoriteButton()
     updateTrackButtons(mediaPlayer.player.currentTracks)
     setPlayerResizeMode(playerResizeModeIndex)
@@ -1306,12 +1348,7 @@ class MainActivity : ComponentActivity() {
   private fun setPlayerChromeVisible(visible: Boolean) {
     if (!::playerChrome.isInitialized || !::playerView.isInitialized) return
     playerChrome.visibility = if (visible) View.VISIBLE else View.GONE
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      playerView.setRenderEffect(
-        if (visible) RenderEffect.createBlurEffect(dp(12).toFloat(), dp(12).toFloat(), Shader.TileMode.CLAMP)
-        else null,
-      )
-    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) playerView.setRenderEffect(null)
   }
 
   private fun openNativePlayer(
@@ -1320,6 +1357,10 @@ class MainActivity : ComponentActivity() {
     item: CatalogItem?,
     episode: CatalogEpisode?,
   ) {
+    // Keep the device's current physical orientation when playback opens. The
+    // sensor remains enabled so rotating the phone naturally relays out the
+    // same fitted player in portrait or either landscape direction.
+    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
     saveCurrentProgress()
     currentPlaybackId = itemId
     currentPlaybackKind = item?.kind ?: "episode"
@@ -1396,7 +1437,7 @@ class MainActivity : ComponentActivity() {
         else -> localized("فشل تشغيل هذا البث (${error.errorCodeName}).", "Playback failed for this stream (${error.errorCodeName}).")
       }
     }
-    playerStatusView.text = localized("التشغيل غير متاح", "PLAYBACK UNAVAILABLE")
+    playerStatusView.text = localized("إعادة المحاولة", "RETRY")
     playerGuideView.text = message
     playerErrorRow.visibility = View.VISIBLE
     setPlayerChromeVisible(true)
@@ -1466,29 +1507,32 @@ class MainActivity : ComponentActivity() {
 
   private fun toggleCurrentFavorite() {
     val itemId = currentPlaybackId ?: return
-    toggleFavoriteId(itemId)
-    notifyFavoriteChanged(itemId)
+    val kind = currentPlaybackKind ?: return
+    toggleFavoriteId(itemId, kind)
+    notifyFavoriteChanged(itemId, kind)
   }
 
-  private fun toggleFavoriteId(itemId: String): Boolean {
-    if (itemId !in catalogItems && itemId !in episodeStreams) return false
+  private fun toggleFavoriteId(itemId: String, kind: String): Boolean {
+    val key = catalogItemKey(kind, itemId)
     val favorites = favoriteIds().toMutableSet()
-    val selected = if (itemId in favorites) {
-      favorites.remove(itemId)
+    val selected = if (key in favorites) {
+      favorites.remove(key)
       false
     } else {
-      favorites.add(itemId)
+      favorites.add(key)
       true
     }
     playerPreferences.edit().putStringSet(favoriteStorageKey(), favorites).apply()
     mainHandler.post {
-      if (currentPlaybackId == itemId) updateFavoriteButton()
+      if (currentPlaybackId == itemId && currentPlaybackKind == kind) updateFavoriteButton()
     }
     return selected
   }
 
   private fun updateFavoriteButton() {
-    val selected = currentPlaybackId?.let { it in favoriteIds() } == true
+    val selected = currentPlaybackId?.let { itemId ->
+      currentPlaybackKind?.let { kind -> catalogItemKey(kind, itemId) in favoriteIds() }
+    } == true
     playerFavoriteButton.text = if (selected) localized("محفوظ", "SAVED") else localized("حفظ", "SAVE")
     playerFavoriteButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
       0,
@@ -1498,11 +1542,12 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  private fun notifyFavoriteChanged(itemId: String) {
+  private fun notifyFavoriteChanged(itemId: String, kind: String) {
     if (!::webView.isInitialized) return
-    val selected = itemId in favoriteIds()
+    val key = catalogItemKey(kind, itemId)
+    val selected = key in favoriteIds()
     webView.evaluateJavascript(
-      "window.onNativeFavoriteChanged && window.onNativeFavoriteChanged(${JSONObject.quote(itemId)},$selected)",
+      "window.onNativeFavoriteChanged && window.onNativeFavoriteChanged(${JSONObject.quote(key)},$selected)",
       null,
     )
   }
@@ -1570,6 +1615,14 @@ class MainActivity : ComponentActivity() {
 
   private fun cycleResizeMode() {
     setPlayerResizeMode((playerResizeModeIndex + 1) % 3)
+  }
+
+  private fun togglePlayerOrientation() {
+    requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+      ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    } else {
+      ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
   }
 
   private fun setPlayerResizeMode(index: Int) {
@@ -1868,7 +1921,8 @@ class MainActivity : ComponentActivity() {
     playbackStartupReported = false
     playerErrorRow.visibility = View.GONE
     updatePictureInPictureParams()
-    showSignedInControls(sessionStore.load() != null)
+    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    showSignedInControls(activeAuthSession() != null)
   }
 
   private fun playbackStateLabel(state: Int): String = when (state) {
@@ -1880,7 +1934,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun getValidAccessToken(): String? {
-    val stored = sessionStore.load() ?: return null
+    val stored = activeAuthSession() ?: return null
     if (stored.expiresAtEpochSeconds > Instant.now().epochSecond + REFRESH_MARGIN_SECONDS) {
       return stored.accessToken
     }
@@ -1888,8 +1942,18 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun refreshStoredSession(): StoredAuthSession {
-    val stored = sessionStore.load() ?: throw IllegalStateException("No stored session")
-    return auth.refreshSession(stored.refreshToken).toStoredSession().also(sessionStore::save)
+    val stored = activeAuthSession() ?: throw IllegalStateException("No stored session")
+    return auth.refreshSession(stored.refreshToken).toStoredSession().also(::retainAuthSession)
+  }
+
+  private fun activeAuthSession(): StoredAuthSession? = currentAuthSession ?: sessionStore.load()?.also {
+    currentAuthSession = it
+    persistAuthSession = true
+  }
+
+  private fun retainAuthSession(session: StoredAuthSession) {
+    currentAuthSession = session
+    if (persistAuthSession) sessionStore.save(session) else sessionStore.clear()
   }
 
   private fun handleRefreshFailure(
@@ -1904,6 +1968,8 @@ class MainActivity : ComponentActivity() {
       return
     }
     sessionStore.clear()
+    currentAuthSession = null
+    persistAuthSession = false
     showSignedInControls(false)
     showActivationState("waiting")
     showAuthenticationState("signed_out")
@@ -1940,12 +2006,13 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun signInCustomer(email: String, password: String, virtualMac: String, deviceKey: String) {
+  private fun signInCustomer(email: String, password: String, rememberMe: Boolean, virtualMac: String, deviceKey: String) {
     showPlaylistLoadState("loading", localized("جارٍ تسجيل الدخول…", "Signing in…"))
     networkExecutor.execute {
       try {
         val session = auth.signInWithPassword(email, password)
-        sessionStore.save(session.toStoredSession())
+        persistAuthSession = rememberMe
+        retainAuthSession(session.toStoredSession())
         showSignedInControls(true)
         val generation = sessionGeneration.incrementAndGet()
         openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
@@ -1971,13 +2038,15 @@ class MainActivity : ComponentActivity() {
     if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) closeNativePlayer()
     showSignedInControls(false)
     networkExecutor.execute {
-      val stored = sessionStore.load()
+      val stored = activeAuthSession()
       try {
         if (stored != null) auth.signOut(stored.accessToken)
       } catch (_: Exception) {
         // Local sign-out still completes if the network or auth provider is unavailable.
       } finally {
         sessionStore.clear()
+        currentAuthSession = null
+        persistAuthSession = false
         mainHandler.post {
           webView.evaluateJavascript("window.logout && window.logout()", null)
           showAuthenticationState("signed_out")

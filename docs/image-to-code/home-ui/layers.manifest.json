@@ -1,0 +1,12 @@
+[
+    { "id": "app-shell", "type": "vector", "source_bbox": { "x": 14, "y": 8, "width": 488, "height": 1492 }, "scaled_bbox": { "x": 0, "y": 0, "width": 750, "height": 2293 }, "z_index": 1, "notes": "Deep navy rounded handset shell; production viewport removes the external device frame." },
+    { "id": "hero", "type": "bitmap-dynamic", "source_bbox": { "x": 16, "y": 10, "width": 484, "height": 374 }, "scaled_bbox": { "x": 3, "y": 3, "width": 744, "height": 575 }, "z_index": 2, "transparent_required": false, "notes": "Dynamic featured catalog backdrop; source crop and gradient are visual references only." },
+    { "id": "header", "type": "vector", "source_bbox": { "x": 34, "y": 28, "width": 442, "height": 61 }, "scaled_bbox": { "x": 31, "y": 31, "width": 679, "height": 94 }, "z_index": 20 },
+    { "id": "hero-copy", "type": "text", "source_bbox": { "x": 247, "y": 142, "width": 231, "height": 204 }, "scaled_bbox": { "x": 358, "y": 206, "width": 355, "height": 313 }, "z_index": 22 },
+    { "id": "shortcut-strip", "type": "vector", "source_bbox": { "x": 32, "y": 391, "width": 449, "height": 96 }, "scaled_bbox": { "x": 28, "y": 588, "width": 690, "height": 148 }, "z_index": 10 },
+    { "id": "rail-live", "type": "dynamic-content", "source_bbox": { "x": 27, "y": 522, "width": 462, "height": 181 }, "scaled_bbox": { "x": 20, "y": 790, "width": 710, "height": 278 }, "z_index": 10 },
+    { "id": "rail-latest", "type": "dynamic-content", "source_bbox": { "x": 27, "y": 735, "width": 462, "height": 195 }, "scaled_bbox": { "x": 20, "y": 1117, "width": 710, "height": 300 }, "z_index": 10 },
+    { "id": "rail-series", "type": "dynamic-content", "source_bbox": { "x": 27, "y": 963, "width": 462, "height": 195 }, "scaled_bbox": { "x": 20, "y": 1467, "width": 710, "height": 300 }, "z_index": 10 },
+    { "id": "rail-recent", "type": "dynamic-content", "source_bbox": { "x": 27, "y": 1197, "width": 462, "height": 175 }, "scaled_bbox": { "x": 20, "y": 1826, "width": 710, "height": 269 }, "z_index": 10 },
+    { "id": "bottom-navigation", "type": "vector", "source_bbox": { "x": 16, "y": 1399, "width": 484, "height": 99 }, "scaled_bbox": { "x": 3, "y": 2137, "width": 744, "height": 152 }, "z_index": 40 }
+]
