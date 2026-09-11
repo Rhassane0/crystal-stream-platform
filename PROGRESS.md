@@ -7,6 +7,16 @@
 
 ## Handoff metadata
 
+### Three-provider Android compatibility and timing QA (2026-09-11)
+
+- Tested three authorized one-day Xtream subscriptions on the `NPlayer_Android15` phone emulator, covering o7tv, Eagle, and Atlas-derived hosts. Credentials were supplied ephemerally, were not written to project files, and must not be copied into logs or documentation.
+- All three providers authenticated and loaded through the real Android Xtream path. Cold end-to-end catalog display was approximately 6.0s, 5.7s, and 8.5s respectively. The initial coherent previews contained Live/VOD/Series together (107, 114, and 144 items) rather than exposing the earlier Live-only/coverless intermediate home state.
+- The equivalent standard `get.php` URL also succeeded through the app's Direct M3U login for all three hosts. As designed, these URLs are recognized and routed through the bounded Xtream APIs instead of relying on the providers' raw playlist download. Repeat display was approximately 2.6s, 4.3s, and 8.0s; the largest provider remained dominated by its 3.7MB/9,111-item VOD response and emulator rendering.
+- Provider timing telemetry separated network/parse work from UI lag. Authentication took roughly 0.13-1.49s, category requests ran concurrently, and the largest individual catalog phase was the Atlas-derived VOD response at about 3.1s including roughly 0.57s parsing. This evidence confirms that PC/emulator rendering does not invalidate the provider timing measurements.
+- Series detail retrieval passed on all three providers, returning 2, 62, and 10 episodes for the sampled series. Sampled live streams from all three reached Media3 `READY` and `isPlaying=true`; observed startup was about 5.3s for o7tv, 4.9s for Eagle, and 16s for the Atlas-derived sample.
+- Raw `get.php` download probes remain provider-dependent: two hosts returned the nonstandard HTTP status 884 and Eagle did not return headers inside 30 seconds. This does not break the app's standard Direct M3U login because `get.php` is converted to Xtream before loading; ordinary non-Xtream `.m3u` URLs still use the streaming parser and require a separate real-file provider test when one is available.
+- Emulator frame data recorded 69.73% janky frames (96.30% by the legacy metric), 36ms median, 133ms p95, and 300ms p99. Use these results for functional state/startup validation only; playback smoothness and final UI performance still require physical ARM phone/TV hardware.
+
 ### Deferred owner decisions and external dependencies (2026-09-07)
 
 - The owner has not yet selected the final hosting/deployment platform, production database/Redis arrangement, payment provider or webhook contract, or IPTV control-panel integration. Do not invent these contracts or bind core business logic to a vendor before the owner supplies details.
