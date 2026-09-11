@@ -701,7 +701,7 @@ class MainActivity : ComponentActivity() {
     if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
     val token = playerSessionToken ?: return
     try {
-      catalogDiskCache.initial(currentLibraryScope)?.let { cached ->
+      catalogDiskCache.home(currentLibraryScope)?.let { cached ->
         Log.i(LOG_TAG, "Showing cached managed catalog while refreshing")
         showCatalogStatus(cached)
       }
@@ -1650,9 +1650,19 @@ class MainActivity : ComponentActivity() {
     networkExecutor.execute {
       try {
         val diskScope = CatalogCache.scopeFor(request)
-        catalogDiskCache.initial(diskScope)?.let { cached ->
+        val cacheReadStarted = SystemClock.elapsedRealtime()
+        val cachedHome = catalogDiskCache.home(diskScope)
+        val cacheIsFresh = request.type == "xtream" &&
+          catalogDiskCache.isFresh(diskScope, PERSONAL_CATALOG_FRESH_MILLIS)
+        cachedHome?.let { cached ->
           val cachedKinds = cached.items.mapTo(mutableSetOf()) { it.kind }
           if (generation == sessionGeneration.get() && cachedKinds.containsAll(setOf("live", "vod", "series"))) {
+            Log.i(
+              LOG_TAG,
+              "Showing compact personal catalog cache items=${cached.items.size} " +
+                "categories=${cached.categories.size} readMs=${SystemClock.elapsedRealtime() - cacheReadStarted} " +
+                "fresh=$cacheIsFresh",
+            )
             showCatalogStatus(cached)
           }
         }
@@ -1677,7 +1687,24 @@ class MainActivity : ComponentActivity() {
         }
         if (request.type == "xtream") {
           catalogDiskCache.replace(diskScope, catalog)
-          catalog = loadInitialXtreamPreview(request, catalog, diskScope)
+          catalog = if (cacheIsFresh) {
+            val cached = catalogDiskCache.initial(diskScope)
+            if (cached != null && cached.items.mapTo(mutableSetOf()) { it.kind }
+                .containsAll(setOf("live", "vod", "series"))) {
+              Log.i(LOG_TAG, "Fresh personal cache retained after credential/category validation")
+              catalog.copy(
+                items = cached.items,
+                offset = 0,
+                limit = cached.items.size,
+                total = cached.total,
+                hasMore = cached.hasMore,
+              )
+            } else {
+              loadInitialXtreamPreview(request, catalog, diskScope)
+            }
+          } else {
+            loadInitialXtreamPreview(request, catalog, diskScope)
+          }
         }
         if (generation != sessionGeneration.get()) {
           streamingReplace?.abort()
@@ -1960,5 +1987,6 @@ class MainActivity : ComponentActivity() {
     private const val PROGRESS_PREFIX = "resume."
     private const val AUTO_RESUME_KEY = "auto-resume-enabled"
     private const val APP_LANGUAGE_KEY = "app-language"
+    private const val PERSONAL_CATALOG_FRESH_MILLIS = 15 * 60 * 1_000L
   }
 }

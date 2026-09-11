@@ -7,6 +7,13 @@
 
 ## Handoff metadata
 
+### Compact cached home and freshness window (2026-09-11)
+
+- Mobile and TV now read a bounded Room first-paint snapshot: at most 24 saved titles and 12 categories per Live/VOD/Series kind. This keeps the native-to-UI payload small even when a provider exposes hundreds of packages and thousands of titles.
+- Personal Xtream repeat login still validates the credentials and refreshes the three category indexes. When the saved catalog is no more than 15 minutes old, mobile retains its cached title previews and skips the expensive provider-wide Live/VOD/Series list requests; stale or incomplete caches continue through the existing refresh path.
+- The provider identity scope still excludes the password, so authentication is never skipped: an expired or mistyped password cannot be accepted merely because Room contains an older catalog.
+- N15 verification against the largest of the three temporary test providers showed the compact Room snapshot read in 43ms and all 72 title nodes rendered in about 287ms. Logs confirmed `fresh=true`, successful authentication/category validation, and no Live/VOD/Series stream-list request. The earlier equivalent repeat display was about 8.0s on the same heavily janky emulator.
+
 ### Three-provider Android compatibility and timing QA (2026-09-11)
 
 - Tested three authorized one-day Xtream subscriptions on the `NPlayer_Android15` phone emulator, covering o7tv, Eagle, and Atlas-derived hosts. Credentials were supplied ephemerally, were not written to project files, and must not be copied into logs or documentation.

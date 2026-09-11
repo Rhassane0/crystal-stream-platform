@@ -224,7 +224,7 @@ private fun TvPlayerApp() {
         }
         token = session.accessToken
         val diskScope = "subscription:${session.subscriptionId}"
-        catalogDiskCache.initial(diskScope)?.let { cached ->
+        catalogDiskCache.home(diskScope)?.let { cached ->
           snapshot = cached
           screen = TvScreen.LIVE
           status = "Showing your saved library while checking for updates…"
@@ -267,11 +267,17 @@ private fun TvPlayerApp() {
         val optimizedRequest = optimizeM3uRequest(request)
         val catalog = withContext(Dispatchers.IO) {
           val diskScope = CatalogCache.scopeFor(optimizedRequest)
-          catalogDiskCache.initial(diskScope)?.let { cached ->
+          val cacheReadStarted = SystemClock.elapsedRealtime()
+          catalogDiskCache.home(diskScope)?.let { cached ->
             withContext(Dispatchers.Main) {
               snapshot = cached
-              status = "Showing saved packages while checking for updates…"
+              status = "Showing saved titles while checking for updates…"
             }
+            Log.i(
+              "CrystalStreamTv",
+              "Showing compact personal catalog cache items=${cached.items.size} " +
+                "categories=${cached.categories.size} readMs=${SystemClock.elapsedRealtime() - cacheReadStarted}",
+            )
           }
           val streamingReplace = if (optimizedRequest.type == "m3u") {
             catalogDiskCache.beginStreamingReplace(diskScope)

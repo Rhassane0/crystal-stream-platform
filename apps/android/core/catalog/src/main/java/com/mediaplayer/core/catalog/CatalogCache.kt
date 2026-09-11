@@ -56,6 +56,35 @@ class CatalogCache(context: Context) {
     )
   }
 
+  /**
+   * Small first-paint snapshot. Keep the bridge/Compose payload bounded even
+   * when a provider exposes hundreds of packages and thousands of titles.
+   */
+  fun home(scope: String, itemsPerKind: Int = 24, categoriesPerKind: Int = 12): CatalogSnapshot? {
+    val metadata = dao.metadata(scope) ?: return null
+    val kinds = listOf("live", "vod", "series")
+    val categories = kinds.flatMap { kind ->
+      dao.categories(scope, kind, 0, categoriesPerKind).map {
+        CatalogCategory(it.categoryId, it.name, it.kind, it.itemCount)
+      }
+    }
+    val items = kinds.flatMap { kind ->
+      dao.page(scope, kind, null, 0, itemsPerKind).map {
+        CatalogItem(it.itemId, it.title, it.kind, it.categoryId, it.streamUrl, it.logoUrl, it.description, it.year)
+      }
+    }
+    return CatalogSnapshot(
+      provider = metadata.provider,
+      fetchedAt = metadata.fetchedAt,
+      categories = categories,
+      items = items,
+      offset = 0,
+      limit = items.size,
+      total = kinds.sumOf { dao.itemCount(scope, it, null) },
+      hasMore = true,
+    )
+  }
+
   fun isFresh(scope: String, maxAgeMillis: Long): Boolean =
     dao.metadata(scope)?.refreshedAtEpochMillis?.let { System.currentTimeMillis() - it <= maxAgeMillis } == true
 
