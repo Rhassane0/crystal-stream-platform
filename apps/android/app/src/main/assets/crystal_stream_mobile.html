@@ -198,6 +198,7 @@
         .artwork-fallback.live{background:radial-gradient(circle at 50% 12%,rgba(81,175,226,.32),transparent 36%),linear-gradient(145deg,#102C49,#07111F)}
         .artwork-fallback.series{background:radial-gradient(circle at 22% 16%,rgba(144,103,210,.34),transparent 38%),radial-gradient(circle at 80% 88%,rgba(197,160,89,.2),transparent 38%),linear-gradient(145deg,#261A42,#09111F)}
         .artwork-fallback.artwork-ready{opacity:0}
+        .login-methods{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:14px 0 10px;padding:4px;border:1px solid #253757;border-radius:13px;background:#091329}.login-methods button{min-height:38px;padding:7px 4px;border-radius:9px;color:#91a0ba;font:800 9px/1.2 'Inter',sans-serif}.login-methods button.active{color:#0a1128;background:#d4af37}.login-source-panel.hidden{display:none}.login-field+.login-field{margin-top:11px}
     </style>
 </head>
 <body>
@@ -218,15 +219,28 @@
           <div class="login-shell">
             <div class="language-switch login-language" aria-label="Language"><button type="button" data-language="ar" onclick="setAppLanguage('ar')">ع</button><button type="button" data-language="en" onclick="setAppLanguage('en')">EN</button></div>
             <header class="login-brand"><img src="brand-logo.png" alt="شعار +Nova"><div><h1>+Nova</h1><p>مكتبتك على كل شاشاتك</p></div></header>
+            <div class="login-methods" role="tablist" aria-label="طريقة الدخول">
+                <button id="login-tab-account" type="button" class="active" onclick="setLoginMethod('account')">حساب +Nova</button>
+                <button id="login-tab-xtream" type="button" onclick="setLoginMethod('xtream')">Xtream</button>
+                <button id="login-tab-m3u" type="button" onclick="setLoginMethod('m3u')">M3U</button>
+            </div>
             <div class="login-panel">
-                <div class="login-panel-head"><h2>مرحباً بعودتك</h2><p>سجّل الدخول بنفس حساب +Nova المستخدم على الموقع.</p></div>
-                <div class="login-field"><label for="account-email">البريد الإلكتروني</label>
-                    <input id="account-email" type="email" class="input-iptv w-full" placeholder="name@example.com" autocomplete="username" inputmode="email" dir="ltr">
+                <div id="login-source-account" class="login-source-panel">
+                    <div class="login-panel-head"><h2>مرحباً بعودتك</h2><p>سجّل الدخول بنفس حساب +Nova المستخدم على الموقع.</p></div>
+                    <div class="login-field"><label for="account-email">البريد الإلكتروني</label><input id="account-email" type="email" class="input-iptv w-full" placeholder="name@example.com" autocomplete="username" inputmode="email" dir="ltr"></div>
+                    <div class="login-field"><label for="account-password">كلمة المرور</label><input id="account-password" type="password" class="input-iptv w-full" placeholder="••••••••" autocomplete="current-password" dir="ltr" onkeydown="if(event.key==='Enter') doLogin()"></div>
+                    <p class="login-security"><span class="iconify" aria-hidden="true">verified_user</span><span>يتم تسجيل جهازك تلقائياً وبأمان.</span></p>
                 </div>
-                <div class="login-field"><label for="account-password">كلمة المرور</label>
-                    <input id="account-password" type="password" class="input-iptv w-full" placeholder="••••••••" autocomplete="current-password" dir="ltr" onkeydown="if(event.key==='Enter') doLogin()">
+                <div id="login-source-xtream" class="login-source-panel hidden">
+                    <div class="login-panel-head"><h2>بيانات Xtream</h2><p>أدخل بيانات اشتراكك الخاص. يتم الاتصال مباشرة بمزود الخدمة.</p></div>
+                    <div class="login-field"><label for="xtream-host">رابط الخادم</label><input id="xtream-host" class="input-iptv w-full" placeholder="http://provider.example:8080" inputmode="url" dir="ltr"></div>
+                    <div class="login-field"><label for="xtream-user">اسم المستخدم</label><input id="xtream-user" class="input-iptv w-full" autocomplete="username" dir="ltr"></div>
+                    <div class="login-field"><label for="xtream-password">كلمة المرور</label><input id="xtream-password" type="password" class="input-iptv w-full" autocomplete="current-password" dir="ltr" onkeydown="if(event.key==='Enter') doLogin()"></div>
                 </div>
-                <p class="login-security"><span class="iconify" aria-hidden="true">verified_user</span><span>يتم تسجيل جهازك تلقائياً وبأمان.</span></p>
+                <div id="login-source-m3u" class="login-source-panel hidden">
+                    <div class="login-panel-head"><h2>رابط قائمة M3U</h2><p>ألصق رابط قائمتك الخاصة لتحميلها مباشرة على هذا الجهاز.</p></div>
+                    <div class="login-field"><label for="m3u-url">رابط M3U</label><input id="m3u-url" class="input-iptv w-full" placeholder="https://provider.example/playlist.m3u" inputmode="url" dir="ltr" onkeydown="if(event.key==='Enter') doLogin()"></div>
+                </div>
             </div>
 
             <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
@@ -459,10 +473,10 @@
 
 <script>
     const languagePairs = [
-        ['اختر طريقة الدخول للبدء','Choose how you want to sign in'],['طريقة الدخول','Sign-in method'],['حساب +Nova','+Nova account'],
+        ['اختر طريقة الدخول للبدء','Choose how you want to sign in'],['طريقة الدخول','Sign-in method'],['حساب +Nova','+Nova account'],['مكتبتك على كل شاشاتك','Your library on every screen'],
         ['ملء حساب التجربة تلقائياً','Fill demo account automatically'],['بيانات Xtream','Xtream credentials'],['أدخل بيانات اشتراكك الخاص. يتم الاتصال مباشرة بمزود الخدمة.','Enter your own subscription details. The app connects directly to your provider.'],
         ['اسم المستخدم','Username'],['كلمة المرور','Password'],['رابط الخادم','Server URL'],['رابط قائمة M3U','M3U playlist URL'],['ألصق رابط قائمتك الخاصة لتحميلها مباشرة على هذا الجهاز.','Paste your private playlist URL to load it directly on this device.'],['رابط M3U','M3U URL'],['رفع ملف M3U من الجهاز','Upload an M3U file from this device'],
-        ['سجّل الدخول إلى +Nova','Sign in to +Nova'],['استخدم بريد حسابك وكلمة المرور. يتم تسجيل هذا الجهاز تلقائياً وبشكل آمن.','Use your account email and password. This device is registered automatically and securely.'],['جاهز لتسجيل الدخول','Ready to sign in'],
+        ['سجّل الدخول إلى +Nova','Sign in to +Nova'],['مرحباً بعودتك','Welcome back'],['سجّل الدخول بنفس حساب +Nova المستخدم على الموقع.','Use the same +Nova account as the website.'],['البريد الإلكتروني','Email address'],['يتم تسجيل جهازك تلقائياً وبأمان.','Your device is registered automatically and securely.'],['استخدم بريد حسابك وكلمة المرور. يتم تسجيل هذا الجهاز تلقائياً وبشكل آمن.','Use your account email and password. This device is registered automatically and securely.'],['جاهز لتسجيل الدخول','Ready to sign in'],
         ['تسجيل الدخول','Sign in'],['الدخول عبر Xtream','Sign in with Xtream'],['تحميل قائمة M3U','Load M3U playlist'],
         ['بحث','Search'],['تسجيل الخروج','Sign out'],['الرئيسية','Home'],['مباشر','Live'],['أفلام','Movies'],['مسلسلات','Series'],['إعدادات','Settings'],
         ['القنوات المباشرة','Live television'],['اختر التصنيف ثم ابدأ المشاهدة فوراً.','Choose a category and start watching.'],['اختيار الليلة','Tonight’s pick'],['جاهز للمشاهدة','Ready to watch'],['تشغيل','Play'],['أضف إلى المفضلة','Add to favorites'],['إزالة من المفضلة','Remove from favorites'],
@@ -511,12 +525,26 @@
         if (window.CrystalPlayer && typeof window.CrystalPlayer.setAppLanguage === 'function') window.CrystalPlayer.setAppLanguage(appLanguage);
         if (refresh) {
             setActivationState(lastActivationState);
+            setLoginMethod(loginMethod);
             if (typeof currentSection !== 'undefined' && document.getElementById('home-screen').classList.contains('active')) renderCurrentSection();
         }
     }
     function setDeviceIdentity() {}
 
-    let personalPlaylistEnabled = false;
+    let personalPlaylistEnabled = true;
+    let loginMethod = 'account';
+
+    function setLoginMethod(method) {
+        loginMethod = ['account','xtream','m3u'].includes(method) ? method : 'account';
+        ['account','xtream','m3u'].forEach(value => {
+            document.getElementById(`login-tab-${value}`)?.classList.toggle('active', value === loginMethod);
+            document.getElementById(`login-source-${value}`)?.classList.toggle('hidden', value !== loginMethod);
+        });
+        const labels = { account: local('تسجيل الدخول','Sign in'), xtream: local('الدخول عبر Xtream','Sign in with Xtream'), m3u: local('تحميل قائمة M3U','Load M3U playlist') };
+        const button = document.getElementById('playlist-login-button');
+        if (button) button.textContent = labels[loginMethod];
+        document.getElementById('login-error')?.classList.add('hidden');
+    }
 
     const uiPreferenceDefaults = { reducedMotion: false, compactCatalog: false, highContrast: false };
     let uiPreferences = { ...uiPreferenceDefaults };
@@ -666,6 +694,24 @@
     }, 1400);
 
     function doLogin() {
+        if (loginMethod === 'xtream') {
+            const host = document.getElementById('xtream-host').value.trim();
+            const username = document.getElementById('xtream-user').value.trim();
+            const password = document.getElementById('xtream-password').value;
+            if (!host || !username || !password) return onPlaylistLoadState('error', local('أدخل بيانات اشتراك Xtream أو رابط M3U صحيحاً.', 'Enter valid Xtream credentials or an M3U URL.'));
+            if (!window.CrystalPlayer?.loadPersonalXtream) return onPlaylistLoadState('error', local('تعذر على واجهة القائمة الأصلية بدء الطلب.', 'The native playlist bridge could not start the request.'));
+            onPlaylistLoadState('loading', local('جارٍ الاتصال مباشرة بمزود القائمة…', 'Connecting directly to your playlist provider…'));
+            window.CrystalPlayer.loadPersonalXtream(host, username, password);
+            return;
+        }
+        if (loginMethod === 'm3u') {
+            const url = document.getElementById('m3u-url').value.trim();
+            if (!url) return onPlaylistLoadState('error', local('أدخل بيانات اشتراك Xtream أو رابط M3U صحيحاً.', 'Enter valid Xtream credentials or an M3U URL.'));
+            if (!window.CrystalPlayer?.loadPersonalM3u) return onPlaylistLoadState('error', local('تعذر على واجهة القائمة الأصلية بدء الطلب.', 'The native playlist bridge could not start the request.'));
+            onPlaylistLoadState('loading', local('جارٍ الاتصال مباشرة بمزود القائمة…', 'Connecting directly to your playlist provider…'));
+            window.CrystalPlayer.loadPersonalM3u(url);
+            return;
+        }
         const email = document.getElementById('account-email').value.trim();
         const password = document.getElementById('account-password').value;
         if (!email || !password) {

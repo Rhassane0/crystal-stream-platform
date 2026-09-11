@@ -62,6 +62,7 @@ dependencies {
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.coil.compose)
   implementation(libs.tv.material)
   implementation(libs.media3.ui)
   implementation(libs.media3.ui.compose.material3)

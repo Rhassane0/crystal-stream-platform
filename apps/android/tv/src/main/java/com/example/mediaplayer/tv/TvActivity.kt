@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -68,6 +69,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.Card
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
 import com.mediaplayer.core.model.CatalogCategory
 import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.CatalogItem
@@ -445,6 +447,17 @@ private fun TvPlayerApp() {
         onAccountEmailChange = { accountEmail = it },
         onAccountPasswordChange = { accountPassword = it },
         onRefresh = ::loadManaged,
+        previewMode = previewMode,
+        host = host,
+        username = username,
+        password = password,
+        m3uUrl = m3uUrl,
+        onPreviewModeChange = { previewMode = it },
+        onHostChange = { host = it },
+        onUsernameChange = { username = it },
+        onPasswordChange = { password = it },
+        onM3uUrlChange = { m3uUrl = it },
+        onLoadPreview = ::loadPreview,
       )
       else -> LibraryScreen(
         screen = screen,
@@ -524,6 +537,17 @@ private fun ConnectScreen(
   onAccountEmailChange: (String) -> Unit,
   onAccountPasswordChange: (String) -> Unit,
   onRefresh: () -> Unit,
+  previewMode: String,
+  host: String,
+  username: String,
+  password: String,
+  m3uUrl: String,
+  onPreviewModeChange: (String) -> Unit,
+  onHostChange: (String) -> Unit,
+  onUsernameChange: (String) -> Unit,
+  onPasswordChange: (String) -> Unit,
+  onM3uUrlChange: (String) -> Unit,
+  onLoadPreview: () -> Unit,
 ) {
   val listState = rememberLazyListState()
   val refreshFocusRequester = remember { FocusRequester() }
@@ -555,6 +579,26 @@ private fun ConnectScreen(
         Text(status, color = if (status.contains("failed", true) || status.contains("offline", true)) Color(0xFFFFA7A7) else Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
         Button(onClick = onRefresh, enabled = !loading, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester)) {
           if (loading) CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy) else Text("Sign in")
+        }
+      }
+    }
+    item {
+      TvPanel {
+        Text("DIRECT PLAYLIST", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Use your own Xtream credentials or direct M3U URL. No device activation code is required.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
+          Button(onClick = { onPreviewModeChange("xtream") }) { Text(if (previewMode == "xtream") "✓  Xtream" else "Xtream") }
+          Button(onClick = { onPreviewModeChange("m3u") }) { Text(if (previewMode == "m3u") "✓  M3U URL" else "M3U URL") }
+        }
+        if (previewMode == "xtream") {
+          TvInput("Server URL", host, onHostChange, Modifier.padding(top = 14.dp))
+          TvInput("Username", username, onUsernameChange, Modifier.padding(top = 12.dp))
+          TvInput("Password", password, onPasswordChange, Modifier.padding(top = 12.dp), password = true)
+        } else {
+          TvInput("Direct M3U URL", m3uUrl, onM3uUrlChange, Modifier.padding(top = 14.dp))
+        }
+        Button(onClick = onLoadPreview, enabled = !loading, modifier = Modifier.padding(top = 14.dp)) {
+          Text(if (previewMode == "xtream") "Connect Xtream" else "Load M3U playlist")
         }
       }
     }
@@ -857,20 +901,23 @@ private fun TvItemCard(
       }
       .then(if (focused) Modifier.border(3.dp, Gold, shape) else Modifier.border(1.dp, Border, shape)),
   ) {
-    Column(modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Row(modifier = Modifier.fillMaxWidth()) {
-        Text(item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        if (favorite) Text("★", color = GoldBright, fontSize = 17.sp)
+    Box(modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard)) {
+      item.logoUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { artwork ->
+        AsyncImage(model = artwork, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
       }
-      Text(item.title, color = Color.White, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(
-        if (focused) "MENU  ${if (favorite) "REMOVE ★" else "SAVE ☆"}   ·   OK TO WATCH" else if (item.kind == "series") "VIEW EPISODES" else if (canOpen) "WATCH NOW" else "UNAVAILABLE",
-        color = if (focused) GoldBright else Muted,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-      )
+      Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .12f), Color.Black.copy(alpha = .88f)))))
+      Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+          Text(item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+          Spacer(Modifier.weight(1f))
+          if (favorite) Text("★", color = GoldBright, fontSize = 17.sp)
+        }
+        Text(item.title, color = Color.White, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+          if (focused) "MENU  ${if (favorite) "REMOVE ★" else "SAVE ☆"}   ·   OK TO WATCH" else if (item.kind == "series") "VIEW EPISODES" else if (canOpen) "WATCH NOW" else "UNAVAILABLE",
+          color = if (focused) GoldBright else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+      }
     }
   }
 }

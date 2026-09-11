@@ -28,6 +28,8 @@ interface XtreamStream {
   series_id?: string | number;
   name?: string;
   stream_icon?: string;
+  cover?: string;
+  cover_big?: string;
   category_id?: string | number;
   plot?: string;
   releaseDate?: string;
@@ -519,7 +521,13 @@ export class XtreamProviderAdapter {
       streamUrl: path
         ? this.streamUrl(credential, path, id, extension)
         : undefined,
-      logoUrl: value.stream_icon || undefined,
+      // Xtream uses stream_icon for live/VOD, while series responses usually
+      // expose their poster as cover (and some providers use cover_big).
+      logoUrl:
+        value.stream_icon?.trim() ||
+        value.cover?.trim() ||
+        value.cover_big?.trim() ||
+        undefined,
       description: value.plot || undefined,
       year: value.year == null ? value.releaseDate : String(value.year),
     };

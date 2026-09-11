@@ -104,6 +104,37 @@ describe('XtreamProviderAdapter', () => {
     );
   });
 
+  it('uses Xtream series cover fields when stream_icon is absent', async () => {
+    const fetcher = jest.fn(async (input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      const action = url.searchParams.get('action');
+      const body =
+        action === 'get_series'
+          ? [{ series_id: 42, name: 'Covered series', category_id: 3, cover: 'https://img.example/series.jpg' }]
+          : action?.endsWith('_categories')
+            ? [{ category_id: 3, category_name: 'Series' }]
+            : action === null
+              ? { user_info: { auth: 1, status: 'Active' } }
+              : [];
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    const catalog = await adapter(fetcher).fetchCatalog({
+      type: 'xtream',
+      host: 'https://provider.example',
+      username: 'user',
+      password: 'secret',
+    });
+
+    expect(catalog.items.find((item) => item.kind === 'series')).toMatchObject({
+      id: '42',
+      logoUrl: 'https://img.example/series.jpg',
+    });
+  });
+
   it('does not expose a disabled credential as valid', async () => {
     const fetcher = jest.fn(() =>
       Promise.resolve(
