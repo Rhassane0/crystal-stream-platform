@@ -31,7 +31,11 @@ export class CustomerAuthGuard implements CanActivate {
     }
 
     const demoUserId = request.headers['x-demo-user-id'];
-    if (this.isDemoAuthEnabled() && typeof demoUserId === 'string' && isUUID(demoUserId)) {
+    if (
+      this.isDemoAuthEnabled() &&
+      typeof demoUserId === 'string' &&
+      isUUID(demoUserId)
+    ) {
       request.authenticatedUser = { id: demoUserId, role: 'demo' };
       return true;
     }

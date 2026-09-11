@@ -15,8 +15,12 @@ android {
     versionName = "1.0"
     manifestPlaceholders["usesCleartextTraffic"] = false
     val apiUrl = providers.gradleProperty("CRYSTAL_API_URL").orElse("http://10.0.2.2:3002").get()
+    val supabaseUrl = providers.gradleProperty("CRYSTAL_SUPABASE_URL").orElse("").get()
+    val supabasePublishableKey = providers.gradleProperty("CRYSTAL_SUPABASE_PUBLISHABLE_KEY").orElse("").get()
     val stagingPreviewKey = providers.gradleProperty("CRYSTAL_STAGING_PREVIEW_KEY").orElse("").get()
     buildConfigField("String", "API_URL", "\"$apiUrl\"")
+    buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+    buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     buildConfigField("String", "STAGING_PREVIEW_KEY", "\"$stagingPreviewKey\"")
   }
 

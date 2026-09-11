@@ -1,10 +1,12 @@
 import { Type } from 'class-transformer';
 import {
   IsIn,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Length,
   Max,
   MaxLength,
@@ -96,4 +98,44 @@ export class PerformanceSampleDto {
   @IsOptional()
   @IsIn(['android', 'android_tv', 'ios'])
   platform?: 'android' | 'android_tv' | 'ios';
+}
+
+export class ViewingProgressDto {
+  @IsUUID()
+  eventId!: string;
+
+  @IsIn(['vod', 'series'])
+  kind!: 'vod' | 'series';
+
+  @IsString()
+  @Length(1, 256)
+  itemId!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  started = false;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  watchSeconds!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  positionMs!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  durationMs?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  completed = false;
+
+  @IsIn(['android', 'android_tv', 'ios'])
+  platform!: 'android' | 'android_tv' | 'ios';
 }

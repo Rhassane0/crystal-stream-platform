@@ -63,6 +63,24 @@ export class CatalogStoreService {
         snapshot.items,
       );
       await this.database.withTransaction(async (client) => {
+        for (
+          let start = 0;
+          start < snapshot.items.length;
+          start += CatalogStoreService.INSERT_CHUNK
+        ) {
+          const discoveries = snapshot.items
+            .slice(start, start + CatalogStoreService.INSERT_CHUNK)
+            .map((item) => ({ kind: item.kind, item_id: item.id }));
+          await client.query(
+            `insert into app_private.catalog_item_discovery
+               (subscription_id, kind, item_id, first_discovered_at, last_seen_at)
+             select $1, x.kind, x.item_id, now(), now()
+             from jsonb_to_recordset($2::jsonb) as x(kind text, item_id text)
+             on conflict (subscription_id, kind, item_id) do update
+               set last_seen_at = excluded.last_seen_at`,
+            [subscriptionId, JSON.stringify(discoveries)],
+          );
+        }
         await client.query(
           `insert into app_private.catalog_snapshots
              (subscription_id, generation_id, provider, fetched_at, item_count, category_count, updated_at)
@@ -190,6 +208,68 @@ export class CatalogStoreService {
       total,
       hasMore: offset + limit < total,
     };
+  }
+
+  async getRankedItems(
+    subscriptionId: string,
+    rail: 'trending' | 'latest' | 'recommended',
+    accountId: string,
+    limit = 30,
+  ): Promise<CatalogItem[]> {
+    const ranking =
+      rail === 'latest'
+        ? `d.first_discovered_at desc, i.ordinal`
+        : rail === 'trending'
+          ? `(
+              ln(1 + count(*) filter (where e.started)) * 3
+              + ln(1 + count(distinct e.user_id)) * 5
+              + ln(1 + coalesce(sum(e.watch_seconds), 0) / 60.0) * 2
+              + count(*) filter (where e.completed) * 0.25
+            ) desc, max(e.occurred_at) desc nulls last`
+          : `coalesce(max(g.affinity), 0) desc,
+             coalesce(sum(e.watch_seconds) filter (where e.user_id = $2), 0) asc,
+             d.first_discovered_at desc`;
+    const historyJoin =
+      rail === 'latest'
+        ? ''
+        : `left join app_private.content_viewing_events e
+             on e.subscription_id = i.subscription_id and e.kind = i.kind and e.item_id = i.item_id
+            ${rail === 'trending' ? "and e.occurred_at >= now() - interval '30 days'" : ''}`;
+    const genreJoin =
+      rail === 'recommended'
+        ? `left join (
+             select ci.category_id,
+                    sum(ve.watch_seconds) + count(*) filter (where ve.completed) * 300
+                      + count(*) filter (where ve.started) * 60 as affinity
+               from app_private.content_viewing_events ve
+               join app_private.catalog_items ci
+                 on ci.subscription_id = ve.subscription_id and ci.kind = ve.kind and ci.item_id = ve.item_id
+               join app_private.catalog_snapshots cs
+                 on cs.subscription_id = ci.subscription_id and cs.generation_id = ci.generation_id
+              where ve.subscription_id = $1 and ve.user_id = $2
+                and ve.occurred_at >= now() - interval '180 days'
+              group by ci.category_id
+           ) g on g.category_id = i.category_id`
+        : '';
+    const result = await this.database.query<ItemRow>(
+      `select i.item_id, i.title, i.kind, i.category_id, i.logo_url, i.description, i.release_year,
+              i.stream_url_ciphertext, i.stream_url_iv, i.stream_url_auth_tag, i.stream_url_key_version
+         from app_private.catalog_items i
+         join app_private.catalog_snapshots s
+           on s.subscription_id = i.subscription_id and s.generation_id = i.generation_id
+         join app_private.catalog_item_discovery d
+           on d.subscription_id = i.subscription_id and d.kind = i.kind and d.item_id = i.item_id
+         ${historyJoin}
+         ${genreJoin}
+        where i.subscription_id = $1 and i.kind in ('vod', 'series')
+        group by i.subscription_id, i.generation_id, i.kind, i.item_id, i.title, i.category_id,
+                 i.logo_url, i.description, i.release_year, i.stream_url_ciphertext, i.stream_url_iv,
+                 i.stream_url_auth_tag, i.stream_url_key_version, i.ordinal, d.first_discovered_at
+        order by ${ranking}
+        limit $3`,
+      [subscriptionId, accountId, limit],
+    );
+    return result.rows.map((row) => this.mapItem(subscriptionId, row));
   }
 
   private async insertCategories(

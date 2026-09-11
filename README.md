@@ -1,4 +1,4 @@
-# Crystal Stream Platform
+# +Nova Platform
 
 Arabic-first foundation for a licensed IPTV subscription platform and player. This repository contains the customer website, administration dashboard, backend API, Supabase/PostgreSQL schema, and Android Mobile/TV clients.
 
@@ -29,7 +29,7 @@ pnpm --filter @iptv/web dev
 
 Open:
 
-- `http://localhost:3000` — Crystal Stream customer website
+- `http://localhost:3000` — +Nova customer website
 - `http://localhost:3000/mobile-preview` — interactive mobile-player preview in the browser
 
 Stop the server with `Ctrl+C`.

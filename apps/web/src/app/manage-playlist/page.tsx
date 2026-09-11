@@ -11,7 +11,6 @@ import {
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { CrystalAnimatedBackground } from "@/components/crystal-animated-background";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
 type SessionStatus = "loading" | "signedOut" | "signedIn";
 type AuthMode = "signIn" | "signUp";
 type MessageTone = "success" | "error";
@@ -22,8 +21,6 @@ export default function ManageDevicePage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [virtualMac, setVirtualMac] = useState("");
-  const [deviceKey, setDeviceKey] = useState("");
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<MessageTone>("success");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,9 +45,9 @@ export default function ManageDevicePage() {
   const copy = isArabic
     ? {
         eyebrow: "إدارة الجهاز",
-        title: "سجّل جهاز المشاهدة",
+        title: "أجهزتك في +Nova",
         description:
-          "سجّل الدخول أولاً، ثم أدخل MAC ومفتاح الجهاز الظاهرين في التطبيق.",
+          "سجّل الدخول في تطبيق الهاتف أو التلفاز، وسيتم تسجيل الجهاز تلقائياً وبشكل آمن.",
         signIn: "تسجيل الدخول",
         signUp: "إنشاء حساب",
         createAccount: "إنشاء حساب جديد",
@@ -62,16 +59,13 @@ export default function ManageDevicePage() {
         haveAccount: "لديك حساب بالفعل؟ تسجيل الدخول",
         needAccount: "ليس لديك حساب؟ إنشاء حساب جديد",
         passwordMismatch: "كلمتا المرور غير متطابقتين.",
-        mac: "عنوان MAC",
-        key: "مفتاح الجهاز",
-        activate: "تفعيل الجهاز",
         checkingSession: "جاري التحقق من تسجيل الدخول…",
       }
     : {
         eyebrow: "Manage device",
-        title: "Register your viewing device",
+        title: "Your +Nova devices",
         description:
-          "Sign in first, then enter the MAC address and device key shown in the app.",
+          "Sign in on the phone or TV app and the device will be registered automatically and securely.",
         signIn: "Sign in",
         signUp: "Create account",
         createAccount: "Create a new account",
@@ -83,17 +77,8 @@ export default function ManageDevicePage() {
         haveAccount: "Already have an account? Sign in",
         needAccount: "No account yet? Create one",
         passwordMismatch: "Passwords do not match.",
-        mac: "MAC address",
-        key: "Device key",
-        activate: "Activate device",
         checkingSession: "Checking your sign-in…",
       };
-
-  async function getAccessToken() {
-    const supabase = createSupabaseBrowserClient();
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token;
-  }
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -175,58 +160,6 @@ export default function ManageDevicePage() {
       setMessageTone("error");
       setMessage(
         error instanceof Error ? error.message : "Password reset failed",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-  async function activate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setIsSubmitting(true);
-    setMessage("");
-    try {
-      const accessToken = await getAccessToken();
-      if (!accessToken) {
-        throw new Error(
-          isArabic
-            ? "سجّل الدخول أولاً."
-            : "Sign in before activating a device.",
-        );
-      }
-      const response = await fetch(`${apiBaseUrl}/v1/device-activations`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          virtualMac: virtualMac.trim().toUpperCase().replaceAll("-", ":"),
-          deviceKey: deviceKey.trim().toUpperCase(),
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(
-          response.status === 401
-            ? "Your sign-in has expired."
-            : "Device activation failed.",
-        );
-      }
-      const result = (await response.json()) as { disconnectedDevices: number };
-      setMessageTone("success");
-      setMessage(
-        result.disconnectedDevices > 0
-          ? isArabic
-            ? "تم التفعيل وفصل الجهاز السابق."
-            : "Device activated; the previous device was disconnected."
-          : isArabic
-            ? "تم تفعيل الجهاز بنجاح."
-            : "Device activated successfully.",
-      );
-    } catch (error) {
-      setMessageTone("error");
-      setMessage(
-        error instanceof Error ? error.message : "Device activation failed",
       );
     } finally {
       setIsSubmitting(false);
@@ -397,47 +330,11 @@ export default function ManageDevicePage() {
             </div>
           )}
           {sessionStatus === "signedIn" && (
-            <>
-              <p className="form-success" role="status">
-                ✓{" "}
-                {isArabic
-                  ? "تم تسجيل الدخول. يمكنك تفعيل الجهاز الآن."
-                  : "You are signed in. You can activate your device now."}
-              </p>
-              <form onSubmit={activate}>
-                <div className="form-heading">
-                  <span>02</span>
-                  <div>
-                    <h2>{copy.activate}</h2>
-                  </div>
-                </div>
-                <label>
-                  {copy.mac}
-                  <input
-                    required
-                    value={virtualMac}
-                    onChange={(event) => setVirtualMac(event.target.value)}
-                    placeholder="02:AB:CD:EF:12:34"
-                  />
-                </label>
-                <label>
-                  {copy.key}
-                  <input
-                    required
-                    value={deviceKey}
-                    onChange={(event) => setDeviceKey(event.target.value)}
-                    placeholder="CS-1234-ABCD-5678-EF90"
-                  />
-                </label>
-                <button
-                  className="gold-button large"
-                  disabled={isSubmitting}
-                  type="submit"
-                >
-                  {copy.activate}
-                </button>
-              </form>
-            </>
+            <p className="form-success" role="status">
+              ✓ {isArabic
+                ? "تم تسجيل الدخول. افتح +Nova على الهاتف أو التلفاز وسجّل الدخول بالحساب نفسه؛ سيظهر الجهاز تلقائياً."
+                : "You are signed in. Open +Nova on your phone or TV and use this account; the device registers automatically."}
+            </p>
           )}
           {message && (
             <p
@@ -449,7 +346,7 @@ export default function ManageDevicePage() {
           )}
         </div>
         <aside className="rules-card">
-          <span>ONE DEVICE</span>
+          <span>DEVICE SECURITY</span>
           <h2>{isArabic ? "قبل المتابعة" : "Before you continue"}</h2>
           <ul>
             <li>
@@ -464,8 +361,8 @@ export default function ManageDevicePage() {
               ✓{" "}
               <span>
                 {isArabic
-                  ? "لا تشارك مفتاح الجهاز مع أي شخص."
-                  : "Never share your device key."}
+                  ? "لا تشارك كلمة مرور حسابك مع أي شخص."
+                  : "Never share your account password."}
               </span>
             </li>
           </ul>

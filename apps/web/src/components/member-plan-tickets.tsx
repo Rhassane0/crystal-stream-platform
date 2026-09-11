@@ -25,7 +25,7 @@ const plans = {
       note: "تجربة مرنة",
       price: "49",
       icon: "ticket-sale-linear",
-      features: ["جودة 1080p", "جهاز واحد", "تفعيل بعد الدفع"],
+      features: ["جودة 1080p", "جهاز واحد", "دخول مباشر بعد الدفع"],
     },
     {
       name: "ستة أشهر",
@@ -49,7 +49,7 @@ const plans = {
       note: "A flexible start",
       price: "49",
       icon: "ticket-sale-linear",
-      features: ["1080p quality", "One device", "Activation after payment"],
+      features: ["1080p quality", "One device", "Direct sign-in after payment"],
     },
     {
       name: "Six months",

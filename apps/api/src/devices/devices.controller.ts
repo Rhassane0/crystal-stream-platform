@@ -16,6 +16,8 @@ import {
   ActivateDeviceDto,
   BootstrapDeviceDto,
   DeviceCredentialsDto,
+  MobileSessionDto,
+  RefreshMobileSessionDto,
 } from './devices.dto';
 import { DevicesService } from './devices.service';
 
@@ -41,9 +43,7 @@ export class DevicesController {
   }
 
   @Post('device-sessions')
-  issueSession(
-    @Body() input: DeviceCredentialsDto,
-  ) {
+  issueSession(@Body() input: DeviceCredentialsDto) {
     return this.devices.issueSession(undefined, input);
   }
 
@@ -66,5 +66,26 @@ export class DevicesController {
           nextHeartbeatInSeconds: 30,
         };
       });
+  }
+
+  @Post('mobile/session')
+  @UseGuards(CustomerAuthGuard)
+  openMobileSession(
+    @Req() request: AuthenticatedRequest,
+    @Body() input: MobileSessionDto,
+  ) {
+    return this.devices.openMobileSession(request.authenticatedUser!.id, input);
+  }
+
+  @Post('mobile/session/refresh')
+  @UseGuards(CustomerAuthGuard)
+  refreshMobileSession(
+    @Req() request: AuthenticatedRequest,
+    @Body() input: RefreshMobileSessionDto,
+  ) {
+    return this.devices.refreshMobileSession(
+      request.authenticatedUser!.id,
+      input,
+    );
   }
 }

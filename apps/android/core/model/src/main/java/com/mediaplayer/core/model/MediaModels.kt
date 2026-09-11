@@ -57,6 +57,27 @@ data class CatalogSnapshot(
   val limit: Int = 0,
   val total: Int = 0,
   val hasMore: Boolean = false,
+  val rails: CatalogRails? = null,
+)
+
+@Serializable
+data class CatalogRails(
+  val trending: List<CatalogItem> = emptyList(),
+  val latest: List<CatalogItem> = emptyList(),
+  val recommended: List<CatalogItem> = emptyList(),
+)
+
+@Serializable
+data class ViewingProgress(
+  val eventId: String,
+  val kind: String,
+  val itemId: String,
+  val started: Boolean,
+  val watchSeconds: Int,
+  val positionMs: Long,
+  val durationMs: Long? = null,
+  val completed: Boolean,
+  val platform: String,
 )
 
 @Serializable
@@ -164,6 +185,34 @@ data class DeviceSessionResult(
   val status: String,
   val accessToken: String,
   val expiresAt: String,
+  val subscriptionId: String,
+  val sourceType: String,
+)
+
+@Serializable
+data class MobileSessionRequest(
+  val installationId: String,
+  val platform: String,
+  val name: String,
+  val appVersion: String? = null,
+  val osVersion: String? = null,
+  val subscriptionId: String? = null,
+)
+
+@Serializable
+data class MobileSessionRefreshRequest(
+  val refreshToken: String,
+  val installationId: String,
+)
+
+@Serializable
+data class MobileSessionResult(
+  val status: String,
+  val accessToken: String,
+  val refreshToken: String,
+  val expiresAt: String,
+  val refreshExpiresAt: String,
+  val deviceId: String,
   val subscriptionId: String,
   val sourceType: String,
 )

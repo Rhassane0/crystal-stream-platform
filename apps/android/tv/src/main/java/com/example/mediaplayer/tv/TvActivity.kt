@@ -72,14 +72,16 @@ import com.mediaplayer.core.model.CatalogCategory
 import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogSnapshot
-import com.mediaplayer.core.model.DeviceBootstrapRequest
-import com.mediaplayer.core.model.DeviceSessionRequest
+import com.mediaplayer.core.model.MobileSessionRequest
+import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PerformanceSample
+import com.mediaplayer.core.model.ViewingProgress
 import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.PersonalIptvClient
+import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderTiming
@@ -89,6 +91,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.time.LocalDateTime
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -147,6 +150,12 @@ private fun formatPlaybackTime(milliseconds: Long): String {
   else "%02d:%02d".format(minutes, seconds)
 }
 
+private fun SupabaseSession.toStoredAuthSession() = StoredAuthSession(
+  accessToken = accessToken,
+  refreshToken = refreshToken,
+  expiresAtEpochSeconds = Instant.now().epochSecond + expiresIn,
+)
+
 class TvActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -171,6 +180,14 @@ private fun TvPlayerApp() {
       timingObserver = { timing -> logProviderTiming(timing) },
     )
   }
+  val auth = remember {
+    SupabaseAuthClient(
+      BuildConfig.SUPABASE_URL,
+      BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+      allowLocalHttp = BuildConfig.DEBUG,
+    )
+  }
+  val authStore = remember { SecureAuthSessionStore(context.applicationContext) }
   val catalogDiskCache = remember { CatalogCache(context.applicationContext) }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
   val installationId = remember {
@@ -182,8 +199,8 @@ private fun TvPlayerApp() {
   var screen by remember { mutableStateOf(TvScreen.CONNECT) }
   var snapshot by remember { mutableStateOf<CatalogSnapshot?>(null) }
   var token by remember { mutableStateOf<String?>(null) }
-  var virtualMac by remember { mutableStateOf(prefs.getString("virtual_mac", "") ?: "") }
-  var deviceKey by remember { mutableStateOf(prefs.getString("device_key", "") ?: "") }
+  var accountEmail by remember { mutableStateOf("") }
+  var accountPassword by remember { mutableStateOf("") }
   var loading by remember { mutableStateOf(false) }
   var status by remember { mutableStateOf("Connect this TV or preview a provider playlist.") }
   var previewMode by remember { mutableStateOf("xtream") }
@@ -206,27 +223,49 @@ private fun TvPlayerApp() {
   DisposableEffect(playerEngine) { onDispose { playerEngine.close() } }
 
   fun friendlyError(error: Throwable): String = when (error) {
-    is ApiException -> "Server request failed (${error.statusCode}). Check the API or activation."
+    is ApiException -> "Sign-in request failed (${error.statusCode}). Check your account or connection."
     else -> error.message?.take(160) ?: "The provider could not be loaded."
   }
 
   fun loadManaged() {
-    if (virtualMac.isBlank() || deviceKey.isBlank()) {
-      status = "Waiting for this TV to receive its device identity."
-      return
-    }
     scope.launch {
       loading = true
-      status = "Verifying activation and loading your library…"
+      status = "Signing in and loading your library…"
       runCatching {
-        val session = withContext(Dispatchers.IO) {
-          api.issueDeviceSession(DeviceSessionRequest(virtualMac, deviceKey))
+        val customerSession = withContext(Dispatchers.IO) {
+          val stored = authStore.load()
+          when {
+            accountEmail.isNotBlank() && accountPassword.isNotBlank() ->
+              auth.signInWithPassword(accountEmail, accountPassword).also {
+                authStore.save(it.toStoredAuthSession())
+              }
+            stored == null -> error("Enter your account email and password.")
+            stored.expiresAtEpochSeconds > Instant.now().epochSecond + 60 ->
+              SupabaseSession(stored.accessToken, stored.refreshToken,
+                stored.expiresAtEpochSeconds - Instant.now().epochSecond, "bearer")
+            else -> auth.refreshSession(stored.refreshToken).also {
+              authStore.save(it.toStoredAuthSession())
+            }
+          }
         }
+        val session = withContext(Dispatchers.IO) {
+          api.openMobileSession(
+            MobileSessionRequest(
+              installationId = installationId,
+              platform = "android_tv",
+              name = "+Nova TV",
+              appVersion = "1.0",
+              osVersion = android.os.Build.VERSION.RELEASE,
+            ),
+            customerSession.accessToken,
+          )
+        }
+        accountPassword = ""
         token = session.accessToken
         val diskScope = "subscription:${session.subscriptionId}"
         catalogDiskCache.home(diskScope)?.let { cached ->
           snapshot = cached
-          screen = TvScreen.LIVE
+          screen = TvScreen.HOME
           status = "Showing your saved library while checking for updates…"
         }
         var catalog: CatalogSnapshot? = null
@@ -241,9 +280,13 @@ private fun TvPlayerApp() {
         }
         catalogDiskCache.replace(diskScope, catalog)
         snapshot = catalog
-        screen = TvScreen.LIVE
+        screen = TvScreen.HOME
         status = "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready."
-      }.onFailure { status = friendlyError(it) }
+      }.onFailure {
+        status = if (it is ApiException && it.statusCode == 409)
+          "This subscription has reached its device limit. Remove a device and try again."
+        else friendlyError(it)
+      }
         .also { loading = false }
     }
   }
@@ -305,33 +348,10 @@ private fun TvPlayerApp() {
         lastPreviewRequest = optimizedRequest
         snapshot = catalog
         selectedCategory = null
-        screen = TvScreen.LIVE
+        screen = TvScreen.HOME
         status = "${catalog.categories.size} packages ready. Choose one to load its channels."
       }.onFailure { status = friendlyError(it) }
         .also { loading = false }
-    }
-  }
-
-  fun bootstrap() {
-    if (virtualMac.isNotBlank() && deviceKey.isNotBlank()) return
-    scope.launch {
-      runCatching {
-        val result = withContext(Dispatchers.IO) {
-          api.bootstrapDevice(
-            DeviceBootstrapRequest(
-              installationId = installationId,
-              platform = "android_tv",
-              name = "Crystal Stream TV",
-              appVersion = "1.0",
-              osVersion = android.os.Build.VERSION.RELEASE,
-            ),
-          )
-        }
-        virtualMac = result.virtualMac
-        deviceKey = result.deviceKey
-        prefs.edit().putString("virtual_mac", result.virtualMac).putString("device_key", result.deviceKey).apply()
-        status = "Device ready. Activate this MAC and key on the website, then refresh."
-      }.onFailure { status = "Offline identity mode: activate this TV when the API is available." }
     }
   }
 
@@ -366,7 +386,9 @@ private fun TvPlayerApp() {
     }
   }
 
-  LaunchedEffect(Unit) { bootstrap() }
+  LaunchedEffect(Unit) {
+    if (authStore.load() != null) loadManaged()
+  }
   LaunchedEffect(token) {
     if (token == null) return@LaunchedEffect
     var nextDelayMillis = 30_000L
@@ -379,11 +401,8 @@ private fun TvPlayerApp() {
       } catch (error: ApiException) {
         if (error.statusCode == 401) {
           token = null
-          snapshot = null
-          openedSeries = null
-          playing = null
-          screen = TvScreen.CONNECT
-          status = "This TV session expired or was replaced. Refresh activation to reconnect."
+          status = "Refreshing your secure +Nova session…"
+          loadManaged()
           break
         }
         nextDelayMillis = 10_000L
@@ -409,9 +428,9 @@ private fun TvPlayerApp() {
         status = seriesStatus,
         onPlay = { episode ->
           playing = CatalogItem(
-            id = episode.id,
+            id = episode.seriesId,
             title = "S${episode.season} E${episode.episode} · ${episode.title}",
-            kind = "episode",
+            kind = "series",
             streamUrl = episode.streamUrl,
             description = episode.description,
           )
@@ -419,8 +438,8 @@ private fun TvPlayerApp() {
         onClose = { openedSeries = null; seriesEpisodes = emptyList() },
       )
       screen == TvScreen.CONNECT -> ConnectScreen(
-        virtualMac = virtualMac,
-        deviceKey = deviceKey,
+        accountEmail = accountEmail,
+        accountPassword = accountPassword,
         previewMode = previewMode,
         host = host,
         username = username,
@@ -429,6 +448,8 @@ private fun TvPlayerApp() {
         loading = loading,
         status = status,
         onModeChange = { previewMode = it },
+        onAccountEmailChange = { accountEmail = it },
+        onAccountPasswordChange = { accountPassword = it },
         onHostChange = { host = it },
         onUsernameChange = { username = it },
         onPasswordChange = { password = it },
@@ -490,7 +511,16 @@ private fun TvPlayerApp() {
             }
           } else loadManaged()
         },
-        onDisconnect = { snapshot = null; token = null; openedSeries = null; screen = TvScreen.CONNECT },
+        onDisconnect = {
+          authStore.clear()
+          accountEmail = ""
+          accountPassword = ""
+          snapshot = null
+          token = null
+          openedSeries = null
+          screen = TvScreen.CONNECT
+          status = "Sign in to your +Nova account."
+        },
       )
     }
   }
@@ -498,8 +528,8 @@ private fun TvPlayerApp() {
 
 @Composable
 private fun ConnectScreen(
-  virtualMac: String,
-  deviceKey: String,
+  accountEmail: String,
+  accountPassword: String,
   previewMode: String,
   host: String,
   username: String,
@@ -508,6 +538,8 @@ private fun ConnectScreen(
   loading: Boolean,
   status: String,
   onModeChange: (String) -> Unit,
+  onAccountEmailChange: (String) -> Unit,
+  onAccountPasswordChange: (String) -> Unit,
   onHostChange: (String) -> Unit,
   onUsernameChange: (String) -> Unit,
   onPasswordChange: (String) -> Unit,
@@ -532,8 +564,7 @@ private fun ConnectScreen(
   ) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("CRYSTAL", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black)
-        Text("STREAM", color = GoldBright, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        Text("+Nova", color = GoldBright, fontSize = 38.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.weight(1f))
         Text("ANDROID TV", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
       }
@@ -541,14 +572,12 @@ private fun ConnectScreen(
     }
     item {
       TvPanel {
-        Text("ACTIVATE THIS TV", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("Use these details in the Crystal Stream website device activation page.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 18.dp)) {
-          IdentityChip("Virtual MAC", virtualMac.ifBlank { "Generating…" }, Modifier.weight(1f))
-          IdentityChip("Device key", deviceKey.ifBlank { "Generating…" }, Modifier.weight(1f))
-        }
+        Text("SIGN IN TO +Nova", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Use the same account as the +Nova website and mobile app.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        TvInput("Email address", accountEmail, onAccountEmailChange, Modifier.padding(top = 14.dp))
+        TvInput("Password", accountPassword, onAccountPasswordChange, Modifier.padding(top = 12.dp), password = true)
         Text(status, color = if (status.contains("failed", true) || status.contains("offline", true)) Color(0xFFFFA7A7) else Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-        Button(onClick = onRefresh, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester).focusProperties { down = xtreamFocusRequester }) { Text("Refresh activated library") }
+        Button(onClick = onRefresh, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester).focusProperties { down = xtreamFocusRequester }) { Text("Sign in") }
       }
     }
     item {
@@ -623,6 +652,7 @@ private fun LibraryScreen(
         return@Column
       }
       val sectionTitle = when (screen) {
+        TvScreen.HOME -> "DISCOVER"
         TvScreen.MOVIES -> "MOVIES"
         TvScreen.SERIES -> "SERIES"
         TvScreen.FAVORITES -> "FAVORITES"
@@ -658,8 +688,9 @@ private fun LibraryScreen(
       }
       when {
         catalog == null -> TvPanel {
-          Text("No catalog loaded yet. Refresh the activated library or preview a provider.", color = Muted, fontSize = 18.sp)
+          Text("No catalog loaded yet. Sign in again or preview a provider.", color = Muted, fontSize = 18.sp)
         }
+        screen == TvScreen.HOME -> HomeDiscoveryRails(catalog, favoriteIds, onPlay, onToggleFavorite)
         screen == TvScreen.FAVORITES -> if (items.isEmpty()) {
           TvPanel { Text("No favorites yet. On a title, press the remote Menu button to save it here.", color = Muted, fontSize = 18.sp) }
         } else ItemGrid(items, favoriteIds, onPlay, onToggleFavorite)
@@ -677,10 +708,11 @@ private fun TvNavigationRail(screen: TvScreen, onNavigate: (TvScreen) -> Unit) {
   Column(
     modifier = Modifier.width(272.dp).fillMaxSize().background(NavyPanel.copy(alpha = .92f)).padding(horizontal = 28.dp, vertical = 34.dp),
   ) {
-    Text("CRYSTAL", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-    Text("STREAM TV", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Text("+NOVA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+    Text("TV", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(82.dp))
-    RailButton("LIVE TV", screen == TvScreen.LIVE || screen == TvScreen.HOME) { onNavigate(TvScreen.LIVE) }
+    RailButton("HOME", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
+    RailButton("LIVE TV", screen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
     RailButton("MOVIES", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
     RailButton("SERIES", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
     RailButton("★  FAVORITES", screen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
@@ -814,18 +846,49 @@ private fun ItemGrid(
 }
 
 @Composable
+private fun HomeDiscoveryRails(
+  catalog: CatalogSnapshot,
+  favoriteIds: Set<String>,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  val rails = listOf(
+    "RECOMMENDED FOR YOU" to catalog.rails?.recommended.orEmpty(),
+    "TRENDING" to catalog.rails?.trending.orEmpty(),
+    "RECENTLY ADDED" to catalog.rails?.latest.orEmpty(),
+  ).filter { it.second.isNotEmpty() }
+  if (rails.isEmpty()) {
+    TvPanel { Text("Discovery rows will appear as the catalog and viewing activity build up.", color = Muted, fontSize = 18.sp) }
+    return
+  }
+  LazyColumn(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxSize()) {
+    items(rails, key = { it.first }) { (title, values) ->
+      Column {
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          values.take(5).forEach { item ->
+            TvItemCard(item, item.id in favoriteIds, onPlay, onToggleFavorite, Modifier.width(210.dp))
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun TvItemCard(
   item: CatalogItem,
   favorite: Boolean,
   onPlay: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val canOpen = item.kind == "series" || !item.streamUrl.isNullOrBlank()
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(10.dp)
   Card(
     onClick = { if (canOpen) onPlay(item) },
-    modifier = Modifier.height(138.dp).scale(if (focused) 1.035f else 1f).onFocusChanged { focused = it.isFocused }
+    modifier = modifier.height(138.dp).scale(if (focused) 1.035f else 1f).onFocusChanged { focused = it.isFocused }
       .onPreviewKeyEvent { event ->
         val keyCode = event.nativeKeyEvent.keyCode
         if (event.type == KeyEventType.KeyDown &&
@@ -989,6 +1052,32 @@ private fun TvPlayerScreen(
     delay(250)
     playerFocusRequester.requestFocus()
   }
+  LaunchedEffect(item.id, playerSessionToken) {
+    val activeToken = playerSessionToken ?: return@LaunchedEffect
+    if (item.kind !in setOf("vod", "series")) return@LaunchedEffect
+    var sentStart = false
+    var completedSent = false
+    while (true) {
+      delay(if (sentStart) 30_000 else 1_000)
+      val ended = engine.player.playbackState == Player.STATE_ENDED
+      if (isPlaying || ended) {
+        val watched = if (isPlaying && sentStart) 30 else 0
+        runCatching {
+          withContext(Dispatchers.IO) {
+            api.reportViewing(activeToken, ViewingProgress(
+              UUID.randomUUID().toString(), item.kind, item.id, !sentStart, watched,
+              engine.player.currentPosition.coerceAtLeast(0L),
+              engine.player.duration.takeIf { it != C.TIME_UNSET && it > 0L },
+              ended, "android_tv",
+            ))
+          }
+        }
+        sentStart = true
+        if (ended) completedSent = true
+      }
+      if (completedSent) return@LaunchedEffect
+    }
+  }
   LaunchedEffect(item.id) {
     while (true) {
       position = engine.player.currentPosition.coerceAtLeast(0L)
@@ -1049,7 +1138,7 @@ private fun TvPlayerScreen(
         Button(onClick = onClose) { Text("‹  BACK") }
         Column(modifier = Modifier.padding(start = 22.dp)) {
           Text(item.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-          Text(item.description?.take(120) ?: "${item.kind.uppercase()} · CRYSTAL STREAM", color = Muted, fontSize = 14.sp, maxLines = 1)
+          Text(item.description?.take(120) ?: "${item.kind.uppercase()} · +Nova", color = Muted, fontSize = 14.sp, maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
         Text(status.uppercase(), color = GoldBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)

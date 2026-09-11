@@ -512,7 +512,7 @@ export function MemberShowcase({
               {hero?.title ??
                 (isArabic
                   ? "تجربة كريستال السينمائية"
-                  : "The Crystal cinematic experience")}
+                  : "The +Nova cinematic experience")}
             </h1>
             <div className="member-hero-meta">
               <strong>★ {hero?.rating.toFixed(1) ?? "—"}</strong>
@@ -530,8 +530,8 @@ export function MemberShowcase({
             </div>
             <p>
               {isArabic
-                ? "استكشف الصور والبيانات الوصفية داخل حسابك، ثم تابع اشتراكك وأجهزتك من نفس التجربة المصممة بأسلوب Crystal Stream."
-                : "Explore reference imagery and metadata inside your account, then manage your subscription and devices from the same Crystal Stream experience."}
+                ? "استكشف الصور والبيانات الوصفية داخل حسابك، ثم تابع اشتراكك وأجهزتك من نفس التجربة المصممة بأسلوب +Nova."
+                : "Explore reference imagery and metadata inside your account, then manage your subscription and devices from the same +Nova experience."}
             </p>
             <div className="member-hero-actions">
               {hero && (
@@ -620,8 +620,8 @@ export function MemberShowcase({
           <strong>TMDB</strong>
           <p>
             {isArabic
-              ? "تعرض Crystal Stream بيانات وصفية وصوراً مرجعية من TMDB داخل الحساب فقط. هذا المنتج يستخدم TMDB API لكنه غير معتمد أو مصادق عليه من TMDB، ولا يعني ظهور عنوان أنه متاح للمشاهدة."
-              : "Crystal Stream displays reference metadata and imagery from TMDB inside the account only. This product uses the TMDB API but is not endorsed or certified by TMDB, and a listed title is not a promise of availability."}
+              ? "تعرض +Nova بيانات وصفية وصوراً مرجعية من TMDB داخل الحساب فقط. هذا المنتج يستخدم TMDB API لكنه غير معتمد أو مصادق عليه من TMDB، ولا يعني ظهور عنوان أنه متاح للمشاهدة."
+              : "+Nova displays reference metadata and imagery from TMDB inside the account only. This product uses the TMDB API but is not endorsed or certified by TMDB, and a listed title is not a promise of availability."}
           </p>
           <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">
             themoviedb.org

@@ -72,16 +72,16 @@ export function SiteHeader({
   return (
     <>
       <header className="topbar">
-        <Link className="brand" href="/" aria-label="Crystal Stream home">
+        <Link className="brand" href="/" aria-label="+Nova home">
           <Image
             src="/brand-logo.png"
-            alt="Crystal Stream"
+            alt="+Nova"
             width={48}
             height={48}
             priority
           />
           <span>
-            CRYSTAL<small>STREAM</small>
+            +Nova
           </span>
         </Link>
         <nav
@@ -147,7 +147,7 @@ export function SiteHeader({
         className={`mobile-navigation${menuOpen ? " open" : ""}`}
       >
         <div className="mobile-navigation-panel">
-          <span className="section-label">CRYSTAL STREAM</span>
+          <span className="section-label">+Nova</span>
           <nav aria-label="Mobile navigation">
             {navigation[language].map(([label, href], index) => (
               <Link href={href} key={href} onClick={() => setMenuOpen(false)}>
@@ -174,12 +174,12 @@ export function SiteFooter({ language }: { language: Language }) {
       <div className="footer-brand">
         <Image
           src="/brand-logo.png"
-          alt="Crystal Stream"
+          alt="+Nova"
           width={54}
           height={54}
         />
         <div>
-          <strong>CRYSTAL STREAM</strong>
+          <strong>+Nova</strong>
           <small>
             {language === "ar" ? "مشغّل وسائط احترافي" : "Premium media player"}
           </small>
@@ -196,7 +196,7 @@ export function SiteFooter({ language }: { language: Language }) {
         <Link href="/contact">{language === "ar" ? "التواصل" : "Contact"}</Link>
       </div>
       <small>
-        © 2026 Crystal Stream.{" "}
+        © 2026 +Nova.{" "}
         {language === "ar" ? "جميع الحقوق محفوظة." : "All rights reserved."}
       </small>
     </footer>

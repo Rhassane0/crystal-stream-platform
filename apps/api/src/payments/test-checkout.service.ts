@@ -190,7 +190,7 @@ export class TestCheckoutService {
               price_data: {
                 currency: 'mad',
                 product_data: {
-                  name: 'Crystal Stream one-day staging test',
+                  name: '+Nova one-day staging test',
                 },
                 unit_amount: TEST_AMOUNT_MINOR,
               },

@@ -24,7 +24,10 @@ export class ProviderCircuitBreakerService {
       const failures = state.failures + 1;
       this.states.set(provider, {
         failures,
-        openUntil: failures >= this.failureThreshold ? Date.now() + this.resetAfterMs : 0,
+        openUntil:
+          failures >= this.failureThreshold
+            ? Date.now() + this.resetAfterMs
+            : 0,
       });
       throw error;
     }

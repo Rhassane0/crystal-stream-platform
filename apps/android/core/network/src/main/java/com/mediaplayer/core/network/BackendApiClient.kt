@@ -6,6 +6,9 @@ import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceBootstrapResult
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.DeviceSessionResult
+import com.mediaplayer.core.model.MobileSessionRequest
+import com.mediaplayer.core.model.MobileSessionRefreshRequest
+import com.mediaplayer.core.model.MobileSessionResult
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
@@ -13,6 +16,7 @@ import com.mediaplayer.core.model.PlayerHeartbeatResult
 import com.mediaplayer.core.model.PerformanceAccepted
 import com.mediaplayer.core.model.PerformanceSample
 import com.mediaplayer.core.model.SeriesDetail
+import com.mediaplayer.core.model.ViewingProgress
 import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -63,6 +67,12 @@ class BackendApiClient(
 
   fun issueDeviceSession(request: DeviceSessionRequest, accessToken: String? = null): DeviceSessionResult =
     postJson("/v1/device-sessions", DeviceSessionRequest.serializer(), request, DeviceSessionResult.serializer(), accessToken)
+
+  fun openMobileSession(request: MobileSessionRequest, customerAccessToken: String): MobileSessionResult =
+    postJson("/v1/mobile/session", MobileSessionRequest.serializer(), request, MobileSessionResult.serializer(), customerAccessToken)
+
+  fun refreshMobileSession(request: MobileSessionRefreshRequest, customerAccessToken: String): MobileSessionResult =
+    postJson("/v1/mobile/session/refresh", MobileSessionRefreshRequest.serializer(), request, MobileSessionResult.serializer(), customerAccessToken)
 
   fun getCatalog(
     playerSessionToken: String,
@@ -196,6 +206,16 @@ class BackendApiClient(
       "/v1/device-sessions/telemetry/performance",
       PerformanceSample.serializer(),
       sample,
+      PerformanceAccepted.serializer(),
+      playerSessionToken,
+    )
+  }
+
+  fun reportViewing(playerSessionToken: String, progress: ViewingProgress) {
+    postJson(
+      "/v1/device-sessions/viewing/progress",
+      ViewingProgress.serializer(),
+      progress,
       PerformanceAccepted.serializer(),
       playerSessionToken,
     )

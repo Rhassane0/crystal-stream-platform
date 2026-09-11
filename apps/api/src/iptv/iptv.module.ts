@@ -18,6 +18,7 @@ import { ProviderCircuitBreakerService } from './provider-circuit-breaker.servic
 import { ProviderUrlPolicyService } from './provider-url-policy.service';
 import { ProviderBulkheadService } from './provider-bulkhead.service';
 import { CatalogStoreService } from './catalog-store.service';
+import { ContentDiscoveryService } from './content-discovery.service';
 
 @Module({
   imports: [SessionsModule],
@@ -37,6 +38,7 @@ import { CatalogStoreService } from './catalog-store.service';
     ProviderUrlPolicyService,
     ProviderBulkheadService,
     CatalogStoreService,
+    ContentDiscoveryService,
     { provide: XTREAM_FETCHER, useValue: globalThis.fetch },
     { provide: M3U_FETCHER, useValue: globalThis.fetch },
   ],

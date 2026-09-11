@@ -1,4 +1,4 @@
-# Crystal Stream Progress and Project Handoff
+# +Nova Progress and Project Handoff
 
 > **Read this section first when starting a new chat.** It is the authoritative
 > current-state summary. The chronological implementation log is intentionally
@@ -6,6 +6,25 @@
 > deployment, and one-device statements may have been superseded by this section.
 
 ## Handoff metadata
+
+### Dynamic discovery and personalization (2026-09-11, local uncommitted work)
+
+- Added a private catalog discovery registry whose first-seen timestamp survives catalog generation replacement. Existing current-catalog items are backfilled from their snapshot timestamp, and every later catalog sync upserts `last_seen_at` without changing `first_discovered_at`; Recently Added is therefore ordered by actual platform discovery time rather than provider/manual order.
+- Added authenticated, idempotent mobile/TV playback checkpoints. The API accepts only current-catalog VOD/series identifiers, caps each watch-time increment at 120 seconds, rate-limits devices, and independently verifies the 90% completion threshold.
+- Trending is calculated live over the rolling prior 30 days from starts/views, distinct viewers, accumulated watch time, and completions. No manual sort field or static title list participates in its ranking.
+- Recommended for You V1 builds a per-account 180-day category/genre affinity from watch time, starts, and completions, then ranks the current catalog using that affinity. Cold accounts fall back to the same activity-based Trending feed.
+- The managed catalog response now includes `trending`, `latest`, and `recommended` rails. Android phone renders them on Home and reports starts plus 30-second watch heartbeats; Android TV has a dedicated Home/Discover surface using the same rails and reports the same playback signals, including series episode activity against the parent series.
+- Verification passes: 97 API tests (2 skipped), API build/typecheck and focused lint, Android phone/TV unit tasks and both debug APK assemblies. Supabase SQL lint could not run because the local Docker/Postgres service was not running.
+
+### Authenticated OTT device-session foundation (2026-09-11, local uncommitted work)
+
+- Added an authenticated `POST /v1/mobile/session` flow that accepts the app's hidden installation identity, silently registers or re-verifies the device, selects the active subscription, enforces `plans.max_devices` under a subscription row lock, and issues the managed player session in one transaction.
+- New-device overflow no longer silently evicts the oldest device in this flow. It returns a structured `DEVICE_LIMIT_REACHED` conflict with the current device list so the future account/device-management UI can require an explicit customer choice. The legacy MAC/key activation endpoints remain temporarily available for older clients.
+- Added rotating, hashed player refresh tokens and `POST /v1/mobile/session/refresh`. Player access tokens expire after 15 minutes, refresh tokens after at most 90 days, and both are capped by subscription expiry; rotated raw tokens are never stored.
+- Android phone managed login now uses its existing Supabase email/password authentication and encrypted Supabase refresh-token store, passes the installation ID silently to the new API, and automatically reopens the managed player session after access expiry. The normal phone flow no longer bootstraps or polls a visible Virtual MAC/Device Key.
+- Android TV now uses the same Supabase email/password and hidden-installation flow as phone, persists the account session with Android Keystore, restores it on launch, and silently reopens expired player sessions. Its MAC/key activation panel has been removed.
+- Customer-facing branding is now `+Nova` across the website, Android phone, Android TV, email copy, splash/loading surfaces, and launcher/TV assets. The established navy/gold logo artwork is unchanged; it now replaces the Android template launcher and TV placeholder icons. Compatibility-sensitive internal keys, package IDs, URLs, headers, and bridge names retain their existing identifiers.
+- Verification passes: all 95 API tests (2 skipped), API typecheck/build, device migration execution through PGlite, web lint/typecheck/production build, Android debug unit tests, and phone plus TV debug APK assembly.
 
 ### Compact cached home and freshness window (2026-09-11)
 
@@ -86,21 +105,21 @@
 
 ## Product definition
 
-Crystal Stream is an Arabic-first IPTV media-player platform with:
++Nova is an Arabic-first IPTV media-player platform with:
 
 1. A customer website for accounts, sandbox/ future real purchases, subscription status, downloads, and device activation.
-2. A managed subscription mode where Crystal Stream assigns an encrypted IPTV credential after payment but never emails or exposes reusable Xtream/M3U credentials to the customer.
-3. A bring-your-own-playlist mode where a user can use personal Xtream credentials or a direct M3U URL without purchasing from Crystal Stream or activating through the website.
+2. A managed subscription mode where +Nova assigns an encrypted IPTV credential after payment but never emails or exposes reusable Xtream/M3U credentials to the customer.
+3. A bring-your-own-playlist mode where a user can use personal Xtream credentials or a direct M3U URL without purchasing from +Nova or activating through the website.
 4. Android phone and Android TV clients with native Media3 playback.
 5. A NestJS/Fastify control-plane API backed by PostgreSQL/Supabase and Redis.
 
-Crystal Stream is a player/control platform, not a content owner. Commercial release remains blocked on content-rights evidence, provider/payment approval, legal documents, security review, operational readiness, and store/distribution policy.
++Nova is a player/control platform, not a content owner. Commercial release remains blocked on content-rights evidence, provider/payment approval, legal documents, security review, operational readiness, and store/distribution policy.
 
 ## Current system map
 
 | Area | Current implementation | Important boundary |
 | --- | --- | --- |
-| Website | Next.js app in `apps/web`; copyright-safe Arabic-first public player showcase plus Downloads, signed-in package previews/subscriptions, Manage Playlist/device activation, customer dashboard, Support, legal/contact, signup/signin and password recovery | Public `/` presents Crystal Stream only as a media player and shows no catalog, activation form, or package prices; TMDB metadata previews and commercial/account controls are separated into authenticated customer surfaces |
+| Website | Next.js app in `apps/web`; copyright-safe Arabic-first public player showcase plus Downloads, signed-in package previews/subscriptions, Manage Playlist/device activation, customer dashboard, Support, legal/contact, signup/signin and password recovery | Public `/` presents +Nova only as a media player and shows no catalog, activation form, or package prices; TMDB metadata previews and commercial/account controls are separated into authenticated customer surfaces |
 | API | NestJS 11 + Fastify in `apps/api`; health, auth, customers, devices, sessions, IPTV, orders, payments, notifications and audit modules | Business rules belong in the API/domain layer and must remain portable across hosting providers |
 | Database/Auth | Hosted Supabase staging plus reproducible local Supabase migrations/fake seed | `app_private` is server-only, RLS is enabled/forced, and browser/mobile roles have no table grants |
 | Sessions/cache | Redis via `ioredis`, with deterministic in-memory fallback only for local tests/development | Production requires Redis; raw player tokens are hashed and never persisted in plaintext |
@@ -156,7 +175,7 @@ This complete path has passed on a physical phone, including smooth playback. Pr
 ### Personal media-player flow — implemented in the mobile APK
 
 - A user can select Xtream and enter a personal host, username and password, or select M3U and enter a direct URL.
-- No Crystal Stream account, purchase, subscription or website device activation is required.
+- No +Nova account, purchase, subscription or website device activation is required.
 - Requests go directly from Android to the provider through `PersonalIptvClient`; credentials are held only in active native process memory, are not logged/persisted, and are cleared when modes change or the user signs out.
 - Personal Xtream supports authentication, catalogs, categories, paging, search, series episodes, short EPG and playback.
 - Personal M3U supports bounded 10 MiB download, parsing, categories, paging/search and playback.
@@ -167,7 +186,7 @@ This complete path has passed on a physical phone, including smooth playback. Pr
 
 ### Identity and authorization
 
-- Supabase Auth owns website password hashes. Crystal Stream must never store a second customer password or plaintext password.
+- Supabase Auth owns website password hashes. +Nova must never store a second customer password or plaintext password.
 - Website customer endpoints require a verified Supabase bearer token and scope all reads/writes to its subject.
 - `ALLOW_DEMO_AUTH` and the demo header are local-only and forbidden in production.
 - Mobile/TV managed playback does not require entering the customer's website password on the device. It uses installation identity + Virtual MAC + Device Key + short-lived player session.
@@ -289,7 +308,7 @@ Dedicated worker containers
 3. Refresh only while actually playing, release on stop best-effort, and rely on TTL after crashes/network loss.
 4. Revoke leases on device/subscription/account revocation.
 5. Add Lua concurrency/race tests, multi-device tests, Redis outage behavior and metrics.
-6. Document that direct provider URLs make this soft client enforcement unless the provider supports short-lived tokens or Crystal Stream proxies the stream. Do not introduce a bandwidth-heavy proxy without an explicit business/legal decision.
+6. Document that direct provider URLs make this soft client enforcement unless the provider supports short-lived tokens or +Nova proxies the stream. Do not introduce a bandwidth-heavy proxy without an explicit business/legal decision.
 
 ### Phase 2 — make the backend hosting-neutral before migrating
 
@@ -566,7 +585,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 - Reviewed `C:/Users/Rhassane/Desktop/playlist_packages.txt`: it contains 216 named entitlement/bouquet rows (147 live/other, 40 VOD, and 29 series) plus a separator. These are provider-admin package names, not a complete playable catalog by themselves.
 - Confirmed the supplied Xtream account currently exposes 1,380 provider categories through the standard API: 706 live, 424 VOD, and 250 series. The bounded preview still starts with 450 real items (150 per kind), so the WebView does not try to render the full subscription at once.
 - Added optional `itemCount` metadata to the normalized catalog contract. Full Xtream and M3U snapshots report category totals; a paged Xtream response reports the complete total for the selected category. Android forwards counts without forwarding provider credentials or stream URLs.
-- Replaced the old 80-chip accessibility ceiling with a complete provider index. Live TV, Movies, and Series now show a Crystal Stream gold/blue “All playlist packages” panel with package totals, loaded totals, generic family badges, provider-order/A–Z sorting, search, and 60-row batches. Every provider category remains reachable without creating hundreds of heavy poster cards on the home screen.
+- Replaced the old 80-chip accessibility ceiling with a complete provider index. Live TV, Movies, and Series now show a +Nova gold/blue “All playlist packages” panel with package totals, loaded totals, generic family badges, provider-order/A–Z sorting, search, and 60-row batches. Every provider category remains reachable without creating hundreds of heavy poster cards on the home screen.
 - Package labels are normalized generically: numeric prefixes and decorative symbols are cleaned for display, pipe-delimited prefixes become family badges, and the raw provider name remains the searchable source. No host-specific country, language, or bouquet names are hard-coded, so a different Xtream host or a normal M3U group-title scheme can use the same browser.
 - Fixed M3U category identity so the same group-title can exist independently in Live, Movie, and Series catalogs, with separate counts.
 - Added a credential-safe configured debug paging route (`GET /v1/device-sessions/debug/iptv-preview/page`) so the test-preview button can page categories without putting the test username/password into the Android/WebView. Manual Xtream/M3U paging continues to use the POST route.
@@ -574,7 +593,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 
 ### What the provider API cannot provide yet
 
-- Xtream’s public player API gives category IDs/names and streams, but not the IPTV panel’s private entitlement/bouquet-to-category mapping. Therefore Crystal Stream can reliably display every playable provider category and infer generic families, but it cannot promise to recreate the exact 216-row admin package panel from `playlist_packages.txt` for every host. An exact bouquet view would require an owner-supplied provider export/API or a separate package mapping import.
+- Xtream’s public player API gives category IDs/names and streams, but not the IPTV panel’s private entitlement/bouquet-to-category mapping. Therefore +Nova can reliably display every playable provider category and infer generic families, but it cannot promise to recreate the exact 216-row admin package panel from `playlist_packages.txt` for every host. An exact bouquet view would require an owner-supplied provider export/API or a separate package mapping import.
 - Before release, test at least one additional Xtream host and one conventional M3U playlist, verify category names with Unicode/duplicate group titles, add server-side search/segmentation for very large catalogs, and tune poster loading on low-memory Android devices. Keep debug preview routes/configuration local-only and point production APKs at the deployed HTTPS API.
 
 ## Package separation, client optimization, and playback diagnosis (2026-08-10)
@@ -625,8 +644,8 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 
 ## Visual refinement checkpoint (2026-08-11)
 
-- Refined the web shell without changing the Crystal Stream navy/gold palette or page structure: sticky glass header, clearer navigation pills, stronger focus states, restrained card lift/shadows, improved form focus treatment, and more consistent responsive spacing.
-- Added a responsive secondary-site menu for tablet/mobile widths so hidden navigation is still reachable; aligned secondary-page metadata, download copy, and footer branding with Crystal Stream.
+- Refined the web shell without changing the +Nova navy/gold palette or page structure: sticky glass header, clearer navigation pills, stronger focus states, restrained card lift/shadows, improved form focus treatment, and more consistent responsive spacing.
+- Added a responsive secondary-site menu for tablet/mobile widths so hidden navigation is still reachable; aligned secondary-page metadata, download copy, and footer branding with +Nova.
 - Refined the embedded mobile shell with a calmer hero treatment, stronger card framing, an active bottom-navigation state, reduced visual noise, and an optional compact-catalog mode for smaller screens.
 - Implemented a functional mobile Settings page with Virtual MAC/device-key display, activation-state messaging, copy-to-clipboard actions, and persisted Reduce motion, Compact catalog, High contrast, and reset controls. Settings remain presentation/local-preference only; managed activation still depends on the existing API/Supabase flow.
 - This checkpoint was edited only; the app, emulator, builds, tests, and Git push were intentionally not run so the changes can be reviewed first.
@@ -644,7 +663,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 
 ## Android TV completion checkpoint (2026-08-11)
 
-- Replaced the TV placeholder screen with a native Compose for TV client that preserves the Crystal Stream navy/gold visual language and is designed around 10-foot remote navigation.
+- Replaced the TV placeholder screen with a native Compose for TV client that preserves the +Nova navy/gold visual language and is designed around 10-foot remote navigation.
 - Added TV device bootstrap and stable Virtual MAC/Device Key presentation for the website activation flow, plus an activation refresh action that issues a managed player session and loads the normalized catalog.
 - Added Xtream username/host/password and direct M3U preview forms. Preview and managed results use the same provider-neutral package model, with separate Live TV, Movies, and Series sections, category/package filtering, bounded card rendering, and refresh/change-provider actions.
 - Added a native Media3 player surface with TV-sized metadata, transport controls, Back handling, and focusable cards. Added a TV Settings screen for connection status and provider switching.
@@ -654,7 +673,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 
 - Installed the official Android 16 Android TV x86_64 system image, created a 1080p Leanback AVD, installed the TV debug APK, and cold-launched the native `TvActivity`.
 - Verified the real Compose accessibility/focus tree with ADB: activation refresh receives initial focus, D-pad Down moves to Xtream, Right moves to M3U, and Select switches the provider form while retaining focus. No app fatal exception or app ANR was recorded.
-- Fixed cold-launch focus auto-scrolling that hid the Crystal Stream header. The connection screen now explicitly focuses the activation action and restores the list to the top after focus settles, keeping the full branded header and activation panel visible.
+- Fixed cold-launch focus auto-scrolling that hid the +Nova header. The connection screen now explicitly focuses the activation action and restores the list to the top after focus settles, keeping the full branded header and activation panel visible.
 - Completed TV series playback navigation. Series cards now resolve seasons/episodes through the existing managed-session or debug-preview series-detail endpoint, render a remote-focusable episode grid, and play the selected episode through the shared Media3 engine.
 - Added lifecycle-bound managed-session heartbeats to the TV client. Transient network failures retry after 10 seconds; a revoked or expired player session clears sensitive in-memory state and returns the TV to activation.
 - Rebuilt and reinstalled the TV APK after the fixes. `:tv:compileDebugKotlin`, `:tv:testDebugUnitTest` (no TV tests present), and `:tv:assembleDebug` pass. Physical Android TV remote QA, long-playback/codec performance, and live provider-backed episode selection remain pending. No commit or push was made.
@@ -669,7 +688,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 
 - Validated a new temporary Xtream subscription through the development-only manual preview without storing its credentials in the repository. The provider returned the full bounded 450-item preview: 150 Live, 150 VOD, and 150 Series entries, with 1,381 provider categories available for paging.
 - Reorganized the phone player chrome into one navy/gold information card with a readable title/description/EPG area, explicit playback state, a large Close action, equal-width Save/Audio/Subtitles/Fit controls, and a retained error panel with a Retry action. Playback errors now distinguish provider HTTP rejection/offline streams, network timeouts, unsupported codecs, and malformed containers instead of immediately closing the player.
-- Hardened the shared Media3 engine for provider streams with explicit connection/read timeouts, redirects, a Crystal Stream user agent, bounded retry policy, decoder fallback, and MPEG-TS-friendly buffering. Both phone and TV clients receive these changes.
+- Hardened the shared Media3 engine for provider streams with explicit connection/read timeouts, redirects, a +Nova user agent, bounded retry policy, decoder fallback, and MPEG-TS-friendly buffering. Both phone and TV clients receive these changes.
 - Phone playback was verified with a VOD using the emulator HEVC decoder and a live H.264/AAC channel. Both reached `READY`, displayed video, and played audio/video data. The emulator repeatedly rebuffered and logged codec-thread contention; the earlier 98% jank result plus Android system-app ANRs confirm this PC/emulator is a major performance bottleneck. A real ARM phone remains necessary before blaming all stalls on app/provider behavior.
 - Launched the visible 1080p Android TV AVD, loaded the same 450-item subscription, navigated the catalog with D-pad input, and played a live 3840x2160 HEVC transport stream. Media3 reported that the profile exceeded the emulator decoder's advertised capability, but decoder fallback still rendered the channel.
 - Upgraded the TV playback overlay with title/description, live playback state, Back, audio-track cycling, subtitle enable/disable, Fit/Zoom/Fill, classified playback errors, and Retry. The revised TV APK was rebuilt, reinstalled, and visually verified while the live 4K channel was rendering.
@@ -713,7 +732,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 ## Staging website discovery/auth/download checkpoint (2026-08-20)
 
 - Added a server-only, hourly cached TMDB trending endpoint and connected the Arabic homepage to ten current movies and ten current TV shows. Browser responses contain only normalized public metadata; the TMDB read token is stored as a sensitive Vercel environment variable and is never exposed through a `NEXT_PUBLIC_` variable.
-- Replaced misleading mock “exclusive” content copy with clearly labelled movie/TV discovery rows. Cards open TMDB information pages rather than implying that Crystal Stream supplies or streams those titles. The homepage includes the approved TMDB logo and required non-endorsement notice.
+- Replaced misleading mock “exclusive” content copy with clearly labelled movie/TV discovery rows. Cards open TMDB information pages rather than implying that +Nova supplies or streams those titles. The homepage includes the approved TMDB logo and required non-endorsement notice.
 - The device activation form now renders only after Supabase confirms a signed-in session. While the session is loading or signed out, the Virtual MAC and Device Key fields are absent; the API continues to require a valid bearer token independently of the UI.
 - Published the existing cloud-configured Android mobile and Android TV debug APKs on the staging downloads page. The deployed files match the locally signature-verified artifacts byte-for-byte: mobile 16,943,452 bytes and TV 21,230,286 bytes.
 - Web typecheck, ESLint, test command, local production build, Vercel production build, live trending/API checks, signed-out initial HTML check, and full cloud APK hash checks passed. The staging alias is `https://crystal-stream-staging-web.vercel.app`.
@@ -722,7 +741,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 - Added top-level iframe navigation so internal homepage links update the real browser route instead of trapping a full site page inside the homepage iframe. The hero, desktop/mobile navigation, footer, activation preview, Downloads preview, and Subscriptions preview now use real destinations; showcase-only controls are no longer interactive buttons.
 - Reduced the desktop splash delay from 4.5 seconds to 1.4 seconds. Live verification passed for the consolidated homepage, all six linked internal routes, and both Android APK files. No Git commit or push was made.
 - Split the signed-out device-management experience into distinct Sign in and Create account tabs. Registration now has its own email, new-password, and password-confirmation fields, blocks mismatched passwords locally, preserves Supabase email verification/redirect behavior, and displays errors separately from success notices.
-- Restyled the shared React page header to match the homepage navigation language: a full-width translucent navy bar, compact stacked Crystal Stream brand, centered rounded navigation pill, language control, and outlined account icon. Removed duplicate Account and Contact links from the primary pill; both remain reachable through their dedicated account action/footer locations.
+- Restyled the shared React page header to match the homepage navigation language: a full-width translucent navy bar, compact stacked +Nova brand, centered rounded navigation pill, language control, and outlined account icon. Removed duplicate Account and Contact links from the primary pill; both remain reachable through their dedicated account action/footer locations.
 - Web typecheck, ESLint, test command, local/Vercel production builds, live bundled-registration checks, shared-header asset checks, and all five primary routes passed. No fake Supabase user was created during validation, and no Git commit or push was made.
 
 ## Plan-based device enforcement checkpoint (2026-08-21)
@@ -772,8 +791,8 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 ## Recording reset and personal-playlist mode checkpoint (2026-08-21)
 
 - Reset only the existing staging customer's prior QA purchase state so the Stripe sandbox payment and website device-activation sequence can be recorded again. The confirmed Auth account, customer profile, and registered phone identity were preserved; hosted verification shows zero orders, zero subscriptions, zero active device bindings, and one available test credential.
-- Kept managed activation unchanged and added an independent personal-playlist mode to the Android mobile app. A customer can now use their own Xtream host/username/password or direct M3U URL without buying from Crystal Stream or activating a device on the website.
-- Personal provider requests run directly from the phone and are not sent to the Crystal Stream API. Personal credentials are held only in the active native process, are not persisted, are not logged, and are cleared when switching modes or signing out.
+- Kept managed activation unchanged and added an independent personal-playlist mode to the Android mobile app. A customer can now use their own Xtream host/username/password or direct M3U URL without buying from +Nova or activating a device on the website.
+- Personal provider requests run directly from the phone and are not sent to the +Nova API. Personal credentials are held only in the active native process, are not persisted, are not logged, and are cleared when switching modes or signing out.
 - Removed third-party executable resources from the credential-entry WebView and blocked navigation away from the packaged page. Stream URLs containing Xtream credentials remain in native memory and are not serialized into WebView catalog payloads.
 - Added bounded on-device Xtream catalog/category/search/series/short-EPG loading and bounded 10 MiB M3U downloading/parsing. Staging debug builds permit both HTTP and HTTPS providers for real-world QA; release builds continue to require HTTPS until a deliberate cleartext-security policy is approved.
 - Added unit coverage for M3U parsing, relative stream resolution, unsafe schemes/malformed artwork, HTTP policy, and URLs containing embedded user information. Android debug unit tests and APK assembly passed, and inline mobile JavaScript syntax was validated.
@@ -784,7 +803,7 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 ## Public player and signed-in cinematic redesign checkpoint (2026-08-30)
 
 - Replaced the root-page iframe with a native responsive Next.js public homepage based directly on the supplied `crystalnew2.html` design language. After visual review, the opening viewport was corrected to reproduce the reference composition rather than a loose interpretation: the same Alexandria/Readex Pro/Inter typography, source font sizes, Solar icon family, star field, oversized two-line headline, proof row, feature ticker, floating 4K/speed/privacy chips, and detailed phone player with SMPTE bars, waveform, LIVE/4K badges, progress/control row, thumbnail strip, and bottom navigation. The remaining public sections retain the matching navy/gold palette, three-step workflow, performance features, device support, download/login calls to action, bilingual runtime copy, and existing shared footer.
-- Kept the public homepage deliberately copyright-safe. It presents Crystal Stream as a player for user-supplied or licensed playlists and does not display movie/series catalogs, package prices, a device-activation form, watch controls, or claims that Crystal Stream owns, hosts, or supplies content.
+- Kept the public homepage deliberately copyright-safe. It presents +Nova as a player for user-supplied or licensed playlists and does not display movie/series catalogs, package prices, a device-activation form, watch controls, or claims that +Nova owns, hosts, or supplies content.
 - Added a signed-in cinematic dashboard showcase adapted from the supplied `crystal3.html` direction. It preserves the existing customer dashboard, Stripe sandbox checkout, subscription/device usage, activation links, password reset, sign-out, and order history instead of replacing those working flows with static template behavior.
 - Corrected the authenticated journey after review. Successful sign-in now routes to `/dashboard`; visiting `/` with an existing Supabase session also routes to `/dashboard` instead of continuing to show the public `crystalnew2` landing page. The activation form remains on its dedicated `/manage-playlist` route and is reached as an account feature after profile/subscription review.
 - Rebuilt the signed-in first viewport much more closely from `crystal3.html`: fixed translucent navigation, full-height TMDB backdrop, the same Alexandria/Readex Pro/Inter typography, Solar icons, gold/4K/Dolby metadata badges, oversized cinematic title, metadata/actions, desktop 3D poster card, ranked horizontal rows, and the original navy/gold spacing and surface language.
@@ -798,13 +817,13 @@ deployment, provider-expiry and test-count statements are historical snapshots.
 - Audited every Solar icon identifier used by the React pages. Five identifiers copied from the reference templates currently return 404 from Iconify (`hd-display`, `wifi-router`, `tv-minimalistic`, `playlist-add`, and `wand-2`, plus the obsolete diamond marker), so they were mapped to live equivalents from the same Solar family. Browser verification now reports 53 rendered landing-page icons, zero empty masks, and zero broken images; the 4K, playlist, Wi-Fi, TV-thumbnail, feature, and activation icons are visible.
 - Extended the server-side trending normalization with a validated TMDB backdrop URL and allowed only `image.tmdb.org/t/p/**` through Next.js image configuration. The TMDB token remains server-only and no private IPTV or Supabase service credential is exposed to the browser.
 - Gated the existing `/subscriptions` price cards behind a Supabase session. Signed-out visitors receive a login prompt instead of package details; device activation remains independently protected by both the signed-in UI and API bearer-token enforcement.
-- Updated site metadata and social copy to describe Crystal Stream as a professional media player for personal/licensed playlists rather than as an IPTV content catalog. The existing social image was preserved.
+- Updated site metadata and social copy to describe +Nova as a professional media player for personal/licensed playlists rather than as an IPTV content catalog. The existing social image was preserved.
 - Validation passed after the dashboard/profile separation with workspace TypeScript checking, web ESLint, and a complete Next.js 16.2.12 production build covering `/dashboard`, `/profile`, `/subscriptions`, and the remaining application routes. Browser verification confirmed the public reference layout, all landing-page images/icons, the full startup animation, protected redirect for a signed-out `/dashboard` visit, meaningful signed-out login content, and no framework overlay or browser console errors. Full post-loader member-page visual verification still requires a fresh customer sign-in because the test browser session is signed out. The workspace-wide lint command remains blocked by 11 pre-existing API-spec lint errors; the web package lint passes. `git diff --check` is blocked only by pre-existing trailing whitespace in the user's unrelated Android HTML change.
 - The local Next.js development server is running at `http://localhost:3000`, and the local API is running at `http://localhost:3002` with the repository root environment loaded; its readiness endpoint reports the hosted database available. A fresh sign-in is required after the resumed Supabase project invalidated the browser's stale session. These changes are not present on the Vercel staging site yet. No Git commit, push, Vercel deployment, database mutation, Supabase mutation, API mutation, or Android change was made as part of this checkpoint.
 
 ## Expiry correction, reusable sandbox inventory, and mobile QA checkpoint (2026-08-30)
 
-- Extended the Crystal Stream opening animation to the public root route. The shared full-screen loader now appears while Supabase checks the session, then sends an authenticated customer to `/dashboard` or reveals the copyright-safe public player page for a signed-out visitor. Local browser verification captured the animated crystal/orbit opening, found meaningful post-loader content, and reported no framework overlay or console error.
+- Extended the +Nova opening animation to the public root route. The shared full-screen loader now appears while Supabase checks the session, then sends an authenticated customer to `/dashboard` or reveals the copyright-safe public player page for a signed-out visitor. Local browser verification captured the animated crystal/orbit opening, found meaningful post-loader content, and reported no framework overlay or console error.
 - Corrected the stale active-label defect shown on the profile screenshot. Customer-dashboard queries now derive an effective `expired` status whenever `ends_at <= now()`, and active-device rows require both an active status and a future end timestamp. The profile independently applies the same time-aware calculation, reports zero active subscriptions/devices for elapsed plans, labels the historical card as expired, and offers a new sandbox checkout even when expired history exists.
 - Reconciled the hosted staging row that ended on 2026-08-22 from `active` to `expired`. Read-only API/browser verification now shows the historical plan as expired, zero active devices, and no active badge. Playback and activation were already protected by their existing future-`ends_at` checks, so the old label did not grant a usable entitlement.
 - Validated both newly supplied one-day provider accounts through the Xtream player API and imported them into `app_private.iptv_credentials` as encrypted, non-disclosed staging inventory. No reusable provider URL, username, or password was added to Git or returned to the website/app. Hosted verification reports two available eligible credentials; each permits one connection and expires on 2026-08-31.

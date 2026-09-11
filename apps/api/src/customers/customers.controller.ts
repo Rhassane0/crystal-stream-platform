@@ -1,7 +1,5 @@
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import {
-  CustomerAuthGuard,
-} from '../auth/customer-auth.guard';
+import { CustomerAuthGuard } from '../auth/customer-auth.guard';
 import type { AuthenticatedRequest } from '../auth/customer-auth.guard';
 import { CustomersService } from './customers.service';
 
@@ -12,7 +10,9 @@ export class CustomersController {
 
   @Get('dashboard')
   async dashboard(@Req() request: AuthenticatedRequest) {
-    const data = await this.customers.getDashboard(request.authenticatedUser!.id);
+    const data = await this.customers.getDashboard(
+      request.authenticatedUser!.id,
+    );
     return {
       ...data,
       profile: {

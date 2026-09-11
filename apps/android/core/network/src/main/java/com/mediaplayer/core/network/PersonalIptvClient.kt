@@ -40,7 +40,7 @@ import okio.BufferedSource
 
 /**
  * Loads a customer-owned Xtream or M3U playlist directly on the Android device.
- * Credentials never pass through the Crystal Stream API and are kept in memory only.
+ * Credentials never pass through the +Nova API and are kept in memory only.
  */
 class PersonalIptvClient(
   private val allowCleartext: Boolean = false,

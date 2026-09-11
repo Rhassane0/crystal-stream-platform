@@ -28,6 +28,13 @@ export interface CatalogSnapshot {
   limit?: number;
   total?: number;
   hasMore?: boolean;
+  rails?: CatalogRails;
+}
+
+export interface CatalogRails {
+  trending: CatalogItem[];
+  latest: CatalogItem[];
+  recommended: CatalogItem[];
 }
 
 export interface CatalogEpisode {

@@ -65,7 +65,8 @@ export class AuditLogService {
 
   private sanitizeString(value: string): string {
     if (/(?:sk_|pk_|whsec_|re_)[A-Za-z0-9_]+/i.test(value)) return '[REDACTED]';
-    if (/[?&](?:username|password|token|api_?key|secret)=/i.test(value)) return '[REDACTED]';
+    if (/[?&](?:username|password|token|api_?key|secret)=/i.test(value))
+      return '[REDACTED]';
     try {
       const url = new URL(value);
       if (/^\/(?:live|movie|series)\/[^/]+\/[^/]+\//.test(url.pathname)) {

@@ -19,16 +19,16 @@ const content = {
     button: "تواصل معنا",
     faqs: [
       [
-        "أين أجد عنوان MAC ومفتاح الجهاز؟",
-        "يظهران في شاشة البداية أو قسم معلومات الجهاز داخل تطبيق N Player.",
+        "كيف أسجّل جهازي؟",
+        "افتح +Nova على الهاتف أو التلفاز وسجّل الدخول ببريد حسابك وكلمة المرور. يتم تسجيل الجهاز تلقائياً.",
       ],
       [
         "كم جهازاً يمكنني تسجيله؟",
-        "يعتمد العدد على خطتك. عند بلوغ الحد، يحل الجهاز الجديد محل أقدم جهاز مفعّل.",
+        "يعتمد العدد على خطتك. عند بلوغ الحد، سيطلب منك التطبيق إزالة جهاز مسجل قبل إضافة جهاز جديد.",
       ],
       [
         "كيف أدخل إلى اشتراكي؟",
-        "بعد تأكيد الدفع، افتح التطبيق وانسخ عنوان MAC ومفتاح الجهاز، ثم فعّل الجهاز من صفحة إدارة الجهاز في الموقع. لا نرسل بيانات مزود IPTV إلى العميل.",
+        "بعد تأكيد الدفع، افتح +Nova وسجّل الدخول بالحساب نفسه. لا نرسل بيانات مزود IPTV إلى العميل.",
       ],
       [
         "هل يمكنني إضافة قائمة تشغيل؟",
@@ -49,16 +49,16 @@ const content = {
     button: "Contact us",
     faqs: [
       [
-        "Where are my MAC address and device key?",
-        "They appear on the welcome screen or device-information section inside N Player.",
+        "How do I register my device?",
+        "Open +Nova on your phone or TV and sign in with your account email and password. Registration is automatic.",
       ],
       [
         "How many devices can I register?",
-        "The allowance depends on your plan. At capacity, a newly activated device replaces the oldest active device.",
+        "The allowance depends on your plan. At capacity, the app asks you to remove a registered device before adding another.",
       ],
       [
         "How do I access my subscription?",
-        "After payment is confirmed, open the app, copy its MAC address and Device Key, then activate it from Manage Device on the website. IPTV provider credentials are never delivered to the customer.",
+        "After payment is confirmed, open +Nova and sign in with the same account. IPTV provider credentials are never delivered to the customer.",
       ],
       [
         "Can I add another playlist?",

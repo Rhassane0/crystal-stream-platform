@@ -71,7 +71,7 @@ export default function DashboardPage() {
             <div className="activation-preview-copy">
               <span>
                 <SolarIcon name="key-square-2-bold" size={14} />
-                {isArabic ? "تفعيل الجهاز" : "DEVICE ACTIVATION"}
+                {isArabic ? "تسجيل الأجهزة" : "DEVICE SIGN-IN"}
               </span>
               <h2>
                 {isArabic ? (
@@ -80,14 +80,14 @@ export default function DashboardPage() {
                   </>
                 ) : (
                   <>
-                    Activate in <em>seconds</em>
+                    Sign in in <em>seconds</em>
                   </>
                 )}
               </h2>
               <p>
                 {isArabic
-                  ? "راجع اشتراكك في صفحة ملفك الشخصي، ثم اربط تطبيق Crystal Stream بعنوان MAC ومفتاح الجهاز."
-                  : "Review your subscription on your profile, then connect the Crystal Stream app using its MAC address and device key."}
+                  ? "راجع اشتراكك، ثم سجّل الدخول بالحساب نفسه في تطبيق +Nova على الهاتف أو التلفاز."
+                  : "Review your subscription, then sign in with the same account on the +Nova phone or TV app."}
               </p>
               <ol>
                 <li>
@@ -99,32 +99,32 @@ export default function DashboardPage() {
                 <li>
                   <b>02</b>
                   {isArabic
-                    ? "انسخ MAC ومفتاح الجهاز"
-                    : "Copy the MAC and device key"}
+                    ? "افتح تطبيق +Nova"
+                    : "Open the +Nova app"}
                 </li>
                 <li>
                   <b>03</b>
                   {isArabic
-                    ? "أكمل التفعيل من حسابك"
-                    : "Complete activation from your account"}
+                    ? "سجّل الدخول بالحساب نفسه"
+                    : "Sign in with the same account"}
                 </li>
               </ol>
             </div>
             <div className="activation-code-card">
               <div className="activation-tv">
-                <span>CRYSTAL STREAM</span>
+                <span>+Nova</span>
                 <SolarIcon name="tv-bold" size={44} />
                 <p>
                   {isArabic
-                    ? "جهاز بانتظار التفعيل"
-                    : "Device awaiting activation"}
+                    ? "جهاز جاهز لتسجيل الدخول"
+                    : "Device ready for sign-in"}
                 </p>
                 <strong>02:AB:CD:EF</strong>
                 <small>CS-1234-ABCD</small>
               </div>
               <Link className="member-gold-button" href="/manage-playlist">
                 <SolarIcon name="key-square-2-bold" />
-                {isArabic ? "تفعيل الآن" : "Activate now"}
+                {isArabic ? "إدارة الأجهزة" : "Manage devices"}
               </Link>
             </div>
           </section>
@@ -148,8 +148,8 @@ export default function DashboardPage() {
               </h2>
               <p>
                 {isArabic
-                  ? "حمّل تطبيق Crystal Stream على جهازك المفضّل وسجّل دخولك بحسابك."
-                  : "Download Crystal Stream on your preferred device and sign in with your account."}
+                  ? "حمّل تطبيق +Nova على جهازك المفضّل وسجّل دخولك بحسابك."
+                  : "Download +Nova on your preferred device and sign in with your account."}
               </p>
             </div>
             <div className="download-preview-grid">

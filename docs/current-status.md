@@ -1,4 +1,4 @@
-# Crystal Stream — current project status
+# +Nova — current project status
 
 Last reviewed: 2026-08-21
 Branch: `codex/hosted-activation-rotation`
@@ -11,7 +11,7 @@ playback; not production-ready and not published to the stores.
 ### Web platform
 
 - Next.js web app in `apps/web`, with Arabic-first customer UI and English-ready page structure.
-- Main browser experience is the Crystal Stream branded template in `apps/web/public/crystal-stream.html`.
+- Main browser experience is the +Nova branded template in `apps/web/public/crystal-stream.html`.
 - Current sections include home, downloads, Manage Playlist/device activation, support, legal/terms, contact, and subscription call-to-actions.
 - Manage Playlist now means device activation: the customer enters the Virtual MAC and Device Key shown by the app. Local development calls `http://localhost:3002`; hosted staging calls `https://crystal-stream-staging-api.vercel.app`.
 - `/mobile-preview` embeds `crystal-stream-mobile.html` so the mobile flow can be reviewed in a browser without building an APK.
@@ -24,7 +24,7 @@ playback; not production-ready and not published to the stores.
 - The prototype UI is Arabic-first and accepts Xtream (`username/password/host`) and M3U/direct URL input through native-only provider calls. Valid catalogs are normalized into separate Live TV, Movies, and Series indexes with searchable package browsing, category paging, quality badges, persistent provider-scoped favorites/resume state, and native Media3 playback with audio/subtitle/aspect controls.
 - A “subscribe now”/website route is present conceptually so a user without a subscription can purchase on the web.
 - `DeviceIdentityProvider` derives a stable locally-administered virtual MAC and device key from the Android installation identifier. It is designed to remain stable for the same app installation and is covered by unit tests.
-- `MainActivity` supports two independent paths: managed Crystal Stream activation/session polling and personal direct-provider playback. Personal Xtream/M3U use does not require a website purchase or device activation, and personal credentials are not sent to the Crystal Stream API or persisted by the app.
+- `MainActivity` supports two independent paths: managed +Nova activation/session polling and personal direct-provider playback. Personal Xtream/M3U use does not require a website purchase or device activation, and personal credentials are not sent to the +Nova API or persisted by the app.
 - Android 15 emulator testing was completed against two real Xtream hosts. Catalog loading, far-end category paging, series episode retrieval, and native live/VOD/episode playback are implemented. The emulator's goldfish codec/GPU path is not a valid release-performance target; real ARM hardware testing remains required.
 - The Android TV module now has a native Compose for TV flow: device bootstrap/activation identity, Xtream and direct-M3U preview, managed catalog refresh/heartbeat, package-scoped Live TV/Movies/Series browsing, series episode resolution, Settings/provider switching, focusable remote navigation, and a shared Media3 player screen. The TV debug APK compiles and assembles, and its initial focus plus Down/Right/Select navigation were verified on an Android 16 1080p Leanback AVD. Physical-TV remote and long-playback QA remain required.
 
@@ -70,7 +70,7 @@ playback; not production-ready and not published to the stores.
 - Demo auth must be removed/disabled in every production environment; current local endpoints are not an internet-facing security boundary.
 - Xtream API integration (auth, live/VOD/series categories and streams), bounded M3U parsing, direct-URL validation, catalog caching, provider paging, bounded authenticated title/metadata search, short EPG, provider fallback behavior, and circuit breaking are implemented. Standard-M3U XMLTV guide ingestion remains pending because an M3U playlist does not always include an EPG source.
 - Media3/ExoPlayer playback, buffering/error handling, series episode retrieval, embedded audio/subtitle selection, aspect modes, favorites, and resume progress are implemented in the Android client. Managed activation, catalog loading, and smooth playback now pass on a real phone; the updated APK still needs a hardware rotation/reinstall retest plus longer stability testing. TV remote focus and playback pass emulator interaction but still need physical-TV QA. Short-EPG content validation also remains pending.
-- The mobile catalog is no longer static when a personal playlist or managed catalog is available; static rows remain only as an offline/empty fallback. Personal IPTV is direct from Android and deliberately bypasses Crystal Stream purchasing/activation; the debug APK allows HTTP providers, while release builds currently require HTTPS.
+- The mobile catalog is no longer static when a personal playlist or managed catalog is available; static rows remain only as an offline/empty fallback. Personal IPTV is direct from Android and deliberately bypasses +Nova purchasing/activation; the debug APK allows HTTP providers, while release builds currently require HTTPS.
 - A Stripe sandbox checkout, signed/idempotent webhook, authenticated return recovery, and one-time staging fulfillment path are implemented for QA. Production payment-provider selection, live checkout, refunds, chargebacks, reconciliation, durable worker/replay operations, and WhatsApp/email delivery remain pending.
 - Admin dashboard and protected admin workflows for importing, validating, assigning, revoking, and auditing IPTV inventory are pending.
 - Basic Redis-backed activation, bootstrap, player-session, and heartbeat rate limits are implemented with hashed subjects. Durable abuse history, adaptive lockouts, CSRF/CORS review, request validation hardening, complete audit coverage, secret rotation, HTTPS/HSTS, monitoring, backups, disaster recovery, and load testing for 10,000+ concurrent viewers are pending. Provider URL checks reject private/loopback/link-local targets by default; an outbound firewall is still required to cover DNS rebinding and deployment-level egress policy.

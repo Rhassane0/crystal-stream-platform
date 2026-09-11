@@ -21,7 +21,7 @@ const copy = {
         مشغّل محتواك.<em>بسرعتك. بأدواتك.</em>
       </>
     ),
-    lead: "Crystal Stream هو مشغّل وسائط احترافي لقوائمك الشخصية والمرخّصة. نظّم قنواتك، تابع دليل البرامج وشاهد على شاشتك المفضلة — من دون أن نبيع أو نستضيف أي محتوى.",
+    lead: "+Nova هو مشغّل وسائط احترافي لقوائمك الشخصية والمرخّصة. نظّم قنواتك، تابع دليل البرامج وشاهد على شاشتك المفضلة — من دون أن نبيع أو نستضيف أي محتوى.",
     download: "حمّل المشغّل",
     account: "لدي حساب",
     privacy: "قائمتك تبقى لك. لا نعرض أي مكتبة محتوى على الصفحة العامة.",
@@ -88,7 +88,7 @@ const copy = {
         Your content.<em>Your speed. Your tools.</em>
       </>
     ),
-    lead: "Crystal Stream is a professional media player for your personal, licensed playlists. Organize channels, follow the programme guide, and watch on your preferred screen—we do not sell or host content.",
+    lead: "+Nova is a professional media player for your personal, licensed playlists. Organize channels, follow the programme guide, and watch on your preferred screen—we do not sell or host content.",
     download: "Download the player",
     account: "I have an account",
     privacy:
@@ -163,7 +163,7 @@ function Brand() {
     <span className="player-brand">
       <Image src="/brand-logo.png" alt="" width={46} height={46} priority />
       <span>
-        CRYSTAL<small>PLAYER</small>
+        +Nova<small>PLAYER</small>
       </span>
     </span>
   );
@@ -330,7 +330,7 @@ export function PublicHome() {
         ))}
       </div>
       <header className="player-nav">
-        <Link href="/" aria-label="Crystal Player">
+        <Link href="/" aria-label="+Nova Player">
           <Brand />
         </Link>
         <nav
@@ -409,7 +409,7 @@ export function PublicHome() {
           <h1>{text.title}</h1>
           <p>
             {language === "ar"
-              ? "Crystal Player مشغل وسائط سريع وآمن يدعم قوائم M3U و Xtream Codes API. أضف قوائم التشغيل الخاصة بك، وشاهدها بسلاسة على الهاتف، المتصفح، والتلفاز الذكي — بجودة تصل إلى 4K."
+              ? "+Nova Player مشغل وسائط سريع وآمن يدعم قوائم M3U و Xtream Codes API. أضف قوائم التشغيل الخاصة بك، وشاهدها بسلاسة على الهاتف، المتصفح، والتلفاز الذكي — بجودة تصل إلى 4K."
               : text.lead}
           </p>
           <div className="player-hero-actions">
@@ -544,7 +544,7 @@ export function PublicHome() {
         </div>
         <div className="player-mini-screen">
           <div className="mini-glow" />
-          <span>CRYSTAL PLAYER</span>
+          <span>+Nova PLAYER</span>
           <strong>
             {language === "ar"
               ? "واجهة تضعك في التحكم"

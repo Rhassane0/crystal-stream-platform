@@ -25,7 +25,10 @@ const environmentSchema = z
       .min(100)
       .max(60000)
       .default(5000),
-    REDIS_URL: z.url().optional(),
+    REDIS_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url().optional(),
+    ),
     BACKGROUND_WORKERS_ENABLED: z.enum(['true', 'false']).default('true'),
     WORKER_ROLE: z.enum(['all', 'api', 'catalog']).default('all'),
     CATALOG_QUEUE_ENABLED: z.enum(['true', 'false']).default('true'),

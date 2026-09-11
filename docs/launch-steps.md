@@ -1,4 +1,4 @@
-# Crystal Stream staging launch steps
+# +Nova staging launch steps
 
 Use these steps to test the hosted staging system. Docker, local Supabase, the
 Nest API, and the Next.js development server do not need to be running.

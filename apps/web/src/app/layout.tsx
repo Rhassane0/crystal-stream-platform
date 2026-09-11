@@ -15,24 +15,28 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+  title: "+Nova — مشغّل الوسائط الاحترافي",
+  icons: {
+    icon: "/brand-logo.png",
+    apple: "/brand-logo.png",
+  },
   description:
     "مشغّل وسائط لقوائمك الشخصية والمرخّصة مع تطبيقات للهاتف والتلفاز وإدارة آمنة للأجهزة.",
   openGraph: {
-    title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+    title: "+Nova — مشغّل الوسائط الاحترافي",
     description: "مشغّل وسائط لقوائمك الشخصية والمرخّصة عبر الهاتف والتلفاز.",
     images: [
       {
         url: "/brand-logo.png",
         width: 512,
         height: 512,
-        alt: "Crystal Stream",
+        alt: "+Nova",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Crystal Stream — مشغّل الوسائط الاحترافي",
+    title: "+Nova — مشغّل الوسائط الاحترافي",
     description: "مشغّل وسائط لقوائمك الشخصية والمرخّصة عبر الهاتف والتلفاز.",
     images: ["/brand-logo.png"],
   },

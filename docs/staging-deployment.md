@@ -1,4 +1,4 @@
-# Crystal Stream staging deployment
+# +Nova staging deployment
 
 This runbook deploys two separate Vercel projects from the monorepo:
 
@@ -30,7 +30,7 @@ For a later production launch, either move workers into durable queue/cron consu
 - Never expose `DATABASE_URL`, Supabase secret keys, Redis credentials, encryption keys, or IPTV credentials through `NEXT_PUBLIC_*` variables.
 - The temporary remote IPTV preview key is embedded only in a debug APK. Rotate or delete it immediately after testing.
 - Keep `IPTV_REMOTE_PREVIEW_ENABLED=false` for release builds and production customer traffic.
-- The staging website sends `X-Robots-Tag: noindex, nofollow, noarchive`, publishes a blocking `robots.txt`, and uses only local Crystal Stream artwork.
+- The staging website sends `X-Robots-Tag: noindex, nofollow, noarchive`, publishes a blocking `robots.txt`, and uses only local +Nova artwork.
 - Use only IPTV sources and artwork that the operator owns or is licensed to test.
 
 ## 1. Connect the correct Vercel account

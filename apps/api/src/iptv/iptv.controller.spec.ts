@@ -52,6 +52,14 @@ describe('IptvController debug preview', () => {
       xtream as never,
       m3u as never,
       { record: jest.fn() } as never,
+      {
+        getRails: jest.fn().mockResolvedValue({
+          trending: [],
+          latest: [],
+          recommended: [],
+        }),
+        record: jest.fn(),
+      } as never,
     );
   });
 

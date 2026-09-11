@@ -8,7 +8,7 @@ const androidDownloadBaseUrl =
 
 const downloadsCopy = {
   ar: {
-    badge: "CRYSTAL PLAYER — تحميل مباشر وآمن",
+    badge: "+Nova PLAYER — تحميل مباشر وآمن",
     title: "حمّل تطبيق",
     description: "اختر نسخة جهازك — التحميل مباشر من سيرفراتنا الرسمية، بلا متجرات وبلا تتبع.",
     mobileDescription: "هاتف • تابلت — Android 7+",
@@ -22,7 +22,7 @@ const downloadsCopy = {
     automaticUpdates: "تحديث تلقائي داخل التطبيق",
   },
   en: {
-    badge: "CRYSTAL PLAYER — DIRECT & SECURE DOWNLOAD",
+    badge: "+Nova PLAYER — DIRECT & SECURE DOWNLOAD",
     title: "Download the app",
     description: "Choose your device edition — download directly from our official servers, with no stores and no tracking.",
     mobileDescription: "Phone • Tablet — Android 7+",
@@ -191,7 +191,7 @@ export default function DownloadsPage() {
         <h1 className="disp">
           {copy.title}
           <br />
-          <span>Crystal Stream</span>
+          <span>+Nova</span>
         </h1>
         <p className="disp">
           {copy.description}

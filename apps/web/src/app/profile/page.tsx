@@ -264,7 +264,7 @@ export default function DashboardPage() {
 
   const profileName =
     dashboard?.profile.display_name ||
-    (isArabic ? "حساب Crystal Stream" : "Crystal Stream account");
+    (isArabic ? "حساب +Nova" : "+Nova account");
   const profileInitial = (
     dashboard?.profile.display_name ||
     dashboard?.profile.email ||
@@ -314,7 +314,7 @@ export default function DashboardPage() {
               <div className="profile-avatar">{profileInitial}</div>
               <div className="profile-identity">
                 <span>
-                  {isArabic ? "عضو Crystal Stream" : "Crystal Stream member"}
+                  {isArabic ? "عضو +Nova" : "+Nova member"}
                 </span>
                 <h1>{profileName}</h1>
                 <p>{dashboard.profile.email}</p>
@@ -474,16 +474,16 @@ export default function DashboardPage() {
               <div>
                 <small>{isArabic ? "ميزة الحساب" : "Account feature"}</small>
                 <h2>
-                  {isArabic ? "تفعيل جهاز جديد" : "Activate a new device"}
+                  {isArabic ? "تسجيل جهاز جديد" : "Register a new device"}
                 </h2>
                 <p>
                   {isArabic
-                    ? "بعد التأكد من اشتراكك، أدخل عنوان MAC ومفتاح الجهاز الظاهرين في تطبيق Crystal Stream."
-                    : "After checking your subscription, enter the MAC address and device key shown in the Crystal Stream app."}
+                    ? "بعد التأكد من اشتراكك، سجّل الدخول بالحساب نفسه في تطبيق +Nova على الهاتف أو التلفاز."
+                    : "After checking your subscription, sign in with the same account in the +Nova phone or TV app."}
                 </p>
               </div>
               <Link className="gold-button large" href="/manage-playlist">
-                {isArabic ? "انتقل إلى التفعيل" : "Go to activation"}
+                {isArabic ? "إدارة الأجهزة" : "Manage devices"}
               </Link>
             </section>
 

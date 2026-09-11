@@ -21,7 +21,10 @@ describe('SupabaseAuthService', () => {
   }
 
   async function createToken(audience: string = 'authenticated') {
-    return new SignJWT({ email: 'customer@example.test', role: 'authenticated' })
+    return new SignJWT({
+      email: 'customer@example.test',
+      role: 'authenticated',
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuer(issuer)
       .setAudience(audience)
@@ -32,7 +35,9 @@ describe('SupabaseAuthService', () => {
   }
 
   it('accepts a valid Supabase customer access token', async () => {
-    await expect(createService().verifyAccessToken(await createToken())).resolves.toEqual({
+    await expect(
+      createService().verifyAccessToken(await createToken()),
+    ).resolves.toEqual({
       id: userId,
       email: 'customer@example.test',
       role: 'authenticated',

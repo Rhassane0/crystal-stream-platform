@@ -1,6 +1,6 @@
-# Crystal Stream runbook
+# +Nova runbook
 
-This is the complete local workflow for the Crystal Stream platform on Windows. It is intentionally split into a no-Docker UI preview, the full JavaScript/Supabase stack, and Android clients. Use only IPTV sources that you own or are licensed to test; never paste provider credentials into Git, screenshots, issue trackers, or chat logs.
+This is the complete local workflow for the +Nova platform on Windows. It is intentionally split into a no-Docker UI preview, the full JavaScript/Supabase stack, and Android clients. Use only IPTV sources that you own or are licensed to test; never paste provider credentials into Git, screenshots, issue trackers, or chat logs.
 
 ## 1. Prerequisites
 

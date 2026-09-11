@@ -6,8 +6,8 @@
 
     <application
         android:allowBackup="false"
-        android:banner="@drawable/tv_banner"
-        android:icon="@drawable/tv_icon"
+        android:banner="@drawable/nova_tv_banner"
+        android:icon="@drawable/nova_tv_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.MediaPlayer.TV"

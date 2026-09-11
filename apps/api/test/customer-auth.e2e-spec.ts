@@ -28,12 +28,14 @@ describe('customer authorization (e2e)', () => {
         ConfigModule.forRoot({
           isGlobal: true,
           ignoreEnvFile: true,
-          load: [() => ({
-            NODE_ENV: 'test',
-            SUPABASE_URL: 'http://127.0.0.1:54321',
-            SUPABASE_JWT_SECRET: secret,
-            ALLOW_DEMO_AUTH: 'false',
-          })],
+          load: [
+            () => ({
+              NODE_ENV: 'test',
+              SUPABASE_URL: 'http://127.0.0.1:54321',
+              SUPABASE_JWT_SECRET: secret,
+              ALLOW_DEMO_AUTH: 'false',
+            }),
+          ],
         }),
         AuthModule,
       ],
@@ -41,7 +43,9 @@ describe('customer authorization (e2e)', () => {
       providers: [{ provide: CustomersService, useValue: { getDashboard } }],
     }).compile();
 
-    app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    app = module.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter(),
+    );
     app.setGlobalPrefix('v1');
     await app.init();
     await app.getHttpAdapter().getInstance().ready();

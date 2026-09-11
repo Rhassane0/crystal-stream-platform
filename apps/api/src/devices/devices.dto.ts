@@ -45,3 +45,19 @@ export class ActivateDeviceDto extends DeviceCredentialsDto {
   @IsUUID()
   subscriptionId?: string;
 }
+
+export class MobileSessionDto extends BootstrapDeviceDto {
+  @IsOptional()
+  @IsUUID()
+  subscriptionId?: string;
+}
+
+export class RefreshMobileSessionDto {
+  @IsString()
+  @Length(32, 256)
+  refreshToken!: string;
+
+  @IsString()
+  @Length(8, 256)
+  installationId!: string;
+}

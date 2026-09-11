@@ -3,7 +3,7 @@ export default function MobilePreviewPage() {
     <iframe
       className="crystal-template-frame"
       src="/crystal-stream-mobile.html"
-      title="Crystal Stream mobile preview"
+      title="+Nova mobile preview"
       allow="autoplay; fullscreen; picture-in-picture"
     />
   );

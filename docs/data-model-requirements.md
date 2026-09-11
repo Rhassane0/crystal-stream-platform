@@ -1,11 +1,11 @@
-# Crystal Stream data model requirements
+# +Nova data model requirements
 
 Status: accepted product scope. The hosted staging schema implements the foundation; items marked partial or missing require later migrations and application work before production.
 
 ## Security and ownership rules
 
-- Supabase Auth owns website identities and password hashes. Crystal Stream must never store a user's plaintext password or a second password hash.
-- Mobile and TV playback clients do not require a customer login. They authenticate with a generated installation identity, displayed Virtual MAC, secret Device Key, and short-lived revocable player session.
+- Supabase Auth owns website identities and password hashes. +Nova must never store a user's plaintext password or a second password hash.
+- Mobile and TV playback clients use Supabase account login, silently bind a generated installation identity, and receive short-lived revocable player sessions backed by rotating long-lived refresh tokens. Virtual MAC/Device Key endpoints remain only for temporary legacy-client compatibility.
 - A Virtual MAC is a display/lookup identifier, not proof of possession. Store the Device Key and installation identifier only as hashes.
 - Xtream passwords and credential-bearing M3U/direct URLs must be recoverable by the server, so store them with authenticated encryption. Keep encryption keys outside Postgres, client apps, logs, and Git.
 - Browser/mobile roles receive no direct access to `app_private`; the API enforces ownership and business rules.
@@ -28,6 +28,7 @@ Status: accepted product scope. The hosted staging schema implements the foundat
 | Playlist sources | Encrypted `playlists`; managed credential relation exists | Decide production policy for bring-your-own Xtream/M3U and explicit cloud-sync consent |
 | Favorites/settings | `playlist_preferences` JSON | Normalize favorites, hidden groups, and per-title resume progress when sync/query volume requires it |
 | Catalog operations | `catalog_sync_runs` and cache layer | Provider health history, retry state, capacity metrics, and cache invalidation; do not duplicate huge catalogs per user |
+| Discovery and recommendations | Stable `catalog_item_discovery` first-seen records plus private `content_viewing_events`; live Trending/Latest/Recommended V1 queries | Define event retention/rollups, recommendation explainability controls, and privacy/export/deletion policy before production |
 | Notifications | Encrypted `notification_outbox` | Template versions, delivery preferences, unsubscribe/consent rules, provider retention cleanup |
 | Audit/security history | Append-oriented `audit_log` | Define event taxonomy, retention period, admin viewer, export, and tamper/erasure policy |
 | Data lifecycle | Cascades cover several owner records | Document retention by record type, anonymization, account export/deletion, backups, and legal holds |

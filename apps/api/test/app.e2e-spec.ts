@@ -17,14 +17,11 @@ describe('AppController (e2e)', () => {
   });
 
   it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect({
-        name: 'iptv-platform-api',
-        status: 'ok',
-        version: '0.1.0',
-      });
+    return request(app.getHttpServer()).get('/').expect(200).expect({
+      name: 'iptv-platform-api',
+      status: 'ok',
+      version: '0.1.0',
+    });
   });
 
   afterEach(async () => {

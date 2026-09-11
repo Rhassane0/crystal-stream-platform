@@ -267,4 +267,56 @@ describe('DevicesService', () => {
       status: 429,
     });
   });
+
+  it('registers a hidden installation during authenticated mobile login and rejects overflow', async () => {
+    const first = await service.openMobileSession(userId, {
+      installationId: 'ott-mobile-installation-first',
+      platform: 'android',
+      name: 'Customer phone',
+    });
+    expect(first).toMatchObject({
+      status: 'active',
+      sourceType: 'xtream',
+    });
+    expect(first.accessToken).toHaveLength(43);
+    expect(first.refreshToken).toHaveLength(43);
+
+    const repeated = await service.openMobileSession(userId, {
+      installationId: 'ott-mobile-installation-first',
+      platform: 'android',
+      name: 'Renamed customer phone',
+    });
+    expect(repeated.deviceId).toBe(first.deviceId);
+
+    await expect(
+      service.openMobileSession(userId, {
+        installationId: 'ott-mobile-installation-second',
+        platform: 'android',
+        name: 'Second phone',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DEVICE_LIMIT_REACHED' }),
+      status: 409,
+    });
+  });
+
+  it('rotates an authenticated mobile player refresh token', async () => {
+    const first = await service.openMobileSession(userId, {
+      installationId: 'ott-refresh-installation',
+      platform: 'android',
+      name: 'Refresh phone',
+    });
+    const refreshed = await service.refreshMobileSession(userId, {
+      installationId: 'ott-refresh-installation',
+      refreshToken: first.refreshToken,
+    });
+    expect(refreshed.accessToken).not.toBe(first.accessToken);
+    expect(refreshed.refreshToken).not.toBe(first.refreshToken);
+    await expect(
+      service.refreshMobileSession(userId, {
+        installationId: 'ott-refresh-installation',
+        refreshToken: first.refreshToken,
+      }),
+    ).rejects.toThrow('Invalid or expired player refresh token');
+  });
 });

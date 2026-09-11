@@ -16,7 +16,7 @@ The `tv` module is a native Compose for TV client rather than a WebView wrapper.
 
 The connection-screen focus path was smoke-tested on an Android 16 1080p Leanback AVD with real D-pad key events. Physical Android TV hardware is still required for final remote, codec, and long-playback validation.
 
-The debug build defaults to `http://10.0.2.2:3002`; pass `-PCRYSTAL_API_URL=https://your-api.example.com` for a deployed API. Release builds reject cleartext HTTP. Managed activation still requires the API/Supabase/Redis deployment and a fulfilled subscription.
+The debug build defaults to `http://10.0.2.2:3002`; pass `-PCRYSTAL_API_URL=https://your-api.example.com` for a deployed API. Release builds reject cleartext HTTP. Managed account login requires the API/Supabase/Redis deployment and a fulfilled subscription.
 
 ## Security defaults
 

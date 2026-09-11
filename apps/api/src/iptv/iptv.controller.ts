@@ -25,11 +25,13 @@ import {
   DebugIptvPreviewDto,
   IptvCatalogQueryDto,
   PerformanceSampleDto,
+  ViewingProgressDto,
 } from './iptv.dto';
 import { M3uProviderAdapter } from './m3u-provider.adapter';
 import { XtreamProviderAdapter } from './xtream-provider.adapter';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { PerformanceTelemetryService } from '../observability/performance-telemetry.service';
+import { ContentDiscoveryService } from './content-discovery.service';
 
 @Controller('device-sessions')
 export class IptvController {
@@ -43,6 +45,7 @@ export class IptvController {
     private readonly xtream: XtreamProviderAdapter,
     private readonly m3u: M3uProviderAdapter,
     private readonly performance: PerformanceTelemetryService,
+    private readonly discovery: ContentDiscoveryService,
   ) {}
 
   @Get('debug/iptv-preview')
@@ -269,6 +272,10 @@ export class IptvController {
     let catalog: CatalogSnapshot;
     try {
       catalog = await this.catalog.getCatalog(request.playerSession!);
+      catalog = {
+        ...catalog,
+        rails: await this.discovery.getRails(request.playerSession!),
+      };
       await this.performance.record(
         'home_load',
         Date.now() - started,
@@ -372,6 +379,16 @@ export class IptvController {
         platform: input.platform,
       },
     );
+    return { accepted: true } as const;
+  }
+
+  @Post('viewing/progress')
+  @UseGuards(PlayerSessionGuard)
+  async recordViewing(
+    @Req() request: PlayerAuthenticatedRequest,
+    @Body() input: ViewingProgressDto,
+  ) {
+    await this.discovery.record(request.playerSession!, input);
     return { accepted: true } as const;
   }
 

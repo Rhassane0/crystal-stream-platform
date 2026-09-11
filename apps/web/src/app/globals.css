@@ -1813,7 +1813,7 @@ footer > small {
   background: #070e1a;
 }
 
-/* Crystal Stream visual refinement: same palette, clearer hierarchy and calmer surfaces. */
+/* +Nova visual refinement: same palette, clearer hierarchy and calmer surfaces. */
 :root {
   --surface: rgba(255, 255, 255, 0.045);
   --surface-strong: rgba(255, 255, 255, 0.075);

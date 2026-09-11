@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { PoolClient } from 'pg';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { PlayerSessionStore } from '../sessions/player-session-store.service';
 import { CatalogQueueService } from '../iptv/catalog-queue.service';
@@ -22,6 +23,8 @@ import {
   ActivateDeviceDto,
   BootstrapDeviceDto,
   DeviceCredentialsDto,
+  MobileSessionDto,
+  RefreshMobileSessionDto,
 } from './devices.dto';
 
 interface DeviceRow {
@@ -61,6 +64,211 @@ export class DevicesService {
     private readonly catalogQueue: CatalogQueueService,
     private readonly performance: PerformanceTelemetryService,
   ) {}
+
+  async openMobileSession(userId: string, input: MobileSessionDto) {
+    const started = Date.now();
+    if (
+      !(await this.playerSessions.consumeRateLimit(
+        'mobile-session',
+        userId,
+        10,
+        60,
+      ))
+    ) {
+      throw new HttpException(
+        'Too many login attempts',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const identity = deriveDeviceIdentity(input.installationId);
+    const issued = await this.database.withTransaction(async (client) => {
+      await this.ensureProfile(client, userId);
+      const subscriptions = await client.query<SubscriptionRow>(
+        `select s.id, s.ends_at, p.max_devices, c.source_type
+           from app_private.subscriptions s
+           join app_private.plans p on p.id = s.plan_id
+           join app_private.orders o on o.id = s.order_id
+           join app_private.iptv_credentials c on c.id = s.credential_id
+          where s.user_id = $1 and ($2::uuid is null or s.id = $2)
+            and s.status = 'active' and s.starts_at <= now() and s.ends_at > now()
+            and o.status = 'fulfilled' and c.status in ('assigned', 'active')
+            and (c.provider_expires_at is null or c.provider_expires_at > now())
+          order by s.ends_at asc for update of s, c limit 2`,
+        [userId, input.subscriptionId ?? null],
+      );
+      if (subscriptions.rows.length === 0) {
+        throw new ConflictException({
+          code: 'SUBSCRIPTION_INACTIVE',
+          message: 'No valid paid IPTV subscription is available',
+        });
+      }
+      if (!input.subscriptionId && subscriptions.rows.length > 1) {
+        throw new ConflictException({
+          code: 'SUBSCRIPTION_SELECTION_REQUIRED',
+          message: 'Subscription selection is required',
+        });
+      }
+      const subscription = subscriptions.rows[0];
+      const deviceResult = await client.query<
+        DeviceRow & { user_id: string | null }
+      >(
+        `insert into app_private.devices
+           (user_id, platform, name, identifier_hash, app_version, os_version, claimed_at, last_seen_at)
+         values ($1, $2, $3, $4, $5, $6, now(), now())
+         on conflict (identifier_hash) do update set
+           platform = excluded.platform, name = excluded.name,
+           app_version = excluded.app_version, os_version = excluded.os_version,
+           last_seen_at = now(), updated_at = now()
+         returning id, virtual_mac, user_id`,
+        [
+          userId,
+          input.platform,
+          input.name,
+          identity.identifierHash,
+          input.appVersion ?? null,
+          input.osVersion ?? null,
+        ],
+      );
+      const device = deviceResult.rows[0];
+      if (device.user_id && device.user_id !== userId) {
+        throw new ConflictException({
+          code: 'DEVICE_OWNED_BY_ANOTHER_ACCOUNT',
+          message: 'This device is already registered to another account',
+        });
+      }
+      if (!device.user_id) {
+        await client.query(
+          `update app_private.devices set user_id = $1, claimed_at = coalesce(claimed_at, now()) where id = $2`,
+          [userId, device.id],
+        );
+      }
+      const bindings = await client.query<
+        ActiveBindingRow & {
+          name: string;
+          platform: string;
+          last_seen_at: Date | null;
+        }
+      >(
+        `select sd.id, sd.subscription_id, sd.device_id, s.user_id, sd.activated_at,
+                d.name, d.platform, d.last_seen_at
+           from app_private.subscription_devices sd
+           join app_private.subscriptions s on s.id = sd.subscription_id
+           join app_private.devices d on d.id = sd.device_id
+          where sd.revoked_at is null and (sd.subscription_id = $1 or sd.device_id = $2)
+          order by sd.activated_at, sd.id for update of sd`,
+        [subscription.id, device.id],
+      );
+      const current = bindings.rows.find(
+        (row) =>
+          row.subscription_id === subscription.id &&
+          row.device_id === device.id,
+      );
+      const onOtherSubscription = bindings.rows.find(
+        (row) =>
+          row.device_id === device.id &&
+          row.subscription_id !== subscription.id,
+      );
+      if (onOtherSubscription) {
+        throw new ConflictException({
+          code: 'DEVICE_BOUND_TO_ANOTHER_SUBSCRIPTION',
+          message: 'This device is already using another subscription',
+        });
+      }
+      const activeForSubscription = bindings.rows.filter(
+        (row) => row.subscription_id === subscription.id,
+      );
+      if (
+        !current &&
+        activeForSubscription.length >= subscription.max_devices
+      ) {
+        throw new ConflictException({
+          code: 'DEVICE_LIMIT_REACHED',
+          message: 'This subscription has reached its device limit',
+          maxDevices: subscription.max_devices,
+          devices: activeForSubscription.map((row) => ({
+            id: row.device_id,
+            name: row.name,
+            platform: row.platform,
+            lastSeenAt: row.last_seen_at,
+          })),
+        });
+      }
+      const bindingId = current
+        ? (
+            await client.query<{ id: string }>(
+              `update app_private.subscription_devices set last_verified_at = now() where id = $1 returning id`,
+              [current.id],
+            )
+          ).rows[0].id
+        : (
+            await client.query<{ id: string }>(
+              `insert into app_private.subscription_devices (subscription_id, device_id, activated_by_user_id) values ($1, $2, $3) returning id`,
+              [subscription.id, device.id, userId],
+            )
+          ).rows[0].id;
+      return this.rotateMobileTokens(
+        client,
+        bindingId,
+        userId,
+        device.id,
+        subscription,
+      );
+    });
+    await this.activateAndQueue(issued);
+    await this.performance.record('login', Date.now() - started, 'success');
+    return this.mobileSessionResponse(issued);
+  }
+
+  async refreshMobileSession(userId: string, input: RefreshMobileSessionDto) {
+    const refreshHash = this.hashOpaqueToken(input.refreshToken);
+    const identifierHash = deriveDeviceIdentity(
+      input.installationId,
+    ).identifierHash;
+    const issued = await this.database.withTransaction(async (client) => {
+      const result = await client.query<
+        BindingRow & { session_id: string; refresh_token_family_id: string }
+      >(
+        `select sd.id, sd.subscription_id, sd.device_id, s.user_id, s.ends_at, c.source_type,
+                ds.id as session_id, ds.refresh_token_family_id
+           from app_private.device_sessions ds
+           join app_private.subscription_devices sd on sd.id = ds.subscription_device_id
+           join app_private.devices d on d.id = sd.device_id
+           join app_private.subscriptions s on s.id = sd.subscription_id
+           join app_private.orders o on o.id = s.order_id
+           join app_private.iptv_credentials c on c.id = s.credential_id
+          where ds.refresh_token_hash = $1 and d.identifier_hash = $2 and s.user_id = $3
+            and ds.revoked_at is null and ds.refresh_expires_at > now()
+            and sd.revoked_at is null and s.status = 'active' and s.ends_at > now()
+            and o.status = 'fulfilled' and c.status in ('assigned', 'active')
+          for update of ds, sd, s, c`,
+        [refreshHash, identifierHash, userId],
+      );
+      const current = result.rows[0];
+      if (!current)
+        throw new UnauthorizedException(
+          'Invalid or expired player refresh token',
+        );
+      await client.query(
+        `update app_private.device_sessions set revoked_at = now(), revoke_reason = 'refresh_rotated', last_refreshed_at = now() where id = $1`,
+        [current.session_id],
+      );
+      return this.rotateMobileTokens(
+        client,
+        current.id,
+        userId,
+        current.device_id,
+        {
+          id: current.subscription_id,
+          ends_at: current.ends_at,
+          max_devices: 1,
+          source_type: current.source_type,
+        },
+        current.refresh_token_family_id,
+      );
+    });
+    await this.activateAndQueue(issued);
+    return this.mobileSessionResponse(issued);
+  }
 
   async bootstrap(input: BootstrapDeviceDto) {
     if (
@@ -363,6 +571,95 @@ export class DevicesService {
       subscriptionId: issued.subscriptionId,
       sourceType: issued.sourceType,
     };
+  }
+
+  private async rotateMobileTokens(
+    client: PoolClient,
+    bindingId: string,
+    accountId: string,
+    deviceId: string,
+    subscription: SubscriptionRow,
+    familyId: string = randomUUID(),
+  ) {
+    await client.query(
+      `update app_private.device_sessions
+          set revoked_at = now(), revoke_reason = 'session_rotated'
+        where subscription_device_id = $1 and revoked_at is null`,
+      [bindingId],
+    );
+    const access = generateSessionToken();
+    const refresh = generateSessionToken();
+    const session = await client.query<{
+      expires_at: Date;
+      refresh_expires_at: Date;
+    }>(
+      `insert into app_private.device_sessions (
+         subscription_device_id, token_hash, expires_at,
+         refresh_token_hash, refresh_token_family_id, refresh_expires_at
+       ) values (
+         $1, $2, least($3::timestamptz, now() + interval '15 minutes'),
+         $4, $5, least($3::timestamptz, now() + interval '90 days')
+       ) returning expires_at, refresh_expires_at`,
+      [bindingId, access.hash, subscription.ends_at, refresh.hash, familyId],
+    );
+    return {
+      status: 'active' as const,
+      accessToken: access.raw,
+      refreshToken: refresh.raw,
+      expiresAt: session.rows[0].expires_at,
+      refreshExpiresAt: session.rows[0].refresh_expires_at,
+      accountId,
+      deviceId,
+      subscriptionId: subscription.id,
+      sourceType: subscription.source_type,
+    };
+  }
+
+  private async activateAndQueue(issued: {
+    accessToken: string;
+    accountId: string;
+    deviceId: string;
+    subscriptionId: string;
+    expiresAt: Date;
+  }) {
+    await this.playerSessions.activate(issued.accessToken, {
+      accountId: issued.accountId,
+      deviceId: issued.deviceId,
+      subscriptionId: issued.subscriptionId,
+      expiresAt: issued.expiresAt,
+    });
+    await this.catalogQueue.enqueue({
+      accountId: issued.accountId,
+      deviceId: issued.deviceId,
+      subscriptionId: issued.subscriptionId,
+      expiresAt: issued.expiresAt,
+    });
+  }
+
+  private mobileSessionResponse(issued: {
+    status: 'active';
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: Date;
+    refreshExpiresAt: Date;
+    deviceId: string;
+    subscriptionId: string;
+    sourceType: 'xtream' | 'm3u' | 'direct_url';
+  }) {
+    return {
+      status: issued.status,
+      accessToken: issued.accessToken,
+      refreshToken: issued.refreshToken,
+      expiresAt: issued.expiresAt,
+      refreshExpiresAt: issued.refreshExpiresAt,
+      deviceId: issued.deviceId,
+      subscriptionId: issued.subscriptionId,
+      sourceType: issued.sourceType,
+    };
+  }
+
+  private hashOpaqueToken(rawToken: string): Buffer {
+    return createHash('sha256').update(rawToken, 'utf8').digest();
   }
 
   private ensureProfile(client: PoolClient, userId: string): Promise<unknown> {

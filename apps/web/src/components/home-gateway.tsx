@@ -41,7 +41,7 @@ export function HomeGateway() {
     return (
       <main className="home-session-loader" aria-label="Checking your account">
         <span />
-        <strong>CRYSTAL</strong>
+        <strong>+Nova</strong>
         <small>STREAM</small>
       </main>
     );

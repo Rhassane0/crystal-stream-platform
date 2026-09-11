@@ -16,7 +16,8 @@ describe('AuditLogService', () => {
         itemCount: 10,
         password: 'must-not-persist',
         nested: { accessToken: 'also-secret', status: 'ok' },
-        providerUrl: 'https://provider.example/get.php?username=user&password=secret',
+        providerUrl:
+          'https://provider.example/get.php?username=user&password=secret',
         apiValue: 'sk_test_should_not_persist',
       },
     });

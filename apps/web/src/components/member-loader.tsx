@@ -17,7 +17,7 @@ export function MemberLoader({ onComplete }: { onComplete: () => void }) {
     <div
       className="crystal-loader"
       role="status"
-      aria-label="Loading Crystal Stream"
+      aria-label="Loading +Nova"
     >
       <div className="loader-stars" aria-hidden>
         {Array.from({ length: 28 }, (_, index) => (
@@ -44,7 +44,7 @@ export function MemberLoader({ onComplete }: { onComplete: () => void }) {
             <span className="loader-core" />
             <Image
               src="/brand-logo.png"
-              alt="Crystal Stream"
+              alt="+Nova"
               width={112}
               height={112}
               priority
@@ -57,7 +57,7 @@ export function MemberLoader({ onComplete }: { onComplete: () => void }) {
         <div className="loader-flare" />
       </div>
       <div className="loader-word" aria-hidden>
-        {"CRYSTAL".split("").map((letter, index) => (
+        {"+NOVA".split("").map((letter, index) => (
           <span
             style={{ animationDelay: `${1 + index * 0.08}s` }}
             key={`${letter}-${index}`}
@@ -66,7 +66,7 @@ export function MemberLoader({ onComplete }: { onComplete: () => void }) {
           </span>
         ))}
       </div>
-      <div className="loader-stream">STREAM</div>
+      <div className="loader-stream">ENTERTAINMENT</div>
       <div className="loader-tag">حيث تلتقي السينما بالنقاء</div>
       <div className="loader-track">
         <span />

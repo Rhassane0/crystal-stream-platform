@@ -27,17 +27,18 @@ export class ResendEmailService {
   }
 
   async sendSubscriptionActivated(message: SubscriptionEmail): Promise<string> {
-    if (!this.client) throw new ServiceUnavailableException('Email provider is disabled');
+    if (!this.client)
+      throw new ServiceUnavailableException('Email provider is disabled');
     const { data, error } = await this.client.emails.send({
-      from: `Crystal Stream <${this.from}>`,
+      from: `+Nova <${this.from}>`,
       to: [message.to],
-      subject: 'Your Crystal Stream subscription is active',
+      subject: 'Your +Nova subscription is active',
       text: [
         'Your payment was verified and your subscription is active.',
         `Starts: ${message.startsAt.toISOString()}`,
         `Renews/expires: ${message.endsAt.toISOString()}`,
         `Activation code: ${message.redemptionCode}`,
-        'Open Crystal Stream on your device, copy its Virtual MAC and Device Key, then activate it from Manage Playlist on the website.',
+        'Sign in to +Nova on your phone or TV with your account email and password. The device is registered automatically.',
       ].join('\n\n'),
     });
     if (error || !data?.id) {

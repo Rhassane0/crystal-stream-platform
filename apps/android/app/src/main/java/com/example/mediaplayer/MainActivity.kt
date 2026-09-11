@@ -57,12 +57,14 @@ import com.example.mediaplayer.device.DeviceIdentity
 import com.example.mediaplayer.device.DeviceIdentityProvider
 import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.DeviceSessionRequest
+import com.mediaplayer.core.model.MobileSessionRequest
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.ChannelEpg
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PerformanceSample
+import com.mediaplayer.core.model.ViewingProgress
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
@@ -86,6 +88,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
   private val playerProgressUpdater = object : Runnable {
     override fun run() {
       updatePlayerProgressUi()
+      updateViewingHeartbeat()
       if (::playerView.isInitialized && playerView.visibility == View.VISIBLE) {
         mainHandler.postDelayed(this, 500L)
       }
@@ -133,10 +137,15 @@ class MainActivity : ComponentActivity() {
   @Volatile private var currentLibraryScope: String = "default"
   private var currentPlaybackId: String? = null
   private var currentPlaybackKind: String? = null
+  private var currentDiscoveryId: String? = null
+  private var currentDiscoveryKind: String? = null
   private var currentPlaybackTitle: String? = null
   private var currentPlaybackUrl: String? = null
   private var playbackRequestedAtElapsed = 0L
   private var playbackStartupReported = false
+  private var viewingStartedReported = false
+  private var viewingWatchMillis = 0L
+  private var viewingLastTickElapsed = 0L
   private var playerResizeModeIndex = 1
   private var appLanguage = "ar"
   private val playerPreferences by lazy {
@@ -183,6 +192,7 @@ class MainActivity : ComponentActivity() {
           updatePlayerProgressUi()
         }
         if (playbackState == Player.STATE_ENDED) {
+          reportCurrentViewing(force = true, completed = true)
           clearCurrentProgress()
         }
         if (playbackState == Player.STATE_READY && !playbackStartupReported && playbackRequestedAtElapsed > 0L) {
@@ -206,6 +216,8 @@ class MainActivity : ComponentActivity() {
           }
           updatePlayerProgressUi()
           updatePictureInPictureParams()
+          viewingLastTickElapsed = SystemClock.elapsedRealtime()
+          if (isPlaying && !viewingStartedReported) reportCurrentViewing(force = true, started = true)
         }
       }
 
@@ -616,25 +628,11 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun registerDevice(installationId: String) {
-    networkExecutor.execute {
-      try {
-        api.bootstrapDevice(
-          DeviceBootstrapRequest(
-            installationId = installationId,
-            platform = "android",
-            name = Build.MODEL.ifBlank { "Android device" },
-            appVersion = packageManager.getPackageInfo(packageName, 0).versionName,
-            osVersion = Build.VERSION.RELEASE,
-          ),
-        )
-        showActivationState("waiting")
-      } catch (_: Exception) {
-        showActivationState("offline")
-        mainHandler.postDelayed(
-          { if (!networkExecutor.isShutdown) registerDevice(installationId) },
-          10_000,
-        )
-      }
+    if (sessionStore.load() == null) {
+      showActivationState("waiting")
+      showSignIn(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+    } else {
+      resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
     }
   }
 
@@ -643,11 +641,38 @@ class MainActivity : ComponentActivity() {
     networkExecutor.execute {
       try {
         showSignedInControls(true)
-        pollForSession(virtualMac, deviceKey, generation)
+        openManagedSession(getValidAccessToken() ?: error("No customer session"), generation, virtualMac, deviceKey)
       } catch (error: Exception) {
         handleRefreshFailure(error, virtualMac, deviceKey, generation)
       }
     }
+  }
+
+  private fun openManagedSession(
+    customerAccessToken: String,
+    generation: Int,
+    virtualMac: String,
+    deviceKey: String,
+  ) {
+    val playerSession = api.openMobileSession(
+      MobileSessionRequest(
+        installationId = deviceIdentity.installationId,
+        platform = "android",
+        name = Build.MODEL.ifBlank { "Android device" },
+        appVersion = packageManager.getPackageInfo(packageName, 0).versionName,
+        osVersion = Build.VERSION.RELEASE,
+      ),
+      customerAccessToken,
+    )
+    if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
+    playerSessionToken = playerSession.accessToken
+    personalPlaylistRequest = null
+    currentLibraryScope = "subscription:${playerSession.subscriptionId}"
+    Log.i(LOG_TAG, "Authenticated managed player session issued")
+    showActivationState("active")
+    showSignedInControls(true)
+    showPlaylistLoadState("loading", localized("جارٍ تحميل مكتبتك…", "Loading your library…"))
+    loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
   }
 
   private fun pollForSession(virtualMac: String, deviceKey: String, generation: Int) {
@@ -661,7 +686,7 @@ class MainActivity : ComponentActivity() {
       Log.i(LOG_TAG, "Managed player session issued")
       showActivationState("active")
       showSignedInControls(true)
-      showPlaylistLoadState("loading", "Loading your activated playlist…")
+      showPlaylistLoadState("loading", "Loading your library…")
       loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
     } catch (error: ApiException) {
       when (error.statusCode) {
@@ -797,7 +822,16 @@ class MainActivity : ComponentActivity() {
     mainHandler.postDelayed({
       if (!networkExecutor.isShutdown && generation == sessionGeneration.get()) {
         networkExecutor.execute {
-          pollForSession(virtualMac, deviceKey, generation)
+          try {
+            openManagedSession(
+              getValidAccessToken() ?: error("No customer session"),
+              generation,
+              virtualMac,
+              deviceKey,
+            )
+          } catch (error: Exception) {
+            handleRefreshFailure(error, virtualMac, deviceKey, generation)
+          }
         }
       }
     }, delayMillis)
@@ -810,7 +844,8 @@ class MainActivity : ComponentActivity() {
         catalogPageCacheScope = currentLibraryScope
       }
     }
-    catalogItems = catalog.items.associateBy(::catalogItemKey)
+    val railItems = catalog.rails?.let { it.trending + it.latest + it.recommended }.orEmpty()
+    catalogItems = (catalog.items + railItems).associateBy(::catalogItemKey)
     showCatalogStatusPayload(catalog, "onCatalogLoaded")
   }
 
@@ -856,6 +891,14 @@ class MainActivity : ComponentActivity() {
         })
       }
     }
+    fun railItems(values: List<CatalogItem>) = JSONArray().apply {
+      values.forEach { item -> put(JSONObject().apply {
+        put("id", item.id); put("title", item.title); put("kind", item.kind)
+        put("categoryId", item.categoryId ?: JSONObject.NULL)
+        put("logoUrl", item.logoUrl ?: JSONObject.NULL)
+        put("description", item.description ?: JSONObject.NULL); put("year", item.year ?: JSONObject.NULL)
+      }) }
+    }
     val payload = JSONObject().apply {
       put("provider", catalog.provider)
       put("managed", playerSessionToken != null)
@@ -865,6 +908,11 @@ class MainActivity : ComponentActivity() {
       put("limit", catalog.limit)
       put("total", catalog.total)
       put("hasMore", catalog.hasMore)
+      catalog.rails?.let { rails -> put("rails", JSONObject().apply {
+        put("trending", railItems(rails.trending))
+        put("latest", railItems(rails.latest))
+        put("recommended", railItems(rails.recommended))
+      }) }
     }.toString()
     mainHandler.post {
       val suffix = if (search == null) "" else ",${JSONObject.quote(search)}"
@@ -896,7 +944,11 @@ class MainActivity : ComponentActivity() {
       catalogItems = emptyMap()
       episodeStreams = emptyMap()
       episodeItems = emptyMap()
-      resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+      if (sessionStore.load() == null) {
+        showSignIn(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+      } else {
+        resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+      }
     }
 
     @JavascriptInterface
@@ -1306,15 +1358,17 @@ class MainActivity : ComponentActivity() {
     saveCurrentProgress()
     currentPlaybackId = itemId
     currentPlaybackKind = item?.kind ?: "episode"
-    currentPlaybackTitle = item?.title ?: episode?.title ?: "Crystal Stream"
+    currentDiscoveryId = item?.id ?: episode?.seriesId
+    currentDiscoveryKind = item?.kind ?: episode?.let { "series" }
+    currentPlaybackTitle = item?.title ?: episode?.title ?: "+Nova"
     currentPlaybackUrl = streamUrl
-    setPlayerTitle(currentPlaybackTitle ?: "Crystal Stream")
+    setPlayerTitle(currentPlaybackTitle ?: "+Nova")
     playerGuideView.text = when {
       item?.kind == "live" -> localized("جارٍ تحميل دليل البرامج…", "Loading programme guide…")
       !episode?.description.isNullOrBlank() -> episode.description
       !item?.description.isNullOrBlank() -> item.description
       !item?.year.isNullOrBlank() -> item.year
-      else -> localized("تشغيل أصلي وآمن من Crystal Stream", "Crystal Stream secure native playback")
+      else -> localized("تشغيل أصلي وآمن من +Nova", "+Nova secure native playback")
     }
     updateFavoriteButton()
     updateTrackButtons(mediaPlayer.player.currentTracks)
@@ -1323,6 +1377,9 @@ class MainActivity : ComponentActivity() {
     val resumePosition = resumePosition(itemId, currentPlaybackKind)
     playbackRequestedAtElapsed = SystemClock.elapsedRealtime()
     playbackStartupReported = false
+    viewingStartedReported = false
+    viewingWatchMillis = 0L
+    viewingLastTickElapsed = SystemClock.elapsedRealtime()
     mediaPlayer.play(streamUrl, currentPlaybackTitle, resumePosition)
     playerView.visibility = View.VISIBLE
     playerView.keepScreenOn = true
@@ -1572,6 +1629,7 @@ class MainActivity : ComponentActivity() {
   private fun saveCurrentProgress() {
     val itemId = currentPlaybackId ?: return
     if (currentPlaybackKind == "live") return
+    reportCurrentViewing(force = true)
     val position = mediaPlayer.player.currentPosition.coerceAtLeast(0L)
     val duration = mediaPlayer.player.duration
     if (position < 15_000L || duration <= 0L || position >= duration - 15_000L) {
@@ -1583,6 +1641,31 @@ class MainActivity : ComponentActivity() {
       .putLong(progressDurationKey(itemId), duration)
       .apply()
     notifyPlaybackProgress(itemId, position, duration)
+  }
+
+  private fun updateViewingHeartbeat() {
+    val now = SystemClock.elapsedRealtime()
+    if (viewingLastTickElapsed == 0L) viewingLastTickElapsed = now
+    val elapsed = (now - viewingLastTickElapsed).coerceIn(0L, 2_000L)
+    viewingLastTickElapsed = now
+    if (mediaPlayer.player.isPlaying) viewingWatchMillis += elapsed
+    if (viewingWatchMillis >= 30_000L) reportCurrentViewing(force = false)
+  }
+
+  private fun reportCurrentViewing(force: Boolean, started: Boolean = false, completed: Boolean = false) {
+    val itemId = currentDiscoveryId ?: return
+    val kind = currentDiscoveryKind ?: return
+    if (kind !in setOf("vod", "series")) return
+    if (!force && viewingWatchMillis < 30_000L) return
+    val token = playerSessionToken ?: return
+    val seconds = (viewingWatchMillis / 1_000L).toInt().coerceIn(0, 120)
+    if (seconds == 0 && !started && !completed) return
+    viewingWatchMillis -= seconds * 1_000L
+    if (started) viewingStartedReported = true
+    val duration = mediaPlayer.player.duration.takeIf { it > 0L }
+    val sample = ViewingProgress(UUID.randomUUID().toString(), kind, itemId, started, seconds,
+      mediaPlayer.player.currentPosition.coerceAtLeast(0L), duration, completed, "android")
+    if (!networkExecutor.isShutdown) networkExecutor.execute { runCatching { api.reportViewing(token, sample) } }
   }
 
   private fun clearCurrentProgress() {
@@ -1886,7 +1969,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showSignedInControls(signedIn: Boolean) {
-    // Managed device activation has no customer-account login/logout UI.
+    // The WebView delegates managed account sign-in and sign-out to native UI.
   }
 
   private fun showSignIn(virtualMac: String, deviceKey: String, error: String? = null) {
@@ -1912,7 +1995,7 @@ class MainActivity : ComponentActivity() {
     form.addView(password)
 
     signInDialog = AlertDialog.Builder(this)
-      .setTitle("Sign in to Crystal Stream")
+      .setTitle("Sign in to +Nova")
       .setMessage(error)
       .setView(form)
       .setCancelable(false)
@@ -1943,9 +2026,14 @@ class MainActivity : ComponentActivity() {
         sessionStore.save(session.toStoredSession())
         showSignedInControls(true)
         val generation = sessionGeneration.incrementAndGet()
-        pollForSession(virtualMac, deviceKey, generation)
-      } catch (_: Exception) {
-        showSignIn(virtualMac, deviceKey, "Sign-in failed. Check your credentials and try again.")
+        openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
+      } catch (error: Exception) {
+        val message = if (error is ApiException && error.statusCode == 409) {
+          "This subscription has reached its device limit. Remove a device from your account and try again."
+        } else {
+          "Sign-in failed. Check your credentials and try again."
+        }
+        showSignIn(virtualMac, deviceKey, message)
       }
     }
   }
