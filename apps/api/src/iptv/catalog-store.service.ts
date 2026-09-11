@@ -261,12 +261,14 @@ export class CatalogStoreService {
            on d.subscription_id = i.subscription_id and d.kind = i.kind and d.item_id = i.item_id
          ${historyJoin}
          ${genreJoin}
-        where i.subscription_id = $1 and i.kind in ('vod', 'series')
+        where i.subscription_id = $1::uuid
+          and $2::uuid is not null
+          and i.kind in ('vod', 'series')
         group by i.subscription_id, i.generation_id, i.kind, i.item_id, i.title, i.category_id,
                  i.logo_url, i.description, i.release_year, i.stream_url_ciphertext, i.stream_url_iv,
                  i.stream_url_auth_tag, i.stream_url_key_version, i.ordinal, d.first_discovered_at
         order by ${ranking}
-        limit $3`,
+        limit $3::integer`,
       [subscriptionId, accountId, limit],
     );
     return result.rows.map((row) => this.mapItem(subscriptionId, row));
