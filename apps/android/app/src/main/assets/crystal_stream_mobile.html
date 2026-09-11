@@ -119,11 +119,6 @@
         .login-brand img{width:56px;height:56px;object-fit:contain;border-radius:12px;background:#121A35}
         .login-brand h1{margin:0;color:#F8F9FA;font:800 18px/1.2 'Outfit','Montserrat',system-ui,sans-serif;letter-spacing:.06em;direction:ltr}
         .login-brand p{margin:8px 0 0;color:#A0AABF;font:400 12px/1.5 'Inter',system-ui,sans-serif}
-        .login-methods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;margin-bottom:24px;border:1px solid #232D4A;border-radius:12px;background:#121A35}
-        .login-method{min-height:48px;padding:8px;border:1px solid transparent;border-radius:8px;color:#A0AABF;font:700 12px/1.25 'Inter',system-ui,sans-serif;transition:transform 150ms ease-out,background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out}
-        .login-method:active{transform:scale(.97)}
-        .login-method:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}
-        .login-method[aria-selected="true"]{border-color:#D4AF37;color:#D4AF37;background:#1A2445}
         .login-panel{padding:24px 16px;border:1px solid #232D4A;border-radius:12px;background:#121A35}
         .login-panel-head{margin-bottom:24px}
         .login-panel-head h2{margin:0;color:#F8F9FA;font:800 18px/1.35 'Outfit','Montserrat',system-ui,sans-serif}
@@ -133,25 +128,13 @@
         #login-screen .input-iptv{min-height:48px;padding:12px 16px;border:1px solid #232D4A;border-radius:8px;background:#0A1128;color:#F8F9FA;font:500 14px/1.5 'Inter',system-ui,sans-serif;transition:border-color 150ms ease-out,background-color 150ms ease-out}
         #login-screen .input-iptv:focus{border-color:#D4AF37;box-shadow:none;background:#0A1128;outline:2px solid #D4AF37;outline-offset:2px}
         #login-screen .input-iptv::placeholder{color:rgba(160,170,191,.6)}
-        .activation-identity{display:grid;gap:8px;margin-top:16px}
-        .activation-value{display:flex;min-height:56px;align-items:center;justify-content:space-between;gap:16px;padding:8px 16px;border:1px solid #232D4A;border-radius:8px;background:#0A1128;text-align:start}
-        .activation-value span:first-child{color:#A0AABF;font:600 10px/1.3 'Inter',system-ui,sans-serif}
-        .activation-value strong{overflow:hidden;color:#F8F9FA;font:700 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
-        #device-activation-status{margin:16px 0 0;color:#A0AABF;font:500 11px/1.6 'Inter',system-ui,sans-serif;text-align:center}
-        #device-activation-status[data-state="active"]{color:#4CAF7D}
-        .activation-help{margin-top:16px;border-top:1px solid #232D4A}
-        .activation-help summary{display:flex;min-height:48px;align-items:center;justify-content:space-between;gap:16px;color:#F8F9FA;font:700 12px/1.4 'Inter',system-ui,sans-serif;cursor:pointer;list-style:none}
-        .activation-help summary::-webkit-details-marker{display:none}.activation-help summary:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}
-        .activation-help summary .iconify{color:#A0AABF;transition:transform 150ms ease-out}.activation-help[open] summary .iconify{transform:rotate(180deg)}
-        .activation-steps{padding:0 0 8px;color:#A0AABF;font:400 11px/1.7 'Inter',system-ui,sans-serif}
-        .activation-steps li{display:grid;grid-template-columns:24px 1fr;align-items:start;gap:8px;margin-top:8px}
-        .activation-steps b{display:grid;width:24px;height:24px;place-items:center;border-radius:50%;background:#1A2445;color:#F8F9FA;font:700 10px/1 'Inter',system-ui,sans-serif}
+        .login-security{display:flex;align-items:center;gap:8px;margin:18px 0 0;color:#7FC99C;font:600 11px/1.5 'Inter',system-ui,sans-serif}
         #login-error{margin:16px 0 0!important;color:#E5646E!important;font:500 12px/1.5 'Inter',system-ui,sans-serif}
         .login-actions{margin-top:auto;padding-top:24px}
         #playlist-login-button{width:100%;min-height:56px;margin:0;padding:12px 16px;border-radius:12px;background:#D4AF37;color:#0A1128;font:800 15px/1.4 'Outfit','Montserrat',system-ui,sans-serif;box-shadow:none;transition:transform 150ms ease-out,background-color 150ms ease-out}
         #playlist-login-button:active{transform:scale(.97);background:#C09E2F}#playlist-login-button:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}
         #playlist-login-button:disabled{background:#121A35;color:rgba(160,170,191,.6);opacity:1}
-        .login-footer{margin:16px 0 0;color:#A0AABF;font:400 10px/1.4 'Inter',system-ui,sans-serif;text-align:center;opacity:.7}
+        .login-footer{margin:16px 0 0;color:#A0AABF;font:400 10px/1.4 'Inter',system-ui,sans-serif;text-align:center;direction:ltr;opacity:.7}
         @media(max-height:700px){.login-shell{margin:0 auto}.login-brand{margin-bottom:16px}.login-panel{padding-block:16px}.login-panel-head{margin-bottom:16px}.login-actions{margin-top:0}.login-footer{display:none}}
         html.keyboard-open #login-screen{padding-top:8px;padding-bottom:8px;scroll-padding-top:24px;scroll-padding-bottom:24px}
         html.keyboard-open .login-shell{min-height:auto;margin:0 auto}
@@ -234,49 +217,16 @@
         <div id="login-screen" class="app-screen flex flex-col overflow-y-auto">
           <div class="login-shell">
             <div class="language-switch login-language" aria-label="Language"><button type="button" data-language="ar" onclick="setAppLanguage('ar')">ع</button><button type="button" data-language="en" onclick="setAppLanguage('en')">EN</button></div>
-            <header class="login-brand"><img src="brand-logo.png" alt="شعار +Nova"><div><h1>+Nova</h1><p>اختر طريقة الدخول للبدء</p></div></header>
-            <div class="login-methods" role="tablist" aria-label="طريقة الدخول">
-                <button id="login-tab-xtream" class="login-method" type="button" role="tab" aria-selected="false" aria-controls="xtream-form" onclick="switchLoginTab('xtream')">Xtream</button>
-                <button id="login-tab-m3u" class="login-method" type="button" role="tab" aria-selected="false" aria-controls="m3u-form" onclick="switchLoginTab('m3u')">M3U</button>
-                <button id="login-tab-mac" class="login-method" type="button" role="tab" aria-selected="true" aria-controls="mac-form" onclick="switchLoginTab('mac')">حساب +Nova</button>
-            </div>
-
-            <button onclick="fillDemoCredentials()" class="hidden mb-5 text-[11px] text-cs-gold underline underline-offset-4">ملء حساب التجربة تلقائياً</button>
-
-            <!-- Xtream Form -->
-            <div id="xtream-form" class="login-panel hidden" role="tabpanel" aria-labelledby="login-tab-xtream">
-                <div class="login-panel-head"><h2>بيانات Xtream</h2><p>أدخل بيانات اشتراكك الخاص. يتم الاتصال مباشرة بمزود الخدمة.</p></div>
-                <div class="login-field"><label>اسم المستخدم</label>
-                    <input id="xtream-username" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="Username" autocomplete="username" dir="ltr">
+            <header class="login-brand"><img src="brand-logo.png" alt="شعار +Nova"><div><h1>+Nova</h1><p>مكتبتك على كل شاشاتك</p></div></header>
+            <div class="login-panel">
+                <div class="login-panel-head"><h2>مرحباً بعودتك</h2><p>سجّل الدخول بنفس حساب +Nova المستخدم على الموقع.</p></div>
+                <div class="login-field"><label for="account-email">البريد الإلكتروني</label>
+                    <input id="account-email" type="email" class="input-iptv w-full" placeholder="name@example.com" autocomplete="username" inputmode="email" dir="ltr">
                 </div>
-                <div class="login-field"><label>كلمة المرور</label>
-                    <input id="xtream-password" type="password" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="••••••••" dir="ltr">
+                <div class="login-field"><label for="account-password">كلمة المرور</label>
+                    <input id="account-password" type="password" class="input-iptv w-full" placeholder="••••••••" autocomplete="current-password" dir="ltr" onkeydown="if(event.key==='Enter') doLogin()">
                 </div>
-                <div class="login-field"><label>رابط الخادم</label>
-                    <input id="xtream-host" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://..." dir="ltr">
-                </div>
-            </div>
-
-            <!-- M3U Form -->
-            <div id="m3u-form" class="login-panel hidden" role="tabpanel" aria-labelledby="login-tab-m3u">
-                <div class="login-panel-head"><h2>رابط قائمة M3U</h2><p>ألصق رابط قائمتك الخاصة لتحميلها مباشرة على هذا الجهاز.</p></div>
-                <div class="login-field"><label>رابط M3U</label>
-                    <input id="m3u-url" type="text" class="input-iptv w-full text-white px-4 py-3.5 rounded-xl text-sm outline-none" placeholder="http://.../playlist.m3u" dir="ltr">
-                </div>
-                <div class="hidden dropzone rounded-xl p-4 text-center cursor-pointer border-dashed border border-cs-bdr mt-2">
-                    <span class="iconify text-cs-gold mx-auto mb-1" data-icon="solar:upload-bold-duotone" data-width="32">cloud_upload</span>
-                    <p class="text-cs-txt text-xs font-medium">رفع ملف M3U من الجهاز</p>
-                </div>
-            </div>
-
-            <!-- Managed account sign-in -->
-            <div id="mac-form" class="login-panel" role="tabpanel" aria-labelledby="login-tab-mac">
-                <div class="login-panel-head"><h2>سجّل الدخول إلى +Nova</h2><p>استخدم بريد حسابك وكلمة المرور. يتم تسجيل هذا الجهاز تلقائياً وبشكل آمن.</p></div>
-                <div class="activation-identity hidden">
-                    <div class="activation-value"><span>MAC Address</span><strong id="device-virtual-mac">--:--:--:--:--:--</strong></div>
-                    <div class="activation-value"><span>Device Key</span><strong id="device-key">CS-----</strong></div>
-                </div>
-                <p id="device-activation-status">جاهز لتسجيل الدخول</p>
+                <p class="login-security"><span class="iconify" aria-hidden="true">verified_user</span><span>يتم تسجيل جهازك تلقائياً وبأمان.</span></p>
             </div>
 
             <p id="login-error" class="hidden mt-4 text-center text-xs text-red-300"></p>
@@ -560,20 +510,11 @@
         translateTree(document.body);
         if (window.CrystalPlayer && typeof window.CrystalPlayer.setAppLanguage === 'function') window.CrystalPlayer.setAppLanguage(appLanguage);
         if (refresh) {
-            const activeTab = ['xtream','m3u','mac'].find(tab => !document.getElementById(`${tab}-form`).classList.contains('hidden')) || 'mac';
-            switchLoginTab(activeTab);
             setActivationState(lastActivationState);
             if (typeof currentSection !== 'undefined' && document.getElementById('home-screen').classList.contains('active')) renderCurrentSection();
         }
     }
-    function setDeviceIdentity(virtualMac, deviceKey) {
-        document.getElementById('device-virtual-mac').textContent = virtualMac;
-        document.getElementById('device-key').textContent = deviceKey;
-        const settingsMac = document.getElementById('settings-virtual-mac');
-        const settingsKey = document.getElementById('settings-device-key');
-        if (settingsMac) settingsMac.textContent = virtualMac || 'Not assigned';
-        if (settingsKey) settingsKey.textContent = deviceKey || 'Not assigned';
-    }
+    function setDeviceIdentity() {}
 
     let personalPlaylistEnabled = false;
 
@@ -667,16 +608,12 @@
 
     function setActivationState(state) {
         lastActivationState = state;
-        const status = document.getElementById('device-activation-status');
-        status.dataset.state = state;
         const states = {
-            waiting: ['text-cs-gold', 'الجهاز جاهز لتسجيل الدخول.'],
+            waiting: ['text-cs-gold', 'سجّل الدخول للمتابعة.'],
             active: ['text-emerald-400', 'تم تسجيل الجهاز والاشتراك جاهز للمشاهدة.'],
-            offline: ['text-cs-mut', 'تعذر الاتصال بالخادم حالياً؛ ستتم إعادة المحاولة تلقائياً.']
+            offline: ['text-cs-mut', 'تعذر الاتصال بالخادم حالياً. حاول مرة أخرى.']
         };
         const current = states[state] || states.offline;
-        status.className = `mt-3 text-[10px] ${current[0]}`;
-        status.textContent = tr(current[1]);
         const settingsStatus = document.getElementById('settings-activation-badge');
         const settingsCopy = document.getElementById('settings-activation-copy');
         if (settingsStatus) {
@@ -691,9 +628,9 @@
         if (state === 'signed_in') {
             error.textContent = 'تم تسجيل الدخول. يجري تسجيل الجهاز.';
             error.className = 'mt-4 text-center text-xs text-cs-gold';
-        } else {
-            error.textContent = 'تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.';
-            error.className = 'mt-4 text-center text-xs text-red-300';
+        } else if (state === 'signed_out') {
+            error.textContent = '';
+            error.className = 'hidden';
         }
     }
 
@@ -725,86 +662,22 @@
         document.getElementById('splash-screen').classList.remove('active');
         if (!document.getElementById('home-screen').classList.contains('active')) {
             document.getElementById('login-screen').classList.add('active');
-            switchLoginTab('mac');
         }
     }, 1400);
 
-    // 2. Login Tab Switcher (3 Tabs)
-    function switchLoginTab(type) {
-        const tabs = ['xtream', 'm3u', 'mac'];
-        const tabLabels = { xtream: 'Xtream', m3u: 'M3U', mac: tr('تفعيل الجهاز') };
-        tabs.forEach(t => {
-            const btn = document.getElementById(`login-tab-${t}`);
-            const form = document.getElementById(`${t}-form`);
-            btn.textContent = tabLabels[t];
-            const selected = t === type;
-            btn.setAttribute('aria-selected', String(selected));
-            btn.tabIndex = selected ? 0 : -1;
-            if (t === type) {
-                btn.classList.add('bg-cs-gold/10', 'text-cs-gold');
-                btn.classList.remove('text-cs-mut');
-                form.classList.remove('hidden');
-            } else {
-                btn.classList.remove('bg-cs-gold/10', 'text-cs-gold');
-                btn.classList.add('text-cs-mut');
-                form.classList.add('hidden');
-            }
-        });
-        const labels = { xtream: 'الدخول عبر Xtream', m3u: 'تحميل قائمة M3U', mac: 'التحقق من التفعيل' };
-        document.getElementById('playlist-login-button').textContent = tr(labels[type]);
-        window.requestAnimationFrame(() => document.getElementById('login-screen').scrollTo({ top: 0, behavior: 'auto' }));
-    }
-
-    // 3. Do Login -> Go to Home
-    function fillDemoCredentials() {
-        switchLoginTab('xtream');
-        document.getElementById('xtream-username').value = 'demo_user';
-        document.getElementById('xtream-password').value = 'Crystal2026!';
-        document.getElementById('xtream-host').value = 'http://demo.crystal.local:8080';
-        document.getElementById('login-error').classList.add('hidden');
-    }
-
     function doLogin() {
-        const activeTab = ['xtream', 'm3u', 'mac'].find(tab => !document.getElementById(`${tab}-form`).classList.contains('hidden'));
-        if (activeTab === 'mac') {
-            if (!window.CrystalPlayer || typeof window.CrystalPlayer.useManagedActivation !== 'function') {
-                onPlaylistLoadState('error', 'Device activation is unavailable in this build.');
-                return;
-            }
-            onPlaylistLoadState('loading', 'Checking your +Nova device activation…');
-            window.CrystalPlayer.useManagedActivation();
+        const email = document.getElementById('account-email').value.trim();
+        const password = document.getElementById('account-password').value;
+        if (!email || !password) {
+            onPlaylistLoadState('error', local('أدخل بريدك الإلكتروني وكلمة المرور.', 'Enter your email address and password.'));
             return;
         }
-        const validXtream = document.getElementById('xtream-username').value.trim().length > 0
-            && document.getElementById('xtream-password').value.length > 0
-            && document.getElementById('xtream-host').value.trim().length > 0;
-        const validM3u = document.getElementById('m3u-url').value.trim().length > 0;
-        if ((activeTab === 'xtream' && !validXtream) || (activeTab === 'm3u' && !validM3u)) {
-            const error = document.getElementById('login-error');
-            error.textContent = 'أدخل بيانات اشتراك Xtream أو رابط M3U صحيحاً.';
-            error.classList.remove('hidden');
+        if (!window.CrystalPlayer || typeof window.CrystalPlayer.signIn !== 'function') {
+            onPlaylistLoadState('error', local('تعذر بدء تسجيل الدخول.', 'Sign-in is unavailable in this build.'));
             return;
         }
-        if (!personalPlaylistEnabled || !window.CrystalPlayer) {
-            onPlaylistLoadState('error', 'Personal playlists are unavailable in this build.');
-            return;
-        }
-        onPlaylistLoadState('loading', 'Connecting directly to your playlist provider…');
-        try {
-            if (activeTab === 'xtream' && typeof window.CrystalPlayer.loadPersonalXtream === 'function') {
-                window.CrystalPlayer.loadPersonalXtream(
-                    document.getElementById('xtream-host').value.trim(),
-                    document.getElementById('xtream-username').value.trim(),
-                    document.getElementById('xtream-password').value
-                );
-            } else if (activeTab === 'm3u' && typeof window.CrystalPlayer.loadPersonalM3u === 'function') {
-                window.CrystalPlayer.loadPersonalM3u(document.getElementById('m3u-url').value.trim());
-            } else {
-                onPlaylistLoadState('error', 'This playlist mode is not connected in the current build.');
-            }
-        } catch (_) {
-            onPlaylistLoadState('error', 'The native playlist bridge could not start the request.');
-        }
+        onPlaylistLoadState('loading', local('جارٍ تسجيل الدخول…', 'Signing in…'));
+        window.CrystalPlayer.signIn(email, password);
     }
 
     // 4. Logout -> Back to Login
@@ -815,7 +688,7 @@
         window.onSignedOut && window.onSignedOut();
         document.getElementById('home-screen').classList.remove('active');
         document.getElementById('login-screen').classList.add('active');
-        switchLoginTab('mac');
+        document.getElementById('account-password').value = '';
     }
 
     // 5. Bottom Nav Functionality

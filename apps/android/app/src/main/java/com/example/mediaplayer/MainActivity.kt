@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
@@ -32,7 +31,6 @@ import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -56,7 +54,6 @@ import com.example.mediaplayer.auth.StoredAuthSession
 import com.example.mediaplayer.device.DeviceIdentity
 import com.example.mediaplayer.device.DeviceIdentityProvider
 import com.mediaplayer.core.model.DeviceBootstrapRequest
-import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.MobileSessionRequest
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
@@ -113,7 +110,6 @@ class MainActivity : ComponentActivity() {
   private lateinit var mediaPlayer: MediaPlayerEngine
   private lateinit var sessionStore: SecureAuthSessionStore
   private lateinit var deviceIdentity: DeviceIdentity
-  private var signInDialog: AlertDialog? = null
   private val mainHandler = Handler(Looper.getMainLooper())
   private var playerSeekInProgress = false
   private val playerProgressUpdater = object : Runnable {
@@ -288,8 +284,12 @@ class MainActivity : ComponentActivity() {
             "window.setNativeCapabilities && window.setNativeCapabilities(true)",
             null,
           )
-          // The managed session callback must run after the HTML functions exist.
-          resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+          // Resume only when a customer session exists; signed-out devices stay on account login.
+          if (sessionStore.load() != null) {
+            resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+          } else {
+            showAuthenticationState("signed_out")
+          }
         }
       }
       loadUrl("file:///android_asset/crystal_stream_mobile.html")
@@ -570,7 +570,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     sessionGeneration.incrementAndGet()
-    signInDialog?.dismiss()
     mainHandler.removeCallbacksAndMessages(null)
     networkExecutor.shutdownNow()
     saveCurrentProgress()
@@ -630,7 +629,7 @@ class MainActivity : ComponentActivity() {
   private fun registerDevice(installationId: String) {
     if (sessionStore.load() == null) {
       showActivationState("waiting")
-      showSignIn(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+      showAuthenticationState("signed_out")
     } else {
       resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
     }
@@ -673,49 +672,6 @@ class MainActivity : ComponentActivity() {
     showSignedInControls(true)
     showPlaylistLoadState("loading", localized("جارٍ تحميل مكتبتك…", "Loading your library…"))
     loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
-  }
-
-  private fun pollForSession(virtualMac: String, deviceKey: String, generation: Int) {
-    if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
-    try {
-      val playerSession = api.issueDeviceSession(DeviceSessionRequest(virtualMac, deviceKey))
-      if (networkExecutor.isShutdown || generation != sessionGeneration.get()) return
-      playerSessionToken = playerSession.accessToken
-      personalPlaylistRequest = null
-      currentLibraryScope = "subscription:${playerSession.subscriptionId}"
-      Log.i(LOG_TAG, "Managed player session issued")
-      showActivationState("active")
-      showSignedInControls(true)
-      showPlaylistLoadState("loading", "Loading your library…")
-      loadCatalogAndStartHeartbeat(generation, virtualMac, deviceKey)
-    } catch (error: ApiException) {
-      when (error.statusCode) {
-        409 -> {
-          showActivationState("waiting")
-          schedulePoll(virtualMac, deviceKey, generation, 30_000)
-        }
-        429 -> {
-          showActivationState("waiting")
-          schedulePoll(virtualMac, deviceKey, generation, 30_000)
-        }
-        401, 404 -> {
-          // Bootstrap and WebView startup can race on a fresh installation.
-          showActivationState("waiting")
-          schedulePoll(virtualMac, deviceKey, generation, 5_000)
-        }
-        else -> {
-          showActivationState("offline")
-          schedulePoll(virtualMac, deviceKey, generation, 10_000)
-        }
-      }
-    } catch (error: Exception) {
-      if (error is IOException) {
-        showActivationState("offline")
-        schedulePoll(virtualMac, deviceKey, generation, 10_000)
-      } else {
-        handleRefreshFailure(error, virtualMac, deviceKey, generation)
-      }
-    }
   }
 
   private fun loadCatalogAndStartHeartbeat(
@@ -945,10 +901,19 @@ class MainActivity : ComponentActivity() {
       episodeStreams = emptyMap()
       episodeItems = emptyMap()
       if (sessionStore.load() == null) {
-        showSignIn(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
+        showAuthenticationState("signed_out")
       } else {
         resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
       }
+    }
+
+    @JavascriptInterface
+    fun signIn(email: String, password: String) {
+      if (email.isBlank() || password.isBlank()) {
+        showSignInError("Enter your email address and password.")
+        return
+      }
+      signInCustomer(email, password, deviceIdentity.virtualMac, deviceIdentity.deviceKey)
     }
 
     @JavascriptInterface
@@ -1914,22 +1879,6 @@ class MainActivity : ComponentActivity() {
     else -> "UNKNOWN"
   }
 
-  private fun schedulePoll(virtualMac: String, deviceKey: String, generation: Int, delayMillis: Long) {
-    mainHandler.postDelayed(
-      { if (!networkExecutor.isShutdown) networkExecutor.execute { pollForSession(virtualMac, deviceKey, generation) } },
-      delayMillis,
-    )
-  }
-
-  private fun refreshAndRetry(virtualMac: String, deviceKey: String, generation: Int) {
-    try {
-      refreshStoredSession()
-      pollForSession(virtualMac, deviceKey, generation)
-    } catch (error: Exception) {
-      handleRefreshFailure(error, virtualMac, deviceKey, generation)
-    }
-  }
-
   private fun getValidAccessToken(): String? {
     val stored = sessionStore.load() ?: return null
     if (stored.expiresAtEpochSeconds > Instant.now().epochSecond + REFRESH_MARGIN_SECONDS) {
@@ -1951,12 +1900,13 @@ class MainActivity : ComponentActivity() {
   ) {
     if (error is IOException && error !is ApiException) {
       showActivationState("offline")
-      schedulePoll(virtualMac, deviceKey, generation, 10_000)
+      showSignInError("Could not reach +Nova. Check your connection and try again.")
       return
     }
+    sessionStore.clear()
     showSignedInControls(false)
     showActivationState("waiting")
-    schedulePoll(virtualMac, deviceKey, generation, 10_000)
+    showAuthenticationState("signed_out")
   }
 
   private fun showActivationState(state: String) {
@@ -1972,54 +1922,26 @@ class MainActivity : ComponentActivity() {
     // The WebView delegates managed account sign-in and sign-out to native UI.
   }
 
-  private fun showSignIn(virtualMac: String, deviceKey: String, error: String? = null) {
-    mainHandler.post { showSignInDialog(virtualMac, deviceKey, error) }
+  private fun showAuthenticationState(state: String) {
+    mainHandler.post {
+      if (::webView.isInitialized) webView.evaluateJavascript(
+        "window.setAuthenticationState && window.setAuthenticationState(${JSONObject.quote(state)})",
+        null,
+      )
+    }
   }
 
-  private fun showSignInDialog(virtualMac: String, deviceKey: String, error: String? = null) {
-    if (isFinishing || isDestroyed || signInDialog?.isShowing == true) return
-    val padding = (24 * resources.displayMetrics.density).toInt()
-    val form = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(padding, 0, padding, 0)
+  private fun showSignInError(message: String) {
+    mainHandler.post {
+      if (::webView.isInitialized) webView.evaluateJavascript(
+        "window.onPlaylistLoadState && window.onPlaylistLoadState('error',${JSONObject.quote(message)})",
+        null,
+      )
     }
-    val email = EditText(this).apply {
-      hint = "Email address"
-      inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-    }
-    val password = EditText(this).apply {
-      hint = "Password"
-      inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-    }
-    form.addView(email)
-    form.addView(password)
-
-    signInDialog = AlertDialog.Builder(this)
-      .setTitle("Sign in to +Nova")
-      .setMessage(error)
-      .setView(form)
-      .setCancelable(false)
-      .setPositiveButton("Sign in", null)
-      .create()
-      .also { dialog ->
-        dialog.setOnDismissListener { signInDialog = null }
-        dialog.setOnShowListener {
-          dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val emailValue = email.text.toString().trim()
-            val passwordValue = password.text.toString()
-            if (emailValue.isEmpty() || passwordValue.isEmpty()) {
-              dialog.setMessage("Enter your email address and password.")
-              return@setOnClickListener
-            }
-            dialog.dismiss()
-            signInCustomer(emailValue, passwordValue, virtualMac, deviceKey)
-          }
-        }
-        dialog.show()
-      }
   }
 
   private fun signInCustomer(email: String, password: String, virtualMac: String, deviceKey: String) {
+    showPlaylistLoadState("loading", localized("جارٍ تسجيل الدخول…", "Signing in…"))
     networkExecutor.execute {
       try {
         val session = auth.signInWithPassword(email, password)
@@ -2028,12 +1950,14 @@ class MainActivity : ComponentActivity() {
         val generation = sessionGeneration.incrementAndGet()
         openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
       } catch (error: Exception) {
-        val message = if (error is ApiException && error.statusCode == 409) {
-          "This subscription has reached its device limit. Remove a device from your account and try again."
-        } else {
-          "Sign-in failed. Check your credentials and try again."
+        Log.w(LOG_TAG, "Account sign-in failed: ${error::class.java.simpleName} status=${(error as? ApiException)?.statusCode}")
+        val message = when ((error as? ApiException)?.statusCode) {
+          400, 401 -> "Email or password is incorrect."
+          409 -> "This subscription has reached its device limit. Remove a device from your account and try again."
+          429 -> "Too many sign-in attempts. Wait a moment and try again."
+          else -> error.message?.takeIf { it.isNotBlank() } ?: "Sign-in failed. Check your connection and try again."
         }
-        showSignIn(virtualMac, deviceKey, message)
+        showSignInError(message)
       }
     }
   }
@@ -2056,7 +1980,7 @@ class MainActivity : ComponentActivity() {
         sessionStore.clear()
         mainHandler.post {
           webView.evaluateJavascript("window.logout && window.logout()", null)
-          showSignInDialog(virtualMac, deviceKey)
+          showAuthenticationState("signed_out")
         }
       }
     }

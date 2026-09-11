@@ -202,7 +202,7 @@ private fun TvPlayerApp() {
   var accountEmail by remember { mutableStateOf("") }
   var accountPassword by remember { mutableStateOf("") }
   var loading by remember { mutableStateOf(false) }
-  var status by remember { mutableStateOf("Connect this TV or preview a provider playlist.") }
+  var status by remember { mutableStateOf("Sign in with your +Nova account to continue.") }
   var previewMode by remember { mutableStateOf("xtream") }
   var host by remember { mutableStateOf("") }
   var username by remember { mutableStateOf("") }
@@ -440,21 +440,10 @@ private fun TvPlayerApp() {
       screen == TvScreen.CONNECT -> ConnectScreen(
         accountEmail = accountEmail,
         accountPassword = accountPassword,
-        previewMode = previewMode,
-        host = host,
-        username = username,
-        password = password,
-        m3uUrl = m3uUrl,
         loading = loading,
         status = status,
-        onModeChange = { previewMode = it },
         onAccountEmailChange = { accountEmail = it },
         onAccountPasswordChange = { accountPassword = it },
-        onHostChange = { host = it },
-        onUsernameChange = { username = it },
-        onPasswordChange = { password = it },
-        onM3uChange = { m3uUrl = it },
-        onPreview = ::loadPreview,
         onRefresh = ::loadManaged,
       )
       else -> LibraryScreen(
@@ -530,27 +519,14 @@ private fun TvPlayerApp() {
 private fun ConnectScreen(
   accountEmail: String,
   accountPassword: String,
-  previewMode: String,
-  host: String,
-  username: String,
-  password: String,
-  m3uUrl: String,
   loading: Boolean,
   status: String,
-  onModeChange: (String) -> Unit,
   onAccountEmailChange: (String) -> Unit,
   onAccountPasswordChange: (String) -> Unit,
-  onHostChange: (String) -> Unit,
-  onUsernameChange: (String) -> Unit,
-  onPasswordChange: (String) -> Unit,
-  onM3uChange: (String) -> Unit,
-  onPreview: () -> Unit,
   onRefresh: () -> Unit,
 ) {
   val listState = rememberLazyListState()
   val refreshFocusRequester = remember { FocusRequester() }
-  val xtreamFocusRequester = remember { FocusRequester() }
-  val m3uFocusRequester = remember { FocusRequester() }
   LaunchedEffect(Unit) {
     refreshFocusRequester.requestFocus()
     delay(150)
@@ -577,27 +553,8 @@ private fun ConnectScreen(
         TvInput("Email address", accountEmail, onAccountEmailChange, Modifier.padding(top = 14.dp))
         TvInput("Password", accountPassword, onAccountPasswordChange, Modifier.padding(top = 12.dp), password = true)
         Text(status, color = if (status.contains("failed", true) || status.contains("offline", true)) Color(0xFFFFA7A7) else Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-        Button(onClick = onRefresh, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester).focusProperties { down = xtreamFocusRequester }) { Text("Sign in") }
-      }
-    }
-    item {
-      TvPanel {
-        Text("TEST A PROVIDER", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 15.dp)) {
-          ModeButton("Xtream login", previewMode == "xtream", Modifier.focusRequester(xtreamFocusRequester)) { onModeChange("xtream") }
-          ModeButton("M3U URL", previewMode == "m3u", Modifier.focusRequester(m3uFocusRequester)) { onModeChange("m3u") }
-        }
-        if (previewMode == "xtream") {
-          TvInput("Server host", host, onHostChange, Modifier.padding(top = 14.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
-            TvInput("Username", username, onUsernameChange, Modifier.weight(1f))
-            TvInput("Password", password, onPasswordChange, Modifier.weight(1f), password = true)
-          }
-        } else {
-          TvInput("Direct M3U URL", m3uUrl, onM3uChange, Modifier.padding(top = 14.dp))
-        }
-        Button(onClick = onPreview, enabled = !loading, modifier = Modifier.padding(top = 16.dp)) {
-          if (loading) CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy) else Text("Preview playlist")
+        Button(onClick = onRefresh, enabled = !loading, modifier = Modifier.padding(top = 14.dp).focusRequester(refreshFocusRequester)) {
+          if (loading) CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy) else Text("Sign in")
         }
       }
     }
