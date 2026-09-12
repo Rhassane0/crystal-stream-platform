@@ -88,7 +88,7 @@ local change as deployed. Never infer hosted state from a successful local build
 - Hosted liveness/readiness and the website Downloads page returned HTTP 200.
 - The 2026-09-12 phone Storage object matches the hosted-configured local APK
   (24,450,829 bytes; SHA-256
-  `321807836a1563ccfa8267f699918103b2b3eb3232a029e6cfa762e4c17cd3b4`).
+  `16bc737f71ec1f04d835be2fff580398e1d35fe89ac48ee7fd8293ab32a9c9e2`).
   The TV Storage object remains the previously verified 2026-09-11 build.
 - The latest Android verification after UI fixes passed 173 Gradle tasks,
   including phone/TV unit tests and debug APK assembly. Those Android changes
@@ -143,6 +143,20 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Known remaining work
 
+- Physical-device M3U clipboard regression (2026-09-12): a downloaded phone APK
+  can reach Eagle/Atlas through the Xtream form but may treat the equivalent
+  `get.php` M3U URL as a raw playlist and hit the 128 MiB safety limit. Emulator
+  entry promotes the URL correctly. Preserve the raw-playlist size guard; make
+  `get.php` promotion tolerate invisible RTL/bidirectional clipboard characters
+  and copied Markdown/link wrappers, with regression tests, before republishing.
+  The local fix now strips Unicode direction/zero-width formatting before URI
+  parsing and extracts a URL copied as a Markdown link. Both regression tests,
+  the shared-network suite, phone unit tests, and debug assembly pass (126
+  Gradle tasks). The candidate APK is 24,450,829 bytes with SHA-256
+  `16bc737f71ec1f04d835be2fff580398e1d35fe89ac48ee7fd8293ab32a9c9e2`;
+  source commit `98fcb2e` is pushed to GitHub `main`, and the public phone APK
+  was replaced and downloaded again for byte-for-byte verification. The TV APK
+  and Supabase database/schema were not changed.
 - Physical phone/TV remote, codec, rotation, low-memory, and long-playback QA.
 - A second standards-compliant raw-M3U/XMLTV provider test.
 - Dedicated continuously running catalog-worker hosting and observation before
