@@ -41,6 +41,36 @@ class PersonalIptvClientTest {
   }
 
   @Test
+  fun `promotes RTL clipboard URLs containing invisible direction markers`() {
+    val request = optimizePersonalPlaylistRequest(
+      com.mediaplayer.core.model.IptvPreviewRequest(
+        type = "m3u",
+        url = "\u200fhttp://provider.example:80/get.php?\u200eusername=test-user&\u200fpassword=test-pass&type=m3u_plus&output=mpegts\u200e",
+      ),
+    )
+
+    assertEquals("xtream", request.type)
+    assertEquals("http://provider.example:80", request.host)
+    assertEquals("test-user", request.username)
+    assertEquals("test-pass", request.password)
+  }
+
+  @Test
+  fun `promotes M3U URLs copied as Markdown links`() {
+    val request = optimizePersonalPlaylistRequest(
+      com.mediaplayer.core.model.IptvPreviewRequest(
+        type = "m3u",
+        url = "[provider link](http://provider.example/get.php?username=test-user\\&password=test-pass\\&type=m3u\\_plus\\&output=ts)",
+      ),
+    )
+
+    assertEquals("xtream", request.type)
+    assertEquals("http://provider.example", request.host)
+    assertEquals("test-user", request.username)
+    assertEquals("test-pass", request.password)
+  }
+
+  @Test
   fun `keeps ordinary M3U links normalized`() {
     val request = optimizePersonalPlaylistRequest(
       com.mediaplayer.core.model.IptvPreviewRequest(

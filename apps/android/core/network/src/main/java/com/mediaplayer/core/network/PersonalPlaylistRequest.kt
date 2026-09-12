@@ -16,13 +16,16 @@ fun optimizePersonalPlaylistRequest(request: IptvPreviewRequest): IptvPreviewReq
     )
   }
   if (request.type != "m3u") return request
-  val normalized = request.url.orEmpty()
-    .trim()
+  val copiedValue = request.url.orEmpty()
+    .replace(INVISIBLE_URL_FORMATTING, "")
+    .trim { it.isWhitespace() || it == '\u00a0' }
+  val normalized = (MARKDOWN_LINK_HREF.find(copiedValue)?.groupValues?.get(1) ?: copiedValue)
     .removePrefix("<")
     .removeSuffix(">")
     .replace("&amp;", "&", ignoreCase = true)
     .replace("\\&", "&")
     .replace("\\_", "_")
+    .trim { it.isWhitespace() || it == '\u00a0' }
   val normalizedRequest = request.copy(url = normalized)
 
   return runCatching {
@@ -53,3 +56,9 @@ fun optimizePersonalPlaylistRequest(request: IptvPreviewRequest): IptvPreviewReq
     )
   }.getOrDefault(normalizedRequest)
 }
+
+private val INVISIBLE_URL_FORMATTING =
+  Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]")
+
+private val MARKDOWN_LINK_HREF =
+  Regex("""\]\(\s*<?(https?://[^)>]+)>?\s*\)\s*$""", RegexOption.IGNORE_CASE)
