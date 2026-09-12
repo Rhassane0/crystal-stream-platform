@@ -300,6 +300,27 @@ describe('DevicesService', () => {
     });
   });
 
+  it('reports an expired subscription before evaluating device capacity', async () => {
+    await database.query(
+      `update app_private.subscriptions
+          set starts_at = now() - interval '2 days',
+              ends_at = now() - interval '1 day'
+        where user_id = $1`,
+      [userId],
+    );
+
+    await expect(
+      service.openMobileSession(userId, {
+        installationId: 'expired-subscription-device',
+        platform: 'android',
+        name: 'Expired subscription phone',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'SUBSCRIPTION_INACTIVE' }),
+      status: 409,
+    });
+  });
+
   it('rotates an authenticated mobile player refresh token', async () => {
     const first = await service.openMobileSession(userId, {
       installationId: 'ott-refresh-installation',

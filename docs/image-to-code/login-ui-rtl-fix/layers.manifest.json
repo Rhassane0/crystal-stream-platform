@@ -1,0 +1,30 @@
+{
+  "source": "codex-clipboard-4e89a0a8-bce2-4642-aad3-096c86f11245.png",
+  "source_width": 819,
+  "source_height": 795,
+  "normalized_width": 750,
+  "normalized_height": 728,
+  "scale": 0.9157509158,
+  "layers": [
+    {
+      "id": "login-brand-logo",
+      "type": "bitmap-existing-project-asset",
+      "source_bbox": { "x": 301, "y": 48, "width": 84, "height": 82 },
+      "scaled_bbox": { "x": 276, "y": 44, "width": 77, "height": 75 },
+      "z_index": 2,
+      "asset": "apps/android/app/src/main/assets/brand-logo.png",
+      "css_display_width": 56,
+      "css_display_height": 56,
+      "transparent_required": false,
+      "notes": "Existing packaged product logo retained; no asset replacement requested."
+    },
+    {
+      "id": "login-brand-copy",
+      "type": "text",
+      "source_bbox": { "x": 129, "y": 57, "width": 126, "height": 65 },
+      "scaled_bbox": { "x": 118, "y": 52, "width": 115, "height": 60 },
+      "z_index": 3,
+      "notes": "Arabic correction right-anchors the combined row and reduces the internal gap to 8 CSS px."
+    }
+  ]
+}

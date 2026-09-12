@@ -31,6 +31,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -68,15 +69,14 @@ import com.mediaplayer.core.catalog.CatalogCache
 import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.PersonalIptvClient
+import com.mediaplayer.core.network.PlaylistProviderHttpException
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderTiming
+import com.mediaplayer.core.network.optimizePersonalPlaylistRequest
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.io.IOException
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.time.Instant
@@ -124,6 +124,10 @@ class MainActivity : ComponentActivity() {
     }
   }
   private val networkExecutor = Executors.newSingleThreadExecutor()
+  // Catalog expansion must not sit behind heartbeats, EPG, playback telemetry,
+  // or other session work. Two workers keep scrolling responsive without
+  // flooding stricter IPTV panels with parallel requests.
+  private val catalogPageExecutor = Executors.newFixedThreadPool(2)
   private val sessionGeneration = AtomicInteger(0)
   @Volatile private var playerSessionToken: String? = null
   @Volatile private var currentAuthSession: StoredAuthSession? = null
@@ -141,6 +145,7 @@ class MainActivity : ComponentActivity() {
   private var currentDiscoveryKind: String? = null
   private var currentPlaybackTitle: String? = null
   private var currentPlaybackUrl: String? = null
+  private var currentPlaybackFallbackAttempted = false
   private var playbackRequestedAtElapsed = 0L
   private var playbackStartupReported = false
   private var viewingStartedReported = false
@@ -243,12 +248,7 @@ class MainActivity : ComponentActivity() {
       }
     })
 
-    WindowCompat.setDecorFitsSystemWindows(window, false)
-    WindowCompat.getInsetsController(window, window.decorView).run {
-      hide(WindowInsetsCompat.Type.systemBars())
-      systemBarsBehavior =
-        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    }
+    enterImmersiveMode()
 
     WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
     webView = WebView(this).apply {
@@ -259,6 +259,9 @@ class MainActivity : ComponentActivity() {
       setBackgroundColor(Color.rgb(7, 14, 26))
       settings.javaScriptEnabled = true
       settings.domStorageEnabled = true
+      // Keep provider artwork available while moving between sections, including
+      // stale cached responses when an IPTV image host is temporarily unavailable.
+      settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
       settings.allowFileAccess = true
       settings.allowContentAccess = true
       settings.mediaPlaybackRequiresUserGesture = false
@@ -608,10 +611,30 @@ class MainActivity : ComponentActivity() {
     })
   }
 
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) enterImmersiveMode()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    enterImmersiveMode()
+  }
+
+  private fun enterImmersiveMode() {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    WindowCompat.getInsetsController(window, window.decorView).run {
+      hide(WindowInsetsCompat.Type.systemBars())
+      systemBarsBehavior =
+        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+  }
+
   override fun onDestroy() {
     sessionGeneration.incrementAndGet()
     mainHandler.removeCallbacksAndMessages(null)
     networkExecutor.shutdownNow()
+    catalogPageExecutor.shutdownNow()
     saveCurrentProgress()
     mediaPlayer.close()
     webView.destroy()
@@ -963,20 +986,18 @@ class MainActivity : ComponentActivity() {
     @JavascriptInterface
     fun loadPersonalXtream(host: String, username: String, password: String) {
       loadPersonalPlaylist(
-        IptvPreviewRequest(
+        optimizePersonalPlaylistRequest(IptvPreviewRequest(
           type = "xtream",
           host = host,
           username = username,
           password = password,
-        ),
+        )),
       )
     }
 
     @JavascriptInterface
     fun loadPersonalM3u(url: String) {
-      val normalized = url.trim().removePrefix("<").removeSuffix(">")
-        .replace(Regex("""\\+([_&])""")) { match -> match.groupValues[1] }
-      loadPersonalPlaylist(xtreamRequestFromM3uUrl(normalized) ?: IptvPreviewRequest(type = "m3u", url = normalized))
+      loadPersonalPlaylist(optimizePersonalPlaylistRequest(IptvPreviewRequest(type = "m3u", url = url)))
     }
 
     @JavascriptInterface
@@ -995,7 +1016,7 @@ class MainActivity : ComponentActivity() {
         showCatalogPageStatus(cached, kind, categoryId)
         return
       }
-      networkExecutor.execute {
+      catalogPageExecutor.execute {
         try {
           val page = personalRequest?.let { request ->
             catalogDiskCache.page(CatalogCache.scopeFor(request), kind, categoryId, offset, 300)
@@ -1128,30 +1149,6 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
-
-  private fun xtreamRequestFromM3uUrl(value: String): IptvPreviewRequest? = runCatching {
-    val uri = URI(value.trim())
-    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching null
-    val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
-      val separator = pair.indexOf('=')
-      if (separator < 1) return@mapNotNull null
-      val key = URLDecoder.decode(pair.substring(0, separator), StandardCharsets.UTF_8)
-      val parameterValue = URLDecoder.decode(pair.substring(separator + 1), StandardCharsets.UTF_8)
-      key.lowercase(Locale.ROOT) to parameterValue
-    }.toMap()
-    val username = parameters["username"]?.takeIf(String::isNotBlank) ?: return@runCatching null
-    val password = parameters["password"]?.takeIf(String::isNotBlank) ?: return@runCatching null
-    val scheme = uri.scheme?.lowercase(Locale.ROOT)?.takeIf { it == "http" || it == "https" }
-      ?: return@runCatching null
-    val hostname = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching null
-    val port = uri.port.takeIf { it >= 0 }?.let { ":$it" }.orEmpty()
-    IptvPreviewRequest(
-      type = "xtream",
-      host = "$scheme://$hostname$port",
-      username = username,
-      password = password,
-    )
-  }.getOrNull()
 
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -1373,6 +1370,7 @@ class MainActivity : ComponentActivity() {
     currentDiscoveryKind = item?.kind ?: episode?.let { "series" }
     currentPlaybackTitle = item?.title ?: episode?.title ?: "+Nova"
     currentPlaybackUrl = streamUrl
+    currentPlaybackFallbackAttempted = false
     setPlayerTitle(currentPlaybackTitle ?: "+Nova")
     playerGuideView.text = when {
       item?.kind == "live" -> localized("جارٍ تحميل دليل البرامج…", "Loading programme guide…")
@@ -1411,6 +1409,18 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun showPlaybackError(error: PlaybackException) {
+    val fallbackUrl = currentPlaybackUrl
+      ?.takeIf { currentPlaybackKind == "live" && !currentPlaybackFallbackAttempted }
+      ?.takeIf { it.substringBefore('?').endsWith(".ts", ignoreCase = true) }
+      ?.replace(Regex("\\.ts(?=\\?|$)", RegexOption.IGNORE_CASE), ".m3u8")
+    if (fallbackUrl != null) {
+      currentPlaybackFallbackAttempted = true
+      currentPlaybackUrl = fallbackUrl
+      playerStatusView.text = localized("تجربة صيغة بث بديلة", "TRYING ALTERNATE STREAM")
+      playerErrorRow.visibility = View.GONE
+      mediaPlayer.play(fallbackUrl, currentPlaybackTitle)
+      return
+    }
     val decoderDetails = generateSequence<Throwable>(error) { it.cause }
       .joinToString(" ") { "${it.message.orEmpty()} ${it.javaClass.simpleName}" }
       .uppercase(Locale.ROOT)
@@ -1842,13 +1852,19 @@ class MainActivity : ComponentActivity() {
     index: CatalogSnapshot,
     diskScope: String,
   ): CatalogSnapshot {
-    val firstCategories = listOf("live", "vod", "series").mapNotNull { kind ->
-      index.categories.firstOrNull { it.kind == kind }
+    // Fetch one package per kind for the first paint. The WebView immediately
+    // primes the remaining visible rows after that compact snapshot is shown,
+    // so large providers do not hold the whole UI behind six category requests.
+    val initialCategories = listOf("live", "vod", "series").flatMap { kind ->
+      index.categories.asSequence()
+        .filter { it.kind == kind && it.itemCount != 0 }
+        .take(INITIAL_XTREAM_CATEGORIES_PER_KIND)
+        .toList()
     }
-    if (firstCategories.isEmpty()) return index
-    val executor = Executors.newFixedThreadPool(firstCategories.size.coerceAtMost(3))
+    if (initialCategories.isEmpty()) return index
+    val executor = Executors.newFixedThreadPool(INITIAL_XTREAM_PARALLELISM.coerceAtMost(initialCategories.size))
     return try {
-      val tasks = firstCategories.map { category ->
+      val tasks = initialCategories.map { category ->
         Callable {
           personalIptv.loadCatalogPage(request, category.kind, category.id, 0, 48).also {
             catalogDiskCache.putPage(diskScope, it)
@@ -1875,6 +1891,24 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun personalPlaylistErrorMessage(error: Exception): String = when (error) {
+    is PlaylistProviderHttpException -> when (error.statusCode) {
+      401, 403, 404, 456, 512 -> localized(
+        "رفض مزود IPTV بيانات الدخول. تحقق من رابط الخادم واسم المستخدم وكلمة المرور وأن الاشتراك ما زال نشطاً.",
+        "The IPTV provider rejected the login. Check the server URL, username, password, and that the subscription is still active.",
+      )
+      408, 429 -> localized(
+        "مزود IPTV يحد من الطلبات مؤقتاً. انتظر قليلاً ثم حاول مرة أخرى.",
+        "The IPTV provider is temporarily rate-limiting requests. Wait a moment and try again.",
+      )
+      in 500..599 -> localized(
+        "خادم مزود IPTV غير متاح مؤقتاً. حاول مرة أخرى بعد قليل.",
+        "The IPTV provider server is temporarily unavailable. Try again shortly.",
+      )
+      else -> localized(
+        "رفض مزود IPTV الطلب (HTTP ${error.statusCode}).",
+        "The IPTV provider rejected the request (HTTP ${error.statusCode}).",
+      )
+    }
     is ApiException -> when (error.statusCode) {
       400 -> localized("تحقق من رابط الخادم واسم المستخدم وكلمة المرور أو رابط M3U.", "Check the server URL, username, password, or M3U URL.")
       503 -> localized("رفض مزود IPTV الطلب أو انتهت مهلته.", "The IPTV provider rejected or timed out the request.")
@@ -2016,21 +2050,39 @@ class MainActivity : ComponentActivity() {
     networkExecutor.execute {
       try {
         val session = auth.signInWithPassword(email, password)
+        // The dashboard is the same source of truth used by the website. Check it
+        // before mobile device allocation so an expired account cannot be
+        // misreported by an older/stale session endpoint as a device-limit error.
+        if (!api.customerHasActiveSubscription(session.accessToken)) {
+          throw InactiveSubscriptionException()
+        }
         persistAuthSession = rememberMe
         retainAuthSession(session.toStoredSession())
         showSignedInControls(true)
         val generation = sessionGeneration.incrementAndGet()
         openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
       } catch (error: Exception) {
-        Log.w(LOG_TAG, "Account sign-in failed: ${error::class.java.simpleName} status=${(error as? ApiException)?.statusCode}")
-        val message = when ((error as? ApiException)?.statusCode) {
-          400, 401 -> "Email or password is incorrect."
-          404 -> localized(
-            "لا يوجد اشتراك نشط لهذا الحساب. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
-            "This account has no active subscription. Buy a subscription on the +Nova website, then try again.",
+        val apiError = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<ApiException>().firstOrNull()
+        Log.w(LOG_TAG, "Account sign-in failed: ${error::class.java.simpleName} status=${apiError?.statusCode} code=${apiError?.errorCode}")
+        val message = when {
+          error is InactiveSubscriptionException -> localized(
+            "انتهى اشتراكك أو لا يوجد اشتراك نشط. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
+            "Your subscription has expired or is inactive. Buy a subscription on the +Nova website, then try again.",
           )
-          409 -> "This subscription has reached its device limit. Remove a device from your account and try again."
-          429 -> "Too many sign-in attempts. Wait a moment and try again."
+          apiError?.errorCode == "SUBSCRIPTION_INACTIVE" -> localized(
+            "انتهى اشتراكك أو لا يوجد اشتراك نشط. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
+            "Your subscription has expired or is inactive. Buy a subscription on the +Nova website, then try again.",
+          )
+          apiError?.errorCode == "DEVICE_LIMIT_REACHED" -> localized(
+            "بلغ هذا الاشتراك الحد الأقصى للأجهزة. أزل جهازاً من حسابك ثم حاول مرة أخرى.",
+            "This subscription has reached its device limit. Remove a device from your account and try again.",
+          )
+          apiError?.statusCode in setOf(400, 401) -> "Email or password is incorrect."
+          apiError?.statusCode == 404 -> localized(
+            "انتهى اشتراكك أو لا يوجد اشتراك نشط. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
+            "Your subscription has expired or is inactive. Buy a subscription on the +Nova website, then try again.",
+          )
+          apiError?.statusCode == 429 -> "Too many sign-in attempts. Wait a moment and try again."
           else -> error.message?.takeIf { it.isNotBlank() } ?: "Sign-in failed. Check your connection and try again."
         }
         showSignInError(message)
@@ -2078,5 +2130,9 @@ class MainActivity : ComponentActivity() {
     private const val AUTO_RESUME_KEY = "auto-resume-enabled"
     private const val APP_LANGUAGE_KEY = "app-language"
     private const val PERSONAL_CATALOG_FRESH_MILLIS = 15 * 60 * 1_000L
+    private const val INITIAL_XTREAM_CATEGORIES_PER_KIND = 1
+    private const val INITIAL_XTREAM_PARALLELISM = 3
   }
 }
+
+private class InactiveSubscriptionException : IOException("Customer subscription is inactive")

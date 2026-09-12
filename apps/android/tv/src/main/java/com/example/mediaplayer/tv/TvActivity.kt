@@ -89,11 +89,9 @@ import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderTiming
+import com.mediaplayer.core.network.optimizePersonalPlaylistRequest
 import android.util.Log
 import com.mediaplayer.core.player.MediaPlayerEngine
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import java.time.LocalDateTime
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -119,32 +117,6 @@ private fun logProviderTiming(timing: ProviderTiming) {
     "connect=${timing.connectMillis}ms headers=${timing.headersMillis}ms parse=${timing.parseMillis}ms " +
     "total=${timing.totalMillis}ms bytes=${timing.bytesRead} items=${timing.itemCount} " +
     "notModified=${timing.notModified}")
-}
-
-private fun optimizeM3uRequest(request: IptvPreviewRequest): IptvPreviewRequest {
-  if (request.type != "m3u") return request
-  val normalized = request.url.orEmpty().trim()
-    .removePrefix("<").removeSuffix(">")
-    .replace("\\&", "&")
-    .replace("\\_", "_")
-  val normalizedRequest = request.copy(url = normalized)
-  return runCatching {
-    val uri = URI(normalized)
-    if (!uri.path.orEmpty().endsWith("/get.php", ignoreCase = true)) return@runCatching normalizedRequest
-    val parameters = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
-      val separator = pair.indexOf('=')
-      if (separator < 1) return@mapNotNull null
-      URLDecoder.decode(pair.substring(0, separator), StandardCharsets.UTF_8).lowercase(Locale.ROOT) to
-        URLDecoder.decode(pair.substring(separator + 1), StandardCharsets.UTF_8)
-    }.toMap()
-    val username = parameters["username"]?.takeIf(String::isNotBlank) ?: return@runCatching request
-    val password = parameters["password"]?.takeIf(String::isNotBlank) ?: return@runCatching request
-    val scheme = uri.scheme?.lowercase(Locale.ROOT)?.takeIf { it == "http" || it == "https" }
-      ?: return@runCatching request
-    val hostname = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching request
-    val port = uri.port.takeIf { it >= 0 }?.let { ":$it" }.orEmpty()
-    IptvPreviewRequest("xtream", host = "$scheme://$hostname$port", username = username, password = password)
-  }.getOrDefault(normalizedRequest)
 }
 
 private fun formatPlaybackTime(milliseconds: Long): String {
@@ -327,7 +299,7 @@ private fun TvPlayerApp() {
       loading = true
       status = "Checking the provider and building its package index…"
       runCatching {
-        val optimizedRequest = optimizeM3uRequest(request)
+        val optimizedRequest = optimizePersonalPlaylistRequest(request)
         val catalog = withContext(Dispatchers.IO) {
           val diskScope = CatalogCache.scopeFor(optimizedRequest)
           val cacheReadStarted = SystemClock.elapsedRealtime()

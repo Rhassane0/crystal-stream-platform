@@ -2,11 +2,58 @@ package com.mediaplayer.core.network
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PersonalIptvClientTest {
+  @Test
+  fun `normalizes copied Xtream fields without provider-specific rules`() {
+    val request = optimizePersonalPlaylistRequest(
+      com.mediaplayer.core.model.IptvPreviewRequest(
+        type = "xtream",
+        host = "  http://provider.example:80/ ",
+        username = " customer ",
+        password = " password-token\r\n",
+      ),
+    )
+
+    assertEquals("http://provider.example:80", request.host)
+    assertEquals("customer", request.username)
+    assertEquals("password-token", request.password)
+  }
+
+  @Test
+  fun `promotes copied get php M3U links to Xtream requests`() {
+    val request = optimizePersonalPlaylistRequest(
+      com.mediaplayer.core.model.IptvPreviewRequest(
+        type = "m3u",
+        url = "<http://provider.example:80/get.php?username=test-user\\&amp;password=test-pass\\&type=m3u\\_plus\\&output=ts>",
+      ),
+    )
+
+    assertEquals("xtream", request.type)
+    assertEquals("http://provider.example:80", request.host)
+    assertEquals("test-user", request.username)
+    assertEquals("test-pass", request.password)
+    assertNull(request.url)
+  }
+
+  @Test
+  fun `keeps ordinary M3U links normalized`() {
+    val request = optimizePersonalPlaylistRequest(
+      com.mediaplayer.core.model.IptvPreviewRequest(
+        type = "m3u",
+        url = "<https://provider.example/list.m3u?token=one\\&format=ts>",
+      ),
+    )
+
+    assertEquals("m3u", request.type)
+    assertEquals("https://provider.example/list.m3u?token=one&format=ts", request.url)
+    assertNotNull(request.url)
+  }
+
   @Test
   fun `streams large M3U input in bounded insertion batches`() {
     val client = PersonalIptvClient(allowCleartext = true)

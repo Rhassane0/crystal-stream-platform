@@ -35,10 +35,6 @@
         .splash-text{animation:textIn 1.35s ease-out forwards;opacity:0}
         @keyframes textIn{0%,60%{opacity:0;transform:translateY(12px);letter-spacing:.5em}80%{opacity:1;transform:translateY(0);letter-spacing:.3em}100%{opacity:1;transform:translateY(0);letter-spacing:.3em}}
         
-        /* STATUS BAR */
-        .status-bar{height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:12px;font-weight:600;color:white;position:relative;z-index:50}
-        @media (min-width: 768px){ .status-bar{padding-top:10px} }
-        
         /* APP CONTENT SCROLL */
         .app-content{height:calc(100% - 110px);overflow-y:auto;padding-bottom:20px}
         .app-content::-webkit-scrollbar{display:none}.app-content{-ms-overflow-style:none;scrollbar-width:none}
@@ -128,7 +124,8 @@
         .login-shell{width:100%;max-width:372px;margin:auto;display:flex;min-height:100%;flex-direction:column}
         .login-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px;text-align:start}
         .login-brand>div{flex:0 0 auto}
-        html[dir="rtl"] .login-brand{align-self:flex-end;direction:rtl}
+        html[dir="rtl"] .login-brand{width:100%;align-self:stretch;justify-content:flex-start;gap:8px;direction:rtl;text-align:right}
+        html[dir="rtl"] .login-brand>div{min-width:0;text-align:right}
         .login-brand img{width:56px;height:56px;object-fit:contain;border-radius:12px;background:#121A35}
         .login-brand h1{margin:0;color:#F8F9FA;font:800 18px/1.2 'Outfit','Montserrat',system-ui,sans-serif;letter-spacing:.06em;direction:ltr}
         .login-brand p{margin:8px 0 0;color:#A0AABF;font:400 12px/1.5 'Inter',system-ui,sans-serif}
@@ -160,7 +157,6 @@
 
         /* Home — scoped visual refresh. Provider content and navigation hooks remain unchanged. */
         #home-screen{background:#0A1128!important;color:#F8F9FA}
-        #home-screen .status-bar{height:36px;padding:0 24px;background:#0A1128;color:#F8F9FA;font:700 12px/1 'Inter',system-ui,sans-serif}
         .home-header{position:absolute;top:36px;right:0;left:0;z-index:30;display:flex;min-height:72px;align-items:center;justify-content:space-between;padding:0 24px;background:linear-gradient(180deg,rgba(10,17,40,.96),rgba(10,17,40,0))}
         .home-brand{display:flex;align-items:center;gap:8px;color:#F8F9FA;font:800 15px/1 'Outfit','Montserrat',system-ui,sans-serif;letter-spacing:.04em;direction:ltr}
         .home-brand img{width:32px;height:32px;border-radius:8px;object-fit:contain;background:#121A35}
@@ -218,16 +214,15 @@
         /* Image-to-code reconstruction: cinematic navy/gold home reference. */
         #home-screen{--mock-gold:#f4c84b;--mock-bg:#020b18;--mock-panel:#071426;background:var(--mock-bg)!important;background-image:radial-gradient(circle at 50% -10%,rgba(38,83,133,.2),transparent 38%)!important}
         #home-screen::after{content:"";position:absolute;z-index:60;inset:3px;pointer-events:none;border:1px solid rgba(117,148,184,.18);border-radius:25px;box-shadow:inset 0 0 0 3px rgba(117,148,184,.035)}
-        #home-screen .status-bar{display:none!important}
-        #home-screen .home-header{top:max(5px,env(safe-area-inset-top,0px));min-height:58px;padding-inline:22px;background:transparent}
+        #home-screen .home-header{top:0;min-height:46px;padding-inline:22px;background:transparent}
         #home-screen .home-brand{position:absolute;left:50%;gap:7px;transform:translateX(-50%);white-space:nowrap;font-size:14px}
         #home-screen .home-brand img{width:29px;height:29px;background:transparent}
         #home-screen .home-actions{position:absolute;left:22px;gap:9px;margin:0;direction:ltr}
         #home-screen .home-icon-button{width:42px;height:42px;padding:0;border-color:transparent;border-radius:16px;background:transparent;box-shadow:none;overflow:hidden}
         #home-screen .mock-icon{display:block;width:100%;height:100%;object-fit:contain}
         #home-screen .home-notification{position:absolute;right:22px;margin:0;background:transparent;border-color:transparent;box-shadow:none}
-        #home-screen .home-header,#home-screen .status-bar{transition:opacity .18s ease}
-        #home-screen.home-scrolled .home-header,#home-screen.home-scrolled .status-bar{opacity:0;pointer-events:none}
+        #home-screen .home-header{transition:opacity .18s ease}
+        #home-screen.home-scrolled .home-header{opacity:0;pointer-events:none}
         #home-screen .app-content{height:calc(100% - 72px);padding-bottom:28px;background:transparent}
         .section-hero{position:relative;display:none;height:176px;overflow:hidden;border-radius:0 0 24px 24px;background:#061326}
         #home-screen[data-section="tv"] .section-hero,#home-screen[data-section="movies"] .section-hero,#home-screen[data-section="series"] .section-hero{display:block}
@@ -789,6 +784,7 @@
         resetCatalogSearch();
         featuredCatalogItem = null;
         loadingCatalogCategories.clear();
+        Object.keys(catalogPackageTargets).forEach(kind => { catalogPackageTargets[kind] = 8; });
         closePackageBrowser();
         document.getElementById('package-toolbar').classList.add('hidden');
         document.getElementById('catalog-groups').innerHTML = '';
@@ -809,7 +805,7 @@
         if (loginMethod === 'xtream') {
             const host = document.getElementById('xtream-host').value.trim();
             const username = document.getElementById('xtream-user').value.trim();
-            const password = document.getElementById('xtream-password').value;
+            const password = document.getElementById('xtream-password').value.trim();
             if (!host || !username || !password) return onPlaylistLoadState('error', local('أدخل بيانات اشتراك Xtream أو رابط M3U صحيحاً.', 'Enter valid Xtream credentials or an M3U URL.'));
             if (!window.CrystalPlayer?.loadPersonalXtream) return onPlaylistLoadState('error', local('تعذر على واجهة القائمة الأصلية بدء الطلب.', 'The native playlist bridge could not start the request.'));
             onPlaylistLoadState('loading', local('جارٍ الاتصال مباشرة بمزود القائمة…', 'Connecting directly to your playlist provider…'));
@@ -877,6 +873,9 @@
     let contentBrowserLimit = 32;
     let contentBrowserLoading = false;
     const loadingCatalogCategories = new Set();
+    const catalogPackageTargets = { live: 8, vod: 8, series: 8 };
+    const pendingCatalogPages = [];
+    let catalogPageFlushTimer = null;
     const packageCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sectionContent = {
         home: {
@@ -984,6 +983,12 @@
             return;
         }
         providerCatalog = catalog;
+        if (catalogPageFlushTimer) clearTimeout(catalogPageFlushTimer);
+        catalogPageFlushTimer = null;
+        pendingCatalogPages.length = 0;
+        catalogPageState.clear();
+        loadingCatalogCategories.clear();
+        Object.keys(catalogPackageTargets).forEach(kind => { catalogPackageTargets[kind] = 8; });
         const railItems = catalog.rails ? [catalog.rails.trending, catalog.rails.latest, catalog.rails.recommended, catalog.rails.popularLive].flat().filter(Boolean) : [];
         const mergedCatalogItems = new Map((catalog.items || []).map(item => [`${item.kind}:${item.id}`, item]));
         railItems.forEach(item => mergedCatalogItems.set(`${item.kind}:${item.id}`, item));
@@ -1187,19 +1192,28 @@
         );
     }
 
-    function primeScrollableSection(categories, items) {
+    function primeScrollableSection(categories, items, expand = false) {
         const kind = catalogKindForSection(currentSection);
         if (!providerCatalog || !kind || selectedCatalogCategory || catalogSearchQuery ||
             !window.CrystalPlayer || typeof window.CrystalPlayer.loadCatalogPage !== 'function') return;
         const loadedCategoryIds = new Set(items.map(item => item.categoryId).filter(Boolean));
-        const targetGroups = Math.min(8, categories.length);
+        if (expand && loadedCategoryIds.size >= catalogPackageTargets[kind] - 1) {
+            catalogPackageTargets[kind] = Math.min(categories.length, catalogPackageTargets[kind] + 6);
+        }
+        const targetGroups = Math.min(catalogPackageTargets[kind], categories.length);
         const missingCount = Math.max(0, targetGroups - loadedCategoryIds.size);
         if (!missingCount) return;
         categories
-            .filter(category => Number(category.itemCount) !== 0)
+            // Xtream category indexes normally omit itemCount. Only skip a
+            // package when the provider explicitly reports a numeric zero;
+            // Number(null) is 0 and previously suppressed every unknown row.
+            .filter(category => category.itemCount === null || category.itemCount === undefined || Number(category.itemCount) > 0)
             .filter(category => !loadedCategoryIds.has(category.id))
             .filter(category => !loadingCatalogCategories.has(`${category.kind}:${category.id}`))
-            .slice(0, Math.min(3, missingCount))
+            // A successful empty/irregular package must not be requested forever;
+            // advance to the next provider package until enough real rows exist.
+            .filter(category => !catalogPageState.has(`${category.kind}:${category.id}`))
+            .slice(0, Math.min(2, missingCount))
             .forEach(category => {
                 const loadKey = `${category.kind}:${category.id}`;
                 loadingCatalogCategories.add(loadKey);
@@ -1619,7 +1633,10 @@
             const categories = new Map((providerCatalog.categories || []).map(category => [category.id, category.name || '']));
             const searchable = item => `${item.title || ''} ${categories.get(item.categoryId) || ''}`.toLocaleLowerCase();
             const matches = (item, pattern) => pattern.test(searchable(item));
-            const live = filtered.filter(item => item.kind === 'live');
+            // Prefer channels whose provider artwork is usable on the compact home rail.
+            // The full Live TV screen retains the provider's package/item ordering.
+            const live = filtered.filter(item => item.kind === 'live')
+                .sort((left, right) => Number(Boolean(right.logoUrl)) - Number(Boolean(left.logoUrl)));
             const movies = filtered.filter(item => item.kind === 'vod');
             const series = filtered.filter(item => item.kind === 'series');
             const latest = rails.latest || [];
@@ -1791,7 +1808,10 @@
         const status = document.getElementById('content-browser-status');
         const category = contentBrowserMode === 'category' ? contentBrowserCategory : null;
         const state = category ? catalogPageState.get(`${category.kind}:${category.id}`) : null;
-        const expected = !query && category && Number.isFinite(Number(category.itemCount)) ? Number(category.itemCount) : filtered.length;
+        const hasExpectedCount = category && category.itemCount !== null
+            && category.itemCount !== undefined
+            && Number.isFinite(Number(category.itemCount));
+        const expected = !query && hasExpectedCount ? Number(category.itemCount) : filtered.length;
         const hasLocalMore = visible.length < filtered.length;
         const hasProviderMore = Boolean(category && (state?.hasMore || source.length < expected));
         status.className = 'content-browser-status';
@@ -1823,6 +1843,7 @@
     }
 
     function appendCatalogGroup(container, title, items, kind, categoryId, nextOffset, hasLocalMore = false, onLocalMore = null, allowProviderPaging = true, rail = '') {
+        const isFirstVisibleGroup = container.childElementCount === 0;
         const group = document.createElement('section');
         group.className = 'catalog-group';
         if (rail) group.dataset.rail = rail;
@@ -1857,7 +1878,7 @@
         heading.append(label, controls);
         const row = document.createElement('div');
         row.className = 'flex gap-3 px-5 overflow-x-auto row-scroll pb-2';
-        generateCatalogRowInto(row, items);
+        generateCatalogRowInto(row, items, isFirstVisibleGroup ? 6 : 0);
         group.append(heading, row);
         container.appendChild(group);
     }
@@ -1865,7 +1886,7 @@
     function generateCatalogRow(rowId, items) {
         const row = document.getElementById(rowId);
         row.innerHTML = '';
-        generateCatalogRowInto(row, items);
+        generateCatalogRowInto(row, items, 6);
     }
 
     function catalogQuality(item) {
@@ -1877,7 +1898,12 @@
         return 'HD';
     }
 
-    function generateCatalogRowInto(row, items) {
+    // Retain decoded provider artwork across DOM rebuilds when users switch
+    // sections. Room caches metadata; this small in-memory layer prevents the
+    // WebView from visibly decoding the same covers again on every navigation.
+    const artworkCache = new Map();
+
+    function generateCatalogRowInto(row, items, eagerCount = 0) {
         items.forEach((item, index) => {
             const card = document.createElement('div');
             card.className = 'row-card';
@@ -1910,11 +1936,20 @@
                 image = document.createElement('img');
                 image.src = item.logoUrl;
                 image.alt = '';
-                image.loading = 'lazy';
+                // Only the first on-screen rail is eager. Making the first cards
+                // of every off-screen package eager caused dozens of concurrent
+                // image requests (and repeated 503s for broken provider artwork).
+                image.loading = index < eagerCount ? 'eager' : 'lazy';
                 image.decoding = 'async';
                 image.referrerPolicy = 'no-referrer';
-                image.onerror = () => image.remove();
-                image.onload = () => fallback.classList.add('artwork-ready');
+                image.onerror = () => {
+                    artworkCache.delete(item.logoUrl);
+                    image.remove();
+                };
+                image.onload = () => {
+                    artworkCache.set(item.logoUrl, image);
+                    fallback.classList.add('artwork-ready');
+                };
             }
             const overlay = document.createElement('div');
             overlay.className = 'absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-2';
@@ -1962,39 +1997,56 @@
         });
     }
 
-    window.onCatalogPageLoaded = function(page) {
-        if (!providerCatalog || !page || !Array.isArray(page.items)) return;
+    function flushCatalogPageBatch() {
+        catalogPageFlushTimer = null;
+        if (!providerCatalog || !pendingCatalogPages.length) return;
+        const pages = pendingCatalogPages.splice(0);
         const content = document.querySelector('.app-content');
         const previousScrollTop = content ? content.scrollTop : 0;
         const itemKey = item => `${item.kind}:${item.id}`;
         const existing = new Map(providerCatalog.items.map(item => [itemKey(item), item]));
-        page.items.forEach(item => existing.set(itemKey(item), item));
         const categories = new Map((providerCatalog.categories || []).map(category => [`${category.kind}:${category.id}`, category]));
-        (page.categories || []).forEach(category => categories.set(`${category.kind}:${category.id}`, category));
-        (page.categories || []).forEach(category => loadingCatalogCategories.delete(`${category.kind}:${category.id}`));
-        const pageKey = page.pageKind && page.pageCategoryId ? `${page.pageKind}:${page.pageCategoryId}` : null;
-        if (pageKey) {
-            loadingCatalogCategories.delete(pageKey);
-            catalogPageState.set(pageKey, { hasMore: Boolean(page.hasMore), offset: Number(page.offset) || 0, total: Number(page.total) || 0, loading: false });
-        }
+        let activeBrowserPageLoaded = false;
+        const activeCategoryKey = contentBrowserMode === 'category' && contentBrowserCategory
+            ? `${contentBrowserCategory.kind}:${contentBrowserCategory.id}`
+            : null;
+        pages.forEach(page => {
+            page.items.forEach(item => existing.set(itemKey(item), item));
+            (page.categories || []).forEach(category => categories.set(`${category.kind}:${category.id}`, category));
+            const pageKey = page.pageKind && page.pageCategoryId ? `${page.pageKind}:${page.pageCategoryId}` : null;
+            if (pageKey) {
+                catalogPageState.set(pageKey, { hasMore: Boolean(page.hasMore), offset: Number(page.offset) || 0, total: Number(page.total) || 0, loading: false });
+                if (pageKey === activeCategoryKey) activeBrowserPageLoaded = true;
+            }
+        });
         providerCatalog = {
             ...providerCatalog,
             categories: [...categories.values()],
             items: [...existing.values()],
-            hasMore: Boolean(page.hasMore),
+            hasMore: pages.some(page => Boolean(page.hasMore)),
         };
-        renderCurrentSection();
+        const currentKind = catalogKindForSection(currentSection);
+        if (currentSection === 'home' || pages.some(page => page.pageKind === currentKind)) renderCurrentSection();
         if (document.getElementById('package-browser').classList.contains('active')) renderPackageBrowser();
-        const activeCategoryKey = contentBrowserMode === 'category' && contentBrowserCategory
-            ? `${contentBrowserCategory.kind}:${contentBrowserCategory.id}`
-            : null;
-        if (document.getElementById('content-browser').classList.contains('active') && pageKey && pageKey === activeCategoryKey) {
+        if (document.getElementById('content-browser').classList.contains('active') && activeBrowserPageLoaded) {
             contentBrowserLoading = false;
             contentBrowserLimit += 32;
             renderContentBrowser();
         }
         requestAnimationFrame(() => { if (content) content.scrollTop = previousScrollTop; });
         onPlaylistLoadState('success', local(`تم تحميل ${providerCatalog.items.length} عنصر من القائمة.`, `Loaded ${providerCatalog.items.length} playlist items.`));
+    }
+
+    window.onCatalogPageLoaded = function(page) {
+        if (!providerCatalog || !page || !Array.isArray(page.items)) return;
+        (page.categories || []).forEach(category => loadingCatalogCategories.delete(`${category.kind}:${category.id}`));
+        if (page.pageKind && page.pageCategoryId) loadingCatalogCategories.delete(`${page.pageKind}:${page.pageCategoryId}`);
+        pendingCatalogPages.push(page);
+        if (catalogPageFlushTimer) clearTimeout(catalogPageFlushTimer);
+        // Providers often finish two parallel category requests almost together.
+        // Merge both bridge callbacks and rebuild the catalog once, which avoids
+        // duplicated grouping, DOM creation, layout and image decode work.
+        catalogPageFlushTimer = setTimeout(flushCatalogPageBatch, 120);
     };
 
     window.onCatalogPageFailed = function(message) {
@@ -2187,9 +2239,23 @@
             'home-scrolled',
             homeScroller.scrollTop > 80
         );
+        if (currentSection !== 'home' && currentSection !== 'settings' &&
+            homeScroller.scrollHeight - homeScroller.scrollTop - homeScroller.clientHeight < 520) {
+            const kind = catalogKindForSection(currentSection);
+            const categories = (providerCatalog?.categories || []).filter(category => category.kind === kind);
+            primeScrollableSection(categories, catalogItemsForSection(currentSection), true);
+        }
     }, { passive: true });
     const languageObserver = new MutationObserver(mutations => mutations.forEach(mutation => {
-        mutation.addedNodes.forEach(node => { if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) translateTree(node); });
+        mutation.addedNodes.forEach(node => {
+            if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.TEXT_NODE) return;
+            const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+            // Catalog/package content is already localized while it is built and
+            // provider titles must stay untouched. Skipping these large generated
+            // subtrees prevents a second full traversal after every page render.
+            if (element && element.closest('#catalog-groups, #content-browser-grid, #package-list')) return;
+            translateTree(node);
+        });
     }));
     languageObserver.observe(document.body, { childList: true, subtree: true });
 </script>

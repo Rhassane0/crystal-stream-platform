@@ -86,11 +86,53 @@ local change as deployed. Never infer hosted state from a successful local build
   RLS flags verify true.
 - Temporary APK upload policies were removed; the follow-up query returned zero.
 - Hosted liveness/readiness and the website Downloads page returned HTTP 200.
-- The 2026-09-11 phone and TV Storage objects matched their local SHA-256 hashes;
-  the phone APK was installed on `NPlayer_Android15`.
-- The latest local Android verification after UI fixes passed 173 Gradle tasks,
-  including phone/TV unit tests and debug APK assembly. Those later local fixes
-  must not be called deployed until a new explicit release is performed.
+- The 2026-09-12 phone Storage object matches the hosted-configured local APK
+  (24,450,829 bytes; SHA-256
+  `154764e9ca48e91d0393b513dd1e9641a4e37bdb17fdee4d54a55fe16a3a34db`).
+  The TV Storage object remains the previously verified 2026-09-11 build.
+- The latest Android verification after UI fixes passed 173 Gradle tasks,
+  including phone/TV unit tests and debug APK assembly. Those Android changes
+  are deployed in the 2026-09-12 phone APK; commit and record the corresponding
+  Git revision before treating this staging artifact as a formal release.
+- A follow-up cold-cache fix now preloads four Xtream package rows per media
+  kind, prefers usable provider artwork on the Home live rail, and recognizes
+  wrapped HTTP 404 responses as an inactive +Nova subscription. The phone unit
+  tests and debug assembly passed (121 tasks); this follow-up APK is built
+  locally but is not yet uploaded.
+- Pre-optimization rollback checkpoint (2026-09-12): Eagle Xtream/M3U promotion
+  currently shows artwork, playback, and continuously primed package rows. Atlas
+  authenticates and plays supported streams, but its separate artwork origin has
+  returned HTTP 503 for sampled logo URLs; provider artwork cannot be displayed
+  while that origin is unavailable. Atlas also remains the regression provider
+  for categories whose `itemCount` is unknown: Live, Movies, and Series must keep
+  loading rows without requiring package-browser interaction.
+- The next Android-only performance pass is intentionally scoped to staged
+  Xtream first paint, batching catalog-page UI updates, and avoiding translation
+  scans of generated catalog cards. Provider request normalization, catalog
+  ordering/row targets, artwork URLs, authentication, and playback behavior are
+  rollback boundaries and must remain unchanged.
+- Performance pass verified locally (2026-09-12): cold Xtream first paint waits
+  for one category per kind (three parallel requests) and then retains the
+  existing eight-row background target; page callbacks are merged for 120 ms so
+  paired results cause one DOM rebuild; generated catalog/package trees skip the
+  redundant translation observer traversal; only the first visible rail eagerly
+  requests artwork; and Xtream page mapping constructs only the requested window
+  instead of every object in very large provider categories. Successfully
+  queried empty/irregular categories are remembered so row priming advances
+  instead of retrying the same package.
+- Current Atlas diagnosis (2026-09-12): the account API and sampled Live/VOD/
+  Series category endpoints respond. Six sampled Live artwork URLs on the
+  provider's `51.158.145.100` artwork origin returned HTTP 503. Six sampled VOD
+  and six sampled Series covers on `image.tmdb.org` returned HTTP 200; those
+  kinds should display provider covers, while exact Live logos require the Atlas
+  artwork origin to recover (the app continues to show generated fallbacks).
+- Verification passed `:core:network:testDebugUnitTest`,
+  `:app:testDebugUnitTest`, `:app:assembleDebug`, embedded-JavaScript parsing,
+  and `git diff --check` (126 Gradle tasks). The hosted-API debug APK is installed
+  on `emulator-5554` and copied to its Downloads folder; 24,450,829 bytes,
+  SHA-256 `321807836a1563ccfa8267f699918103b2b3eb3232a029e6cfa762e4c17cd3b4`.
+  The emulator currently reports no network connection, so the Atlas end-to-end
+  UI check still requires network restoration or a physical-device test.
 
 ## Known remaining work
 

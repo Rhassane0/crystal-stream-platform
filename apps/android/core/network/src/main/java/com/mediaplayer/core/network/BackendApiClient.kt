@@ -24,6 +24,10 @@ import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,6 +74,24 @@ class BackendApiClient(
 
   fun openMobileSession(request: MobileSessionRequest, customerAccessToken: String): MobileSessionResult =
     postJson("/v1/mobile/session", MobileSessionRequest.serializer(), request, MobileSessionResult.serializer(), customerAccessToken)
+
+  fun customerHasActiveSubscription(customerAccessToken: String): Boolean {
+    val request = Request.Builder()
+      .url(baseUri.resolve("/v1/me/dashboard").toURL())
+      .get()
+      .header("Accept", "application/json")
+      .header("Authorization", "Bearer $customerAccessToken")
+      .build()
+    client.newCall(request).execute().use { response ->
+      val body = response.body?.let { readBounded(it, "Customer dashboard response").decodeToString() }
+      if (!response.isSuccessful) throw ApiException(response.code, body)
+      val subscriptions = Json.parseToJsonElement(body.orEmpty()).jsonObject["subscriptions"]?.jsonArray
+        ?: return false
+      return subscriptions.any { subscription ->
+        subscription.jsonObject["status"]?.jsonPrimitive?.contentOrNull == "active"
+      }
+    }
+  }
 
   fun refreshMobileSession(request: MobileSessionRefreshRequest, customerAccessToken: String): MobileSessionResult =
     postJson("/v1/mobile/session/refresh", MobileSessionRefreshRequest.serializer(), request, MobileSessionResult.serializer(), customerAccessToken)
@@ -244,8 +266,11 @@ class BackendApiClient(
     call.timeout().timeout(requestTimeoutSeconds, TimeUnit.SECONDS)
     call.execute().use { response ->
       if (response.code == 202) throw ApiException(202)
-      if (!response.isSuccessful) throw ApiException(response.code)
       val responseBody = response.body
+      if (!response.isSuccessful) {
+        val errorBody = responseBody?.let { readBounded(it, "API error response").decodeToString() }
+        throw ApiException(response.code, errorBody)
+      }
       val bytes = readBounded(responseBody, "API response")
       return json.decodeFromString(responseSerializer, bytes.decodeToString())
     }
@@ -365,4 +390,13 @@ class BackendApiClient(
   }
 }
 
-class ApiException(val statusCode: Int) : IOException("API request failed with status $statusCode")
+class ApiException(
+  val statusCode: Int,
+  val responseBody: String? = null,
+) : IOException("API request failed with status $statusCode") {
+  val errorCode: String? = responseBody?.let { body ->
+    runCatching {
+      Json.parseToJsonElement(body).jsonObject["code"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+  }
+}

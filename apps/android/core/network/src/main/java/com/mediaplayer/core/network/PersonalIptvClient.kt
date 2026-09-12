@@ -85,16 +85,22 @@ class PersonalIptvClient(
       pageFromItems(catalog, kind, categoryId, offset, limit)
     } else {
       val values = requestXtreamArray(request, actionForKind(kind), categoryId)
-      val mapped = values.mapNotNull { mapXtreamItem(it, kind, request) }
-      val page = mapped.drop(offset).take(limit)
+      // Xtream has no consistent provider-side pagination. Some providers send
+      // 9,000+ objects for one category, but a catalog row needs only one page.
+      // Parse the response once, then construct URLs/models only for the requested
+      // window instead of allocating every item before discarding most of them.
+      val pageStart = offset.coerceAtMost(values.size)
+      val pageEnd = (pageStart + limit).coerceAtMost(values.size)
+      val page = values.subList(pageStart, pageEnd)
+        .mapNotNull { mapXtreamItem(it, kind, request) }
       CatalogSnapshot(
         provider = "personal-xtream",
         fetchedAt = Instant.now().toString(),
         items = page,
         offset = offset,
         limit = limit,
-        total = mapped.size,
-        hasMore = offset + page.size < mapped.size,
+        total = values.size,
+        hasMore = pageEnd < values.size,
       )
     }
   }
@@ -353,7 +359,7 @@ class PersonalIptvClient(
         timingConsumer?.invoke(trace.snapshot("m3u_refresh", started, 0, 0, true))
         throw ProviderNotModifiedException()
       }
-      if (!response.isSuccessful) throw IOException("Playlist provider returned HTTP ${response.code}")
+      if (!response.isSuccessful) throw PlaylistProviderHttpException(response.code)
       if (response.body.contentLength() > MAX_M3U_BYTES) throw IOException("Playlist provider response is too large")
       val parseStarted = System.nanoTime()
       val parsed = parseM3uSource(response.body.source(), sourceUrl, batchConsumer, MAX_M3U_BYTES)
@@ -656,3 +662,7 @@ class PersonalIptvClient(
   }
 
 }
+
+class PlaylistProviderHttpException(
+  val statusCode: Int,
+) : IOException("Playlist provider returned HTTP $statusCode")
