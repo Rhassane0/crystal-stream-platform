@@ -126,7 +126,9 @@
         #login-screen{padding:calc(env(safe-area-inset-top,0px) + 24px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);background:#0A1128!important;background-image:radial-gradient(circle at 50% -8%,rgba(212,175,55,.08),transparent 34%)!important;scrollbar-width:none}
         #login-screen::-webkit-scrollbar{display:none}
         .login-shell{width:100%;max-width:372px;margin:auto;display:flex;min-height:100%;flex-direction:column}
-        .login-brand{display:flex;align-items:center;gap:16px;margin-bottom:24px;text-align:start}
+        .login-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px;text-align:start}
+        .login-brand>div{flex:0 0 auto}
+        html[dir="rtl"] .login-brand{align-self:flex-end;direction:rtl}
         .login-brand img{width:56px;height:56px;object-fit:contain;border-radius:12px;background:#121A35}
         .login-brand h1{margin:0;color:#F8F9FA;font:800 18px/1.2 'Outfit','Montserrat',system-ui,sans-serif;letter-spacing:.06em;direction:ltr}
         .login-brand p{margin:8px 0 0;color:#A0AABF;font:400 12px/1.5 'Inter',system-ui,sans-serif}
@@ -216,8 +218,8 @@
         /* Image-to-code reconstruction: cinematic navy/gold home reference. */
         #home-screen{--mock-gold:#f4c84b;--mock-bg:#020b18;--mock-panel:#071426;background:var(--mock-bg)!important;background-image:radial-gradient(circle at 50% -10%,rgba(38,83,133,.2),transparent 38%)!important}
         #home-screen::after{content:"";position:absolute;z-index:60;inset:3px;pointer-events:none;border:1px solid rgba(117,148,184,.18);border-radius:25px;box-shadow:inset 0 0 0 3px rgba(117,148,184,.035)}
-        #home-screen .status-bar{position:absolute;top:0;right:0;left:0;height:30px;padding-inline:24px;background:transparent;pointer-events:none}
-        #home-screen .home-header{top:28px;min-height:58px;padding-inline:22px;background:transparent}
+        #home-screen .status-bar{display:none!important}
+        #home-screen .home-header{top:max(5px,env(safe-area-inset-top,0px));min-height:58px;padding-inline:22px;background:transparent}
         #home-screen .home-brand{position:absolute;left:50%;gap:7px;transform:translateX(-50%);white-space:nowrap;font-size:14px}
         #home-screen .home-brand img{width:29px;height:29px;background:transparent}
         #home-screen .home-actions{position:absolute;left:22px;gap:9px;margin:0;direction:ltr}
@@ -331,16 +333,6 @@
 
         <!-- ===== HOME APP SCREEN ===== -->
         <div id="home-screen" class="app-screen" data-section="home">
-            <!-- Status Bar -->
-            <div class="status-bar">
-                <span>9:41</span>
-                <div class="flex items-center gap-1.5">
-                    <span class="iconify" data-icon="mdi:wifi" data-width="16">wifi</span>
-                    <span class="iconify" data-icon="mdi:signal" data-width="16">signal_cellular_alt</span>
-                    <span class="iconify" data-icon="mdi:battery-80" data-width="18">battery_5_bar</span>
-                </div>
-            </div>
-
             <!-- App Header -->
             <header class="home-header">
                 <button type="button" onclick="openNotifications()" class="home-icon-button home-notification" aria-label="الإشعارات"><img class="mock-icon" src="mock-ui-icons/icon-header-bell.png" alt=""></button>
@@ -2193,7 +2185,7 @@
     homeScroller?.addEventListener('scroll', () => {
         document.getElementById('home-screen').classList.toggle(
             'home-scrolled',
-            currentSection === 'home' && homeScroller.scrollTop > 80
+            homeScroller.scrollTop > 80
         );
     }, { passive: true });
     const languageObserver = new MutationObserver(mutations => mutations.forEach(mutation => {

@@ -8,8 +8,8 @@ Nest API, and the Next.js development server do not need to be running.
 - Website: `https://crystal-stream-staging-web.vercel.app`
 - API: `https://crystal-stream-staging-api.vercel.app`
 - API readiness: `https://crystal-stream-staging-api.vercel.app/v1/health/ready`
-- Mobile APK: `https://crystal-stream-staging-web.vercel.app/downloads/crystal-stream-mobile-debug.apk`
-- Android TV APK: `https://crystal-stream-staging-web.vercel.app/downloads/crystal-stream-tv-debug.apk`
+- Mobile APK: `https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads/crystal-stream-mobile-debug.apk`
+- Android TV APK: `https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads/crystal-stream-tv-debug.apk`
 - Database/Auth: hosted Supabase project `crystal-stream-staging`
 - Sessions/cache: Vercel Marketplace Redis, free 30 MB plan in `dub1`
 
@@ -32,11 +32,10 @@ session backend.
 1. Open the manage-playlist URL above.
 2. Create a new hosted staging account or sign in with an existing hosted user.
 3. Confirm the email if Supabase email confirmation is enabled.
-4. Open the dashboard and device activation page.
+4. Open the dashboard and confirm the subscription/device summary.
 
-The former local test user is not in hosted Supabase. Hosted business tables
-also start empty, so managed activation requires a staging subscription fixture
-or the future checkout/fulfillment flow.
+Managed mobile/TV login requires an active staging subscription. A valid account
+without one is authenticated but receives a purchase-subscription instruction.
 
 ### Stripe sandbox purchase
 
@@ -50,9 +49,10 @@ account has no subscription. It never performs a live charge.
 4. After Stripe redirects to the dashboard, wait for the fulfilled subscription
    to appear. Both the signed webhook and authenticated return confirmation are
    idempotent, so either may complete first without creating duplicates.
-5. Do not expect or request Xtream/M3U credentials. They remain encrypted in the
-   server-only private inventory. The customer activates only with the Virtual
-   MAC and Device Key displayed by the app.
+5. Do not expect or request managed Xtream/M3U credentials. They remain encrypted
+   in the server-only private inventory. Sign into mobile/TV with the same +Nova
+   email/password; the device is registered silently and the plan limit is
+   enforced automatically.
 
 Before testing email confirmation or password recovery, add these entries under
 Supabase Dashboard > Authentication > URL Configuration:

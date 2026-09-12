@@ -7,7 +7,7 @@ This runbook deploys two separate Vercel projects from the monorepo:
 
 Hosted Supabase remains the database and Auth provider. A managed Redis database is required for device sessions, rate limits, and catalog caching.
 
-## Current staging deployment (2026-08-20)
+## Current staging deployment (reviewed 2026-09-12)
 
 - Website: `https://crystal-stream-staging-web.vercel.app`
 - API: `https://crystal-stream-staging-api.vercel.app`
@@ -116,23 +116,13 @@ Never prefix the TMDB token with `NEXT_PUBLIC_`.
 
 ## 6. Deploy the staging website
 
-The downloadable debug APKs are deliberately ignored by Git because they may
-contain a temporary staging preview key. Build them using section 7, then copy
-the verified artifacts into the website immediately before a manual Vercel
-deployment:
-
-```powershell
-Set-Location "C:\Users\Rhassane\Documents\media player"
-New-Item -ItemType Directory -Force -Path "apps/web/public/downloads" | Out-Null
-Copy-Item "apps/android/app/build/outputs/apk/debug/app-debug.apk" `
-  "apps/web/public/downloads/crystal-stream-mobile-debug.apk" -Force
-Copy-Item "apps/android/tv/build/outputs/apk/debug/tv-debug.apk" `
-  "apps/web/public/downloads/crystal-stream-tv-debug.apk" -Force
-```
-
-Do not force-add these files to Git. The checked-in `.vercelignore` permits the
-manual Vercel CLI upload even though the repository-level `.gitignore` excludes
-APK artifacts.
+APK binaries are ignored by Git and are distributed from the Supabase Storage
+`app-downloads` bucket. Do not copy them into `apps/web/public`, force-add them,
+or bundle them into a Vercel deployment. The website Downloads page uses the
+stable Storage object URLs. Uploading a replacement APK is a separate explicit
+release operation: verify its SHA-256 and size, use only an exact-object
+temporary upload policy if required, and remove that policy immediately after
+the upload.
 
 ```powershell
 Set-Location "C:\Users\Rhassane\Documents\media player\apps\web"
@@ -145,8 +135,8 @@ Add the staging web URL to Supabase Auth's allowed redirect URLs before testing 
 After deployment, verify both direct downloads:
 
 ```powershell
-Invoke-WebRequest -Method Head "https://crystal-stream-staging-web.vercel.app/downloads/crystal-stream-mobile-debug.apk"
-Invoke-WebRequest -Method Head "https://crystal-stream-staging-web.vercel.app/downloads/crystal-stream-tv-debug.apk"
+Invoke-WebRequest -Method Head "https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads/crystal-stream-mobile-debug.apk"
+Invoke-WebRequest -Method Head "https://kccccpvtzuurxjfttkry.supabase.co/storage/v1/object/public/app-downloads/crystal-stream-tv-debug.apk"
 ```
 
 ## 7. Build a temporary staging APK

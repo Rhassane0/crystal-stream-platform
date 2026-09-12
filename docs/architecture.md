@@ -19,7 +19,7 @@ Credential payloads and notification destinations are encrypted with AES-256-GCM
 
 ## Purchase invariant
 
-The subscription begins at the successful payment timestamp. Device activation does not change `starts_at` or `ends_at`.
+The subscription begins at the successful payment timestamp. Silent device registration/re-verification and legacy device activation do not change `starts_at` or `ends_at`.
 
 Before checkout, an available credential is reserved for a short window. Payment fulfillment uses one database transaction and row locks, so duplicate webhooks or simultaneous buyers cannot receive the same credential.
 

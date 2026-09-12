@@ -2025,6 +2025,10 @@ class MainActivity : ComponentActivity() {
         Log.w(LOG_TAG, "Account sign-in failed: ${error::class.java.simpleName} status=${(error as? ApiException)?.statusCode}")
         val message = when ((error as? ApiException)?.statusCode) {
           400, 401 -> "Email or password is incorrect."
+          404 -> localized(
+            "لا يوجد اشتراك نشط لهذا الحساب. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
+            "This account has no active subscription. Buy a subscription on the +Nova website, then try again.",
+          )
           409 -> "This subscription has reached its device limit. Remove a device from your account and try again."
           429 -> "Too many sign-in attempts. Wait a moment and try again."
           else -> error.message?.takeIf { it.isNotBlank() } ?: "Sign-in failed. Check your connection and try again."

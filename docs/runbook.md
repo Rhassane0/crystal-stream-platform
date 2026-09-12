@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile
 
 ## 2. UI-only preview (no Docker)
 
-This starts the customer website and its browser mobile preview. It does not provide API authentication, catalog ingestion, Supabase, or device activation.
+This starts the customer website and its legacy static browser mobile mock. It does not provide the current native authentication/player behavior, API authentication, catalog ingestion, or Supabase; use an Android build for authoritative app testing.
 
 ```powershell
 pnpm --filter @iptv/web dev
@@ -94,12 +94,12 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb shell am start -n com.example.mediaplayer/.MainActivity
 ```
 
-The debug mobile client has two provider paths:
+The mobile client has two provider paths:
 
-1. **Xtream or M3U preview:** enter a valid host/username/password or direct M3U URL. The APK sends the request through the API debug preview route, receives normalized metadata/categories, and keeps playable stream URLs in native memory.
-2. **Website activation:** use the displayed Virtual MAC and Device Key on the website. After activation and a fulfilled subscription, the app issues a protected player session and loads the managed catalog.
+1. **+Nova account:** enter the same Supabase email/password used on the website. The client silently passes its installation identity to `POST /v1/mobile/session`; the API selects the active subscription, enforces its device limit, and issues protected player credentials.
+2. **Personal Xtream or M3U:** enter a valid host/username/password or direct M3U URL. The Android client contacts that provider directly, normalizes its catalog, and keeps credentials out of the +Nova API.
 
-Manual provider preview is intentionally debug-only. A release APK must use the managed activation/session path; it does not expose a public arbitrary-credential login surface.
+Both paths remain available in distributed debug APKs. +Nova account/API traffic uses HTTPS; a personal provider may still use HTTP when that legacy service requires it.
 
 ## 5. Android TV
 
@@ -110,7 +110,7 @@ Set-Location apps/android
 .\gradlew.bat :tv:assembleDebug -PCRYSTAL_API_URL=http://10.0.2.2:3002
 ```
 
-Install `tv\build\outputs\apk\debug\tv-debug.apk` on a leanback AVD or Android TV device. The TV client bootstraps a stable Virtual MAC/Device Key, supports website-managed activation, previews Xtream/M3U providers, separates Live TV/Movies/Series packages, and plays selected streams with Media3. Remote-focus behavior must be checked on TV hardware; a phone AVD is not a substitute.
+Install `tv\build\outputs\apk\debug\tv-debug.apk` on a leanback AVD or Android TV device. The TV client uses the same +Nova account and silent installation-binding flow as mobile, retains personal Xtream/M3U login, separates Live TV/Movies/Series packages, and plays selected streams with Media3. Remote-focus behavior must be checked on TV hardware; a phone AVD is not a substitute.
 
 ## 6. Verification commands
 
@@ -135,7 +135,7 @@ Set-Location apps/api
 pnpm exec eslint src/iptv/catalog.service.ts src/iptv/domain/catalog.ts src/iptv/iptv.controller.ts src/iptv/xtream-provider.adapter.ts
 ```
 
-## 7. Managed activation smoke test
+## 7. Managed account smoke test
 
 Use the local stack and a local fulfilled subscription fixture only:
 
@@ -144,13 +144,13 @@ Use the local stack and a local fulfilled subscription fixture only:
 
 These credentials are deliberately fake, local-only seed data and must never be reused in production.
 
-1. Bootstrap the device from the mobile or TV client and copy its Virtual MAC/Device Key.
-2. Sign in to the website with the local test account.
-3. Activate the device in the website device-management flow.
-4. Return to the client and refresh the activated library.
-5. Confirm a player session is issued, the catalog is returned, and a native stream starts.
+1. Ensure the account owns a fulfilled, unexpired subscription.
+2. Sign in on mobile or TV with the same account email/password.
+3. Confirm the device is registered silently and appears in the website account view.
+4. Confirm a player session is issued, the catalog is returned, and a native stream starts.
+5. Repeat on a second device to verify the plan limit and explicit HTTP 409 message.
 
-If bootstrap or session issuance returns a server error, check Docker/Supabase health, `.env` values, API logs, and whether the subscription is fulfilled. An emulator without a hardware MAC is not a blocker: the client uses a deterministic virtual identity.
+If session issuance fails, check Docker/Supabase health, `.env` values, API logs, and whether the subscription is fulfilled and unexpired. An account with no active subscription returns HTTP 404 and the apps instruct the customer to purchase one.
 
 ## 8. Common problems
 

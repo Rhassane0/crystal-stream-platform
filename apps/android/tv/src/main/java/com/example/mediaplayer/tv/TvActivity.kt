@@ -234,7 +234,16 @@ private fun TvPlayerApp() {
   DisposableEffect(playerEngine) { onDispose { playerEngine.close() } }
 
   fun friendlyError(error: Throwable): String = when (error) {
-    is ApiException -> "Sign-in request failed (${error.statusCode}). Check your account or connection."
+    is ApiException -> when (error.statusCode) {
+      404 -> local(
+        "لا يوجد اشتراك نشط لهذا الحساب. اشترِ اشتراكاً من موقع +Nova ثم حاول مرة أخرى.",
+        "This account has no active subscription. Buy a subscription on the +Nova website, then try again.",
+      )
+      else -> local(
+        "تعذر إكمال تسجيل الدخول (${error.statusCode}). تحقق من الحساب أو الاتصال.",
+        "Sign-in request failed (${error.statusCode}). Check your account or connection.",
+      )
+    }
     else -> error.message?.take(160) ?: "The provider could not be loaded."
   }
 

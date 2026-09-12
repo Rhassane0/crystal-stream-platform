@@ -7,3 +7,4 @@
 - Three poster cards or four compact live cards are visible per row.
 - Bottom navigation is a flat navy bar with five evenly positioned icon/text items and only the active item in gold.
 - The example catalog artwork and Crystal Stream text are content placeholders; production continues to use runtime catalog content and the required +Nova logo.
+- 2026-09-12 correction: the search layer retains the manifest's 172 × 176 PNG and 63 × 64 display box, but its screenshot-captured navy/black circle was removed to transparent alpha at the product owner's request. The existing `bbox-preview.png` remains the coordinate reference; the replacement passed size, edge-touch, alpha-channel, and transparent-corner auditing.

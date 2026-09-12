@@ -10,7 +10,7 @@ Arabic-first foundation for a licensed IPTV subscription platform and player. Th
 | --- | --- | --- |
 | `apps/web` | Next.js 16, React 19, TypeScript | Customer website and browser previews |
 | `apps/admin` | Next.js 16, React 19, TypeScript | Private operations dashboard foundation |
-| `apps/api` | NestJS 11, Fastify, TypeScript | Accounts, orders, inventory, device activation, and fulfillment |
+| `apps/api` | NestJS 11, Fastify, TypeScript | Accounts, orders, inventory, OTT device sessions, and fulfillment |
 | `apps/android/app` | Kotlin, Android WebView, Compose modules | Android mobile player prototype |
 | `apps/android/tv` | Kotlin, Compose for TV, Media3 | Remote-first Android TV client |
 | `supabase` | PostgreSQL migrations and local Supabase | Secure application data model |
@@ -30,7 +30,7 @@ pnpm --filter @iptv/web dev
 Open:
 
 - `http://localhost:3000` — +Nova customer website
-- `http://localhost:3000/mobile-preview` — interactive mobile-player preview in the browser
+- `http://localhost:3000/mobile-preview` — legacy static browser mock; use the Android APK for current auth/player behavior
 
 Stop the server with `Ctrl+C`.
 
@@ -59,7 +59,7 @@ The example environment file contains no usable secrets. Generate unique encrypt
 
 Open `apps/android` in Android Studio, let Gradle sync, create a phone emulator with API 35 or newer, select the `app` configuration, and press Run. The first emulator boot can take several minutes while Google WebView initializes.
 
-The `tv` configuration is a native Compose for TV client. It bootstraps a stable Virtual MAC/device key, supports website-managed activation, previews Xtream and M3U providers, indexes Live TV/Movies/Series packages, and plays selected streams with the shared Media3 engine. Use a TV/leanback AVD or physical Android TV device for remote-focus QA.
+The `tv` configuration is a native Compose for TV client. Like mobile, it signs in with the customer's +Nova email/password, silently binds the installation to an active subscription, enforces the plan device limit, restores encrypted account/provider sessions, retains personal Xtream and direct-M3U login, and plays Live TV/Movies/Series through the shared Media3 engine. Use a TV/leanback AVD or physical Android TV device for remote-focus QA.
 
 Command-line build:
 
@@ -90,7 +90,7 @@ pnpm build
 
 ## Important limitations
 
-- Stripe webhook verification, idempotent payment recording, fulfillment-worker handoff, Resend subscription notices, Xtream/M3U adapters, catalog caching, native Media3 playback, provider-category paging, favorites/resume state, embedded audio/subtitle selection, Xtream short EPG, and the Live TV/Movies/Series catalog UI are connected in source. Managed device activation still requires a running Supabase/PostgreSQL stack and a fulfilled subscription.
+- Hosted Supabase Auth/PostgreSQL and Redis back the managed OTT flow. Mobile and TV require a valid +Nova account with an active fulfilled subscription; device registration and plan-limit enforcement happen silently during login. Legacy MAC/key endpoints remain only for compatibility.
 - Valid Xtream credentials and standard credential-bearing M3U URLs are normalized through the same provider-neutral catalog contract. Providers whose `get.php` endpoint returns a nonstandard error may still work through the Xtream fallback, but a raw standards-compliant M3U host is still required to validate the standalone M3U parser against a second format.
 - Large catalogs are paged by media kind/category, support bounded title/description/year search on the authenticated catalog endpoint, and the mobile UI caps mounted cards to reduce redraw cost. Capacity testing, outbound-firewall validation, and low-memory real-device validation remain release work. API-side provider URL checks reject private-network targets by default; production still needs an egress firewall to cover DNS changes between validation and connection.
 - Xtream's public API exposes playable categories, not private panel bouquet/entitlement mappings; recreating an operator's exact package panel requires a provider export or an explicit mapping import.

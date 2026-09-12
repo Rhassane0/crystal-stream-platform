@@ -36,7 +36,7 @@ Status: accepted product scope. The hosted staging schema implements the foundat
 
 ## Device replacement behavior
 
-1. A new install generates a new installation identity, Virtual MAC, and Device Key.
+1. A new install generates a stable installation identity. Compatibility identifiers (Virtual MAC and Device Key) may also be derived internally but are not shown in the current OTT login UI.
 2. The signed-in customer activates that device from the website.
 3. The API checks the subscription's device allowance and replacement policy in one database transaction.
 4. If replacement is allowed, the selected previous binding and all associated player/stream sessions are revoked.
@@ -53,6 +53,6 @@ The debug Xtream/M3U preview is not automatically a production product commitmen
 ## Environment policy
 
 - Local Supabase plus Docker remains the reproducible development/test environment for migrations, fake fixtures, destructive resets, and offline work.
-- Hosted staging is used for cloud Auth, shared device activation, integration tests, and real-device QA.
+- Hosted staging is used for cloud Auth, silent account-to-device registration, legacy activation compatibility, integration tests, and real-device QA.
 - Hosted production is a separate future project with no fake seed data and stricter secrets, email, network, backup, monitoring, and retention controls.
 - Docker does not need to run continuously. When application runtime is configured for hosted staging, it can be stopped to free CPU/RAM and started only for local database work.
