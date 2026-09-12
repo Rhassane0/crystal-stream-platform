@@ -88,17 +88,17 @@ local change as deployed. Never infer hosted state from a successful local build
 - Hosted liveness/readiness and the website Downloads page returned HTTP 200.
 - The 2026-09-12 phone Storage object matches the hosted-configured local APK
   (24,450,829 bytes; SHA-256
-  `154764e9ca48e91d0393b513dd1e9641a4e37bdb17fdee4d54a55fe16a3a34db`).
+  `321807836a1563ccfa8267f699918103b2b3eb3232a029e6cfa762e4c17cd3b4`).
   The TV Storage object remains the previously verified 2026-09-11 build.
 - The latest Android verification after UI fixes passed 173 Gradle tasks,
   including phone/TV unit tests and debug APK assembly. Those Android changes
   are deployed in the 2026-09-12 phone APK; commit and record the corresponding
   Git revision before treating this staging artifact as a formal release.
-- A follow-up cold-cache fix now preloads four Xtream package rows per media
+- An earlier cold-cache fix preloaded four Xtream package rows per media
   kind, prefers usable provider artwork on the Home live rail, and recognizes
   wrapped HTTP 404 responses as an inactive +Nova subscription. The phone unit
-  tests and debug assembly passed (121 tasks); this follow-up APK is built
-  locally but is not yet uploaded.
+  tests and debug assembly passed (121 tasks); it is included in the published
+  phone release recorded below.
 - Pre-optimization rollback checkpoint (2026-09-12): Eagle Xtream/M3U promotion
   currently shows artwork, playback, and continuously primed package rows. Atlas
   authenticates and plays supported streams, but its separate artwork origin has
@@ -133,6 +133,13 @@ local change as deployed. Never infer hosted state from a successful local build
   SHA-256 `321807836a1563ccfa8267f699918103b2b3eb3232a029e6cfa762e4c17cd3b4`.
   The emulator currently reports no network connection, so the Atlas end-to-end
   UI check still requires network restoration or a physical-device test.
+- Release published 2026-09-12: Android/provider/UI source commit `aa76ffc` is
+  pushed to GitHub `main`; Git integration deployed that exact commit to both
+  staging Vercel projects with status `READY`. Hosted API readiness reports
+  `ready`, database `available`, and Redis configured. The Downloads page and
+  public phone APK return HTTP 200. The phone Storage object was replaced and
+  downloaded again for byte-for-byte verification against the tested local APK;
+  its size and SHA-256 match the values above. The TV APK was not replaced.
 
 ## Known remaining work
 
