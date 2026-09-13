@@ -264,7 +264,7 @@ export class DevicesService {
     const identifierHash = deriveDeviceIdentity(
       input.installationId,
     ).identifierHash;
-    const released = await this.database.withTransaction(async (client) => {
+    const signedOutDevice = await this.database.withTransaction(async (client) => {
       const device = await client.query<{ id: string }>(
         `select id from app_private.devices
           where identifier_hash = $1 and user_id = $2
@@ -289,25 +289,13 @@ export class DevicesService {
               and revoked_at is null`,
           [bindingIds],
         );
-        await client.query(
-          `update app_private.subscription_devices
-              set revoked_at = now(), revoke_reason = 'customer_logout'
-            where id = any($1::uuid[])`,
-          [bindingIds],
-        );
       }
-      await client.query(
-        `update app_private.devices
-            set user_id = null, claimed_at = null, updated_at = now()
-          where id = $1`,
-        [device.rows[0].id],
-      );
       return device.rows[0].id;
     });
-    if (released) {
+    if (signedOutDevice) {
       await this.playerSessions.revokeDevice(
         userId,
-        released,
+        signedOutDevice,
         'customer_logout',
       );
     }

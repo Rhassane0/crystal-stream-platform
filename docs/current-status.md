@@ -38,6 +38,13 @@ lessons belong in the handoff documents.
 - A new device beyond the plan limit returns HTTP 409; it is not silently
   substituted for another device. An account without an active subscription
   returns HTTP 404 and the apps show a direct instruction to purchase one.
+- The logout correction is deployed from the current working tree as Vercel
+  deployment `dpl_FQPN5Esfu97ZSBXLGwpeVYStMmXG`: normal app logout revokes the
+  player session but retains the subscription's
+  hardware assignment. A cross-account sign-in on that same installation
+  transfers the assignment safely without consuming a switch. Web Profile is
+  the explicit hardware-release path and is capped at five per subscription,
+  so logging out cannot bypass the replacement allowance.
 - Virtual MAC/Device Key bootstrap, activation, and session endpoints remain
   only for legacy-client compatibility. They are not shown in the current
   mobile or TV account-login flow.
@@ -64,6 +71,12 @@ lessons belong in the handoff documents.
 - Media3 handles native live/VOD/episode playback. Mobile includes landscape
   playback, manual rotate, aspect, audio, subtitle, favorites, resume, retry,
   and picture-in-picture controls. TV uses a remote-focusable native player.
+- A local compatibility follow-up identifies shared Media3 stream requests as a
+  conventional VLC client and sends broad Accept/ICY metadata headers for IPTV
+  origins that reject generic application user agents. Provider URL generation
+  and player ownership are unchanged. Mobile WebView catalog rebuilds also
+  remember decoded artwork URLs and eagerly reuse the HTTP/bitmap cache, avoiding
+  the brief fallback-cover flash when scrolling back or changing sections.
 - Release APKs allow cleartext only for third-party IPTV providers that still
   require HTTP. +Nova account and API traffic remains HTTPS.
 
@@ -122,12 +135,25 @@ lessons belong in the handoff documents.
   Home gateway cards have equal width, while package/category, Movie, Series,
   and Favorites grids share one five-column 286 dp portrait card geometry with
   stable border-only focus and matching artwork/fallback crops.
-  The latest 18,377,851-byte local candidate (`SHA-256
-  8d5cfe6ae5142bd13d80bbf622b83962afeb0dff6481cc6ef075c34b707bece0`)
-  passed `:tv:assembleDebug` on 2026-09-13. It was not uploaded or emulator-run
-  in this follow-up and still requires physical-TV branding, logout-label,
-  channel-selection, cover-loading, scrolling, memory, remote-focus, and
-  playback QA.
+  Commit `3476034` is pushed to `origin/main` as the accepted rollback point.
+  A later local/uncommitted experiment changes only TV home discovery to an
+  edge-to-edge cinematic hero, black artwork gradients, compact text navigation,
+  foreground actions, and virtualized compact portrait rails that keep roughly
+  seven titles visible on a 1080p TV. Cards use a restrained border-only focus
+  state with no zoom animation. The header preserves the literal `+Nova`
+  wordmark in Arabic layout, removes its duplicated hero eyebrow, tightens the
+  navigation spacing, and uses a compact transparent Arabic/English selector
+  with subtle focus feedback. Focus updates the hero without
+  autoplay or card scaling; existing downsampling and Reduced Visuals
+  behavior remain active. Lazy provider indexes use at most six existing
+  one-item cover probes under the two-request concurrency cap to seed the hero,
+  never full-package preload. Its 18,423,646-byte
+  debug APK (`SHA-256
+  7e08eb20e0ac11572d4bf70f2dbb428b594d11e14958b4dbcb4a06b834792e3c`)
+  passed `:tv:assembleDebug` on 2026-09-13. It is not committed, pushed,
+  or uploaded. It installed and rendered a populated home hero and first rail on
+  the API 36 TV emulator with a live process and no fatal log. Physical-TV
+  artwork, focus, RTL, memory, navigation, and playback regression QA remain.
 
 ## Security boundary
 

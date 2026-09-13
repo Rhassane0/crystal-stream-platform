@@ -300,7 +300,7 @@ describe('DevicesService', () => {
     });
   });
 
-  it('releases a mobile installation on logout so another account can claim it', async () => {
+  it('revokes the mobile session on logout without releasing the hardware assignment', async () => {
     const installationId = 'ott-mobile-shared-installation';
     const first = await service.openMobileSession(userId, {
       installationId,
@@ -312,21 +312,36 @@ describe('DevicesService', () => {
       service.closeMobileSession(userId, { installationId }),
     ).resolves.toEqual({ status: 'signed_out' });
 
-    const released = await database.query<{
+    const retained = await database.query<{
       user_id: string | null;
       active_bindings: number;
+      active_sessions: number;
     }>(
       `select d.user_id,
-              count(sd.id) filter (where sd.revoked_at is null)::integer as active_bindings
+              count(distinct sd.id) filter (where sd.revoked_at is null)::integer as active_bindings,
+              count(distinct ds.id) filter (where ds.revoked_at is null)::integer as active_sessions
          from app_private.devices d
          left join app_private.subscription_devices sd on sd.device_id = d.id
+         left join app_private.device_sessions ds on ds.subscription_device_id = sd.id
         where d.id = $1
         group by d.id`,
       [first.deviceId],
     );
-    expect(released.rows[0]).toEqual({
-      user_id: null,
-      active_bindings: 0,
+    expect(retained.rows[0]).toEqual({
+      user_id: userId,
+      active_bindings: 1,
+      active_sessions: 0,
+    });
+
+    await expect(
+      service.openMobileSession(userId, {
+        installationId: 'ott-mobile-different-hardware-after-logout',
+        platform: 'android',
+        name: 'Different phone',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DEVICE_LIMIT_REACHED' }),
+      status: 409,
     });
   });
 

@@ -24,7 +24,17 @@ class MediaPlayerEngine(context: Context) : AutoCloseable {
     .setPrioritizeTimeOverSizeThresholds(true)
     .build()
   private val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-    .setUserAgent("CrystalStream-Android/1.0 (Media3)")
+    // Some licensed IPTV origins reject generic SDK/application user agents
+    // even though the same stream is accepted by conventional IPTV players.
+    // Identify the shared phone/TV engine as a standard VLC-compatible client
+    // without changing provider URLs, playback ownership, or retry behavior.
+    .setUserAgent("VLC/3.0.21 LibVLC/3.0.21")
+    .setDefaultRequestProperties(
+      mapOf(
+        "Accept" to "*/*",
+        "Icy-MetaData" to "1",
+      ),
+    )
     .setAllowCrossProtocolRedirects(true)
     .setConnectTimeoutMs(15_000)
     .setReadTimeoutMs(30_000)

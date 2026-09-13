@@ -55,6 +55,13 @@ local change as deployed. Never infer hosted state from a successful local build
   active subscription, and enforces `plans.max_devices` transactionally.
 - Device-limit overflow is an explicit HTTP 409. No-active-subscription is an
   HTTP 404 rendered by both apps as a purchase-subscription instruction.
+- Device-switch correction is deployed from the current working tree in Vercel
+  deployment `dpl_FQPN5Esfu97ZSBXLGwpeVYStMmXG`: normal app logout revokes player
+  sessions but retains the hardware assignment, while an account change on the
+  same installation transfers that assignment without consuming a manual
+  switch. The web Profile action is the explicit hardware release and remains
+  limited to five per subscription. The matching hosted Supabase migration is
+  `20260913144620_add_subscription_device_switch_limits.sql`.
 - Player access tokens are short lived. Rotating refresh tokens are hashed in
   storage, expire after at most 90 days, and cannot outlive the subscription.
 - Account and provider sessions are remembered with Android Keystore protection.
@@ -85,10 +92,29 @@ local change as deployed. Never infer hosted state from a successful local build
   the same styled gold `N` artwork used by web/mobile beside the `+Nova` name.
   The TV logout action uses a dedicated fixed-height, centered card so its
   Arabic/English label cannot disappear through the generic rail-row layout.
-- The current local TV debug candidate is 18,377,851 bytes with SHA-256
-  `8d5cfe6ae5142bd13d80bbf622b83962afeb0dff6481cc6ef075c34b707bece0`.
-  `:tv:assembleDebug` passed on 2026-09-13; this candidate is not uploaded and
-  still requires real-TV visual/focus verification.
+- Commit `3476034` is the pushed rollback checkpoint on `origin/main`; it
+  contains the last accepted TV UI/player/provider state, including the visible
+  logout action and shared styled `N` branding.
+- A newer local, deliberately uncommitted TV home experiment replaces only the
+  home discovery composition with an edge-to-edge navy/gold cinematic hero,
+  black artwork gradients, compact text navigation, foreground Play/My List
+  controls, and compact lazy portrait rails sized to keep roughly seven titles
+  visible on a 1080p TV. Focus uses a restrained border with no zoom animation.
+  The home header now isolates the `+Nova` wordmark from Arabic bidi reordering,
+  removes the duplicated branded hero eyebrow, tightens its navigation rhythm,
+  and uses a compact transparent Arabic/English selector with only subtle focus
+  chrome. Focus changes hero metadata without
+  autoplay or scaling; artwork remains downsampled and Reduced Visuals still
+  disables remote imagery. Lazy Xtream catalogs populate the hero with at most
+  six existing one-item cover probes under the established two-request
+  concurrency cap, never full-package preload. Player, Live split-view, auth,
+  provider parsing, caching, and saved-session code are unchanged.
+- The experimental TV debug APK is 18,423,646 bytes with SHA-256
+  `7e08eb20e0ac11572d4bf70f2dbb428b594d11e14958b4dbcb4a06b834792e3c`.
+  `:tv:assembleDebug` passed on 2026-09-13. It is not committed, pushed, or
+  uploaded. It installed and rendered the populated cinematic home on the API
+  36 TV emulator with a live process and no fatal log; real-TV artwork, focus,
+  RTL, memory, and playback QA remain required.
 - Phone and TV are Arabic-first and persist an English/Arabic selection.
 - Home, Live, Movies, Series, Favorites, Recently Watched, search,
   notifications, package paging, View All, and navigation selection are wired.
@@ -96,6 +122,14 @@ local change as deployed. Never infer hosted state from a successful local build
 - The WebView imitation status bar is removed; Android owns system status UI.
 - Mobile playback supports landscape presentation, manual rotate, aspect ratio,
   tracks, favorites, resume, retry, and picture-in-picture controls.
+- The current local Android follow-up remembers successfully decoded mobile
+  artwork URLs across catalog DOM rebuilds so returning to a row does not flash
+  its fallback while WebView decodes the same cover again. The shared Media3
+  HTTP source now uses conventional VLC-compatible request identification and
+  accept metadata for IPTV origins that reject generic application user agents;
+  stream URLs and playback ownership are unchanged.
+- Current hosted-configured mobile APK: 24,052,994 bytes, SHA-256
+  `fb1edd76fa8182ed84700d218fd786941d5575e39bd61b75bcf8b899c599dc50`.
 - TV guards malformed/missing streams and retains credentials after playback
   failures rather than returning to an empty connection screen.
 - Cleartext HTTP is permitted only for third-party IPTV provider endpoints that
@@ -103,6 +137,14 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
+- Device switching (2026-09-13, deployed): API and website deployment for
+  Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
+  readiness returned `ready` with database and Redis available. API typecheck,
+  full API tests (106 passed, 2 skipped), web typecheck/lint/build, and Android
+  phone/TV debug assembly passed before deployment. The mobile debug APK was
+  installed and opened on `NPlayer_Android15`; real account-A/account-B
+  switching remains the requested manual test. This commit intentionally
+  excludes the uncommitted TV cinematic-home experiment below.
 - TV native follow-up (2026-09-12, local/uncommitted): fixed the Room
   main-thread crash while caching a selected package, then verified Atlas
   Xtream import (598 packages), Live package loading (175 channels), and VOD

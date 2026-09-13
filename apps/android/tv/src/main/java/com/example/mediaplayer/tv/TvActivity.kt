@@ -89,6 +89,7 @@ import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.MobileSessionRequest
+import com.mediaplayer.core.model.MobileSessionLogoutRequest
 import com.mediaplayer.core.model.SupabaseSession
 import com.mediaplayer.core.model.IptvPreviewRequest
 import com.mediaplayer.core.model.PerformanceSample
@@ -692,6 +693,19 @@ private fun TvPlayerApp() {
           } else loadManaged()
         },
         onDisconnect = {
+          authStore.load()?.let { storedSession ->
+            scope.launch {
+              withContext(Dispatchers.IO) {
+                runCatching {
+                  api.closeMobileSession(
+                    MobileSessionLogoutRequest(installationId),
+                    storedSession.accessToken,
+                  )
+                }
+                runCatching { auth.signOut(storedSession.accessToken) }
+              }
+            }
+          }
           authStore.clear()
           authStore.clearProvider()
           loadedCategoryKeys = emptySet()
@@ -892,6 +906,21 @@ private fun LibraryScreen(
   BackHandler {
     if (selectedCategory != null) onSelectCategory(null) else onNavigate(TvScreen.CONNECT)
   }
+  if (screen == TvScreen.HOME && catalog != null) {
+    CinematicLibraryHome(
+      catalog = catalog,
+      favoriteIds = favoriteIds,
+      recentItems = recentItems,
+      artworkEnabled = artworkEnabled,
+      arabic = arabic,
+      onLanguageChange = onLanguageChange,
+      onNavigate = onNavigate,
+      onPlay = onPlay,
+      onToggleFavorite = onToggleFavorite,
+      onPrimePackageCover = onPrimePackageCover,
+    )
+    return
+  }
   Row(
     modifier = Modifier.fillMaxSize().background(
       Brush.horizontalGradient(listOf(Navy, Color(0xFF0D1830), Navy)),
@@ -914,33 +943,37 @@ private fun LibraryScreen(
         TvScreen.FAVORITES -> if (arabic) "المفضلة" else "FAVORITES"
         else -> if (arabic) "البث المباشر" else "LIVE TV"
       }
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
-      ) {
-        Column {
-          Text(
-            selectedCategory?.let { id -> categories.firstOrNull { it.id == id }?.name } ?: sectionTitle,
-            color = Color.White,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-          )
-          Text(
-            when {
-              screen == TvScreen.FAVORITES -> if (arabic) "${items.size} عناصر محفوظة" else "${items.size} saved titles"
-              selectedCategory == null -> if (arabic) "اختر حزمة" else "Choose a package"
-              else -> if (arabic) "تم تحميل ${items.size} · زر الرجوع يعيدك إلى الحزم" else "${items.size} loaded · Back returns to packages"
-            },
-            color = Muted,
-            fontSize = 15.sp,
-            modifier = Modifier.padding(top = 5.dp),
-          )
+      if (screen != TvScreen.HOME) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
+        ) {
+          Column {
+            Text(
+              selectedCategory?.let { id -> categories.firstOrNull { it.id == id }?.name } ?: sectionTitle,
+              color = Color.White,
+              fontSize = 32.sp,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+            )
+            Text(
+              when {
+                screen == TvScreen.FAVORITES -> if (arabic) "${items.size} عناصر محفوظة" else "${items.size} saved titles"
+                selectedCategory == null -> if (arabic) "اختر حزمة" else "Choose a package"
+                else -> if (arabic) "تم تحميل ${items.size} · زر الرجوع يعيدك إلى الحزم" else "${items.size} loaded · Back returns to packages"
+              },
+              color = Muted,
+              fontSize = 15.sp,
+              modifier = Modifier.padding(top = 5.dp),
+            )
+          }
+          Spacer(Modifier.weight(1f))
+          TvSearchField(searchQuery, arabic, { searchQuery = it })
+          Spacer(Modifier.width(18.dp))
+          if (loading) CircularProgressIndicator(color = Gold, modifier = Modifier.width(28.dp).height(28.dp))
         }
-        Spacer(Modifier.weight(1f))
-        TvSearchField(searchQuery, arabic, { searchQuery = it })
-        Spacer(Modifier.width(18.dp))
-        if (loading) CircularProgressIndicator(color = Gold, modifier = Modifier.width(28.dp).height(28.dp))
+      } else {
+        Spacer(Modifier.height(14.dp))
       }
       when {
         catalog == null -> TvPanel {
@@ -1015,7 +1048,7 @@ private fun NovaBrandLockup(
       modifier = Modifier.width(logoSize).height(logoSize).clip(RoundedCornerShape(9.dp)),
     )
     Column {
-      Text("+Nova", color = Color.White, fontSize = nameSize, fontWeight = FontWeight.Black)
+      Text("\u2066+Nova\u2069", color = Color.White, fontSize = nameSize, fontWeight = FontWeight.Black)
       if (showTv) Text("TV", color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
   }
@@ -1625,6 +1658,161 @@ private fun PosterCard(
 }
 
 @Composable
+private fun CinematicLibraryHome(
+  catalog: CatalogSnapshot,
+  favoriteIds: Set<String>,
+  recentItems: List<CatalogItem>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onLanguageChange: () -> Unit,
+  onNavigate: (TvScreen) -> Unit,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+  onPrimePackageCover: (CatalogCategory) -> Unit,
+) {
+  val recommended = catalog.rails?.recommended.orEmpty()
+  val trending = catalog.rails?.trending.orEmpty()
+  val latest = catalog.rails?.latest.orEmpty()
+  val providerItems = catalog.items.filter { it.kind != "live" }
+  LaunchedEffect(catalog.categories, artworkEnabled) {
+    if (artworkEnabled && providerItems.isEmpty()) {
+      catalog.categories.asSequence()
+        .filter { it.kind == "vod" || it.kind == "series" }
+        .take(6)
+        .forEach(onPrimePackageCover)
+    }
+  }
+  val candidates = remember(recentItems, recommended, trending, latest, providerItems) {
+    (recentItems + recommended + trending + latest + providerItems)
+      .distinctBy { "${it.kind}:${it.id}" }
+      .filter { (it.kind == "series" || !it.streamUrl.isNullOrBlank()) && it.logoUrl.isSafeArtworkUrl() }
+  }
+  val fallbackCandidates = remember(providerItems) {
+    providerItems.distinctBy { "${it.kind}:${it.id}" }.filter { it.kind == "series" || !it.streamUrl.isNullOrBlank() }
+  }
+  var featured by remember(candidates, fallbackCandidates) {
+    mutableStateOf(candidates.firstOrNull() ?: fallbackCandidates.firstOrNull())
+  }
+  val rails = buildList {
+    if (recentItems.isNotEmpty()) add((if (arabic) "متابعة المشاهدة" else "CONTINUE WATCHING") to recentItems)
+    if (trending.isNotEmpty()) add((if (arabic) "الأكثر رواجاً" else "TRENDING NOW") to trending)
+    if (recommended.isNotEmpty()) add((if (arabic) "مختار لك" else "TOP PICKS FOR YOU") to recommended)
+    if (latest.isNotEmpty()) add((if (arabic) "أضيف حديثاً" else "NEW THIS WEEK") to latest)
+    if (isEmpty() && providerItems.isNotEmpty()) {
+      add((if (arabic) "أحدث محتوى المزوّد" else "NEW FROM YOUR PROVIDER") to providerItems)
+      val series = providerItems.filter { it.kind == "series" }
+      val movies = providerItems.filter { it.kind == "vod" }
+      if (movies.isNotEmpty()) add((if (arabic) "أفلام" else "MOVIES") to movies)
+      if (series.isNotEmpty()) add((if (arabic) "مسلسلات" else "SERIES") to series)
+    }
+  }
+  Box(Modifier.fillMaxSize().background(Color.Black)) {
+    LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+      item(key = "streaming-home-top") {
+        Box(Modifier.fillMaxWidth().height(330.dp)) {
+          featured?.let { item ->
+            OptimizedArtwork(item.logoUrl, artworkEnabled, 1280, 330, ContentScale.Crop, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = .93f), Color.Black.copy(alpha = .22f), Color.Transparent))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .15f), Color.Transparent, Color.Black))))
+            Column(
+              modifier = Modifier.align(Alignment.BottomStart).width(610.dp).padding(start = 54.dp, bottom = 28.dp),
+            ) {
+              Text(item.title, color = Color.White, fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Text(
+                listOfNotNull(item.year, if (arabic) when (item.kind) { "series" -> "مسلسل"; else -> "فيلم" } else item.kind.uppercase()).joinToString("   •   "),
+                color = Color.White.copy(alpha = .88f), fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp),
+              )
+              Text(item.description?.take(180) ?: if (arabic) "استكشف هذا العنوان من مكتبة مزوّدك." else "Explore this title from your provider library.", color = Color.White.copy(alpha = .78f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 3, modifier = Modifier.padding(top = 12.dp))
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 17.dp)) {
+                Button(onClick = { onPlay(item) }) { Text(if (arabic) "▶  تشغيل" else "▶  PLAY", fontSize = 16.sp, fontWeight = FontWeight.Black) }
+                Button(onClick = { onToggleFavorite(item) }) { Text(if (item.id in favoriteIds) (if (arabic) "★  في قائمتي" else "★  IN MY LIST") else (if (arabic) "＋  قائمتي" else "＋  MY LIST"), fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+              }
+            }
+          } ?: Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black, Navy, Color.Black)))) {
+            Text(if (arabic) "اختر حزمة أفلام أو مسلسلات مرة واحدة لعرض محتواها هنا." else "Open one Movies or Series package once to feature its content here.", color = Color.White, fontSize = 24.sp, modifier = Modifier.align(Alignment.Center).padding(60.dp))
+          }
+          StreamingTopNavigation(arabic, onLanguageChange, onNavigate, Modifier.align(Alignment.TopCenter))
+        }
+      }
+      if (rails.isEmpty()) {
+        item(key = "streaming-home-empty") {
+          Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 64.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            StreamingGateway(if (arabic) "مباشر" else "LIVE TV", Modifier.weight(1f)) { onNavigate(TvScreen.LIVE) }
+            StreamingGateway(if (arabic) "أفلام" else "MOVIES", Modifier.weight(1f)) { onNavigate(TvScreen.MOVIES) }
+            StreamingGateway(if (arabic) "مسلسلات" else "SERIES", Modifier.weight(1f)) { onNavigate(TvScreen.SERIES) }
+          }
+        }
+      } else {
+        items(rails, key = { it.first }) { (title, values) ->
+          Column(modifier = Modifier.padding(horizontal = 54.dp)) {
+            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              items(values.take(20), key = { "stream:${title}:${it.kind}:${it.id}" }) { item ->
+                CinematicContentCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite) { featured = it }
+              }
+            }
+          }
+        }
+      }
+      item { Spacer(Modifier.height(38.dp)) }
+    }
+  }
+}
+
+@Composable
+private fun StreamingTopNavigation(
+  arabic: Boolean,
+  onLanguageChange: () -> Unit,
+  onNavigate: (TvScreen) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier = modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .92f), Color.Transparent))).padding(horizontal = 44.dp, vertical = 18.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    NovaBrandLockup(logoSize = 42.dp, nameSize = 22.sp)
+    StreamingNavText(if (arabic) "الرئيسية" else "HOME", true) {}
+    StreamingNavText(if (arabic) "مباشر" else "LIVE TV", false) { onNavigate(TvScreen.LIVE) }
+    StreamingNavText(if (arabic) "أفلام" else "MOVIES", false) { onNavigate(TvScreen.MOVIES) }
+    StreamingNavText(if (arabic) "مسلسلات" else "SERIES", false) { onNavigate(TvScreen.SERIES) }
+    StreamingNavText(if (arabic) "قائمتي" else "MY LIST", false) { onNavigate(TvScreen.FAVORITES) }
+    Spacer(Modifier.weight(1f))
+    LanguageToggle(arabic, onLanguageChange)
+    StreamingNavText(if (arabic) "الإعدادات" else "SETTINGS", false) { onNavigate(TvScreen.SETTINGS) }
+  }
+}
+
+@Composable
+private fun StreamingNavText(label: String, selected: Boolean, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  Box(
+    modifier = Modifier
+      .onFocusChanged { focused = it.isFocused }
+      .onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_ENTER)) {
+          onClick(); true
+        } else false
+      }
+      .focusable()
+      .then(if (focused) Modifier.border(0.dp, Color.Transparent).background(Color.White.copy(alpha = .12f), RoundedCornerShape(7.dp)) else Modifier),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(label, color = when { selected -> GoldBright; focused -> Color.White; else -> Color.White.copy(alpha = .72f) }, fontSize = 13.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp))
+  }
+}
+
+@Composable
+private fun StreamingGateway(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  Card(onClick = onClick, modifier = modifier.height(110.dp).onFocusChanged { focused = it.isFocused }.border(if (focused) 3.dp else 1.dp, if (focused) GoldBright else Border, RoundedCornerShape(10.dp))) {
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(NavyCard, Color(0xFF25314A)))), contentAlignment = Alignment.Center) {
+      Text(label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+    }
+  }
+}
+
+@Composable
 private fun HomeDiscoveryRails(
   catalog: CatalogSnapshot,
   favoriteIds: Set<String>,
@@ -1662,55 +1850,48 @@ private fun HomeDiscoveryRails(
     (if (arabic) "البث المباشر الأكثر مشاهدة" else "MOST WATCHED LIVE") to catalog.rails?.popularLive.orEmpty(),
     (if (arabic) "أضيف مؤخراً" else "RECENTLY ADDED") to catalog.rails?.latest.orEmpty(),
   ).filter { it.second.isNotEmpty() }
-  LazyColumn(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxSize()) {
+  val featuredCandidates = remember(recentItems, contentRails) {
+    (recentItems + contentRails.flatMap { it.second })
+      .distinctBy { "${it.kind}:${it.id}" }
+      .filter { it.kind == "series" || !it.streamUrl.isNullOrBlank() }
+  }
+  var featured by remember(featuredCandidates) { mutableStateOf(featuredCandidates.firstOrNull()) }
+  LazyColumn(verticalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.fillMaxSize()) {
+    featured?.let { hero ->
+      item(key = "cinematic-hero") {
+        CinematicHomeHero(
+          item = hero,
+          favorite = hero.id in favoriteIds,
+          artworkEnabled = artworkEnabled,
+          arabic = arabic,
+          onPlay = onPlay,
+          onToggleFavorite = onToggleFavorite,
+        )
+      }
+    }
     item(key = "library-gateways") {
-      Row(
-        modifier = Modifier.fillMaxWidth().height(210.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        DashboardTile(
-          title = if (arabic) "البث المباشر" else "LIVE TV",
-          subtitle = if (arabic) "تصفح القنوات" else "Browse channels",
-          count = catalog.categories.count { it.kind == "live" },
-          colors = listOf(Color(0xFF1D2B40), Color(0xFF0D1D33)),
-          modifier = Modifier.weight(1f).fillMaxSize(),
-        ) { onNavigate(TvScreen.LIVE) }
-        DashboardTile(
-          title = if (arabic) "الأفلام" else "MOVIES",
-          subtitle = if (arabic) "مكتبة الأفلام" else "Your movie library",
-          count = catalog.categories.count { it.kind == "vod" },
-          colors = listOf(Color(0xFFC5A059), Color(0xFF6D5630)),
-          modifier = Modifier.weight(1f).fillMaxSize(),
-        ) { onNavigate(TvScreen.MOVIES) }
-        DashboardTile(
-          title = if (arabic) "المسلسلات" else "SERIES",
-          subtitle = if (arabic) "المواسم والحلقات" else "Seasons and episodes",
-          count = catalog.categories.count { it.kind == "series" },
-          colors = listOf(Color(0xFF25334A), Color(0xFF111B2B)),
-          modifier = Modifier.weight(1f).fillMaxSize(),
-        ) { onNavigate(TvScreen.SERIES) }
+      Column {
+        Text(if (arabic) "تصفح +Nova" else "BROWSE +NOVA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+        Row(modifier = Modifier.fillMaxWidth().height(116.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+          DashboardTile(if (arabic) "البث المباشر" else "LIVE TV", if (arabic) "تصفح القنوات" else "Browse channels", catalog.categories.count { it.kind == "live" }, listOf(Color(0xFF1B3551), Color(0xFF10213A)), Modifier.weight(1f).fillMaxSize()) { onNavigate(TvScreen.LIVE) }
+          DashboardTile(if (arabic) "الأفلام" else "MOVIES", if (arabic) "مكتبة الأفلام" else "Movie library", catalog.categories.count { it.kind == "vod" }, listOf(Color(0xFFC39A48), Color(0xFF745827)), Modifier.weight(1f).fillMaxSize()) { onNavigate(TvScreen.MOVIES) }
+          DashboardTile(if (arabic) "المسلسلات" else "SERIES", if (arabic) "المواسم والحلقات" else "Shows and episodes", catalog.categories.count { it.kind == "series" }, listOf(Color(0xFF33415C), Color(0xFF172139)), Modifier.weight(1f).fillMaxSize()) { onNavigate(TvScreen.SERIES) }
+        }
       }
     }
     if (recentItems.isNotEmpty()) {
       item(key = "recently-watched") {
-        Column {
-          Text(if (arabic) "شوهد مؤخراً" else "RECENTLY WATCHED", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(recentItems.take(8), key = { "recent:${it.kind}:${it.id}" }) { item ->
-              TvItemCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite, Modifier.width(210.dp))
-            }
-          }
-        }
+        CinematicContentRail(if (arabic) "متابعة المشاهدة" else "CONTINUE WATCHING", recentItems.take(12), favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite) { featured = it }
       }
     }
     if (recentCategories.isNotEmpty()) {
       item(key = "recent-packages") {
         Column {
           Text(if (arabic) "الحزم المفتوحة مؤخراً" else "RECENTLY OPENED PACKAGES", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            recentCategories.take(5).forEachIndexed { index, category ->
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            itemsIndexed(recentCategories.take(10), key = { _, category -> "package:${category.kind}:${category.id}" }) { index, category ->
               PackageCard(
-                category, index + 1, ::openRecentCategory, Modifier.width(176.dp),
+                category, index + 1, ::openRecentCategory, Modifier.width(196.dp),
                 packageCovers["${category.kind}:${category.id}"], artworkEnabled, arabic,
               )
             }
@@ -1719,14 +1900,7 @@ private fun HomeDiscoveryRails(
       }
     }
     items(contentRails, key = { it.first }) { (title, values) ->
-      Column {
-        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          values.take(5).forEach { item ->
-            TvItemCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite, Modifier.width(210.dp))
-          }
-        }
-      }
+      CinematicContentRail(title, values.take(15), favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite) { featured = it }
     }
     if (recentItems.isEmpty() && recentCategories.isEmpty() && contentRails.isEmpty()) {
       item(key = "home-welcome") {
@@ -1734,6 +1908,98 @@ private fun HomeDiscoveryRails(
           Text(if (arabic) "واجهة +NOVA" else "YOUR +NOVA HOME", color = GoldBright, fontSize = 20.sp, fontWeight = FontWeight.Bold)
           Text(if (arabic) "افتح حزمة أو شغّل محتوى ليظهر هنا للوصول السريع." else "Open a package or play something and it will appear here for quick access.", color = Muted, fontSize = 18.sp, modifier = Modifier.padding(top = 10.dp))
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicHomeHero(
+  item: CatalogItem,
+  favorite: Boolean,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  val playable = item.kind == "series" || !item.streamUrl.isNullOrBlank()
+  Box(
+    modifier = Modifier.fillMaxWidth().height(310.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF111B2B)),
+  ) {
+    OptimizedArtwork(item.logoUrl, artworkEnabled, 900, 310, ContentScale.Crop, Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Navy.copy(alpha = .98f), Navy.copy(alpha = .72f), Color.Transparent))))
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Navy.copy(alpha = .72f)))))
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 28.dp), verticalArrangement = Arrangement.Center) {
+      Text(if (arabic) "+Nova يقدم" else "+NOVA FEATURED", color = GoldBright, fontSize = 12.sp, fontWeight = FontWeight.Black)
+      Text(item.title, color = Color.White, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(480.dp).padding(top = 8.dp))
+      Text(
+        listOfNotNull(item.year, if (arabic) when (item.kind) { "series" -> "مسلسل"; "live" -> "مباشر"; else -> "فيلم" } else item.kind.uppercase()).joinToString("  •  "),
+        color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 9.dp),
+      )
+      Text(item.description?.take(155) ?: if (arabic) "اختر للعرض أو المتابعة من مكتبتك." else "Choose to watch or continue from your library.", color = Color.White.copy(alpha = .84f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3, modifier = Modifier.width(510.dp).padding(top = 9.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp)) {
+        Button(onClick = { if (playable) onPlay(item) }, enabled = playable) { Text(if (arabic) "▶  تشغيل" else "▶  PLAY", fontWeight = FontWeight.Bold) }
+        Button(onClick = { onToggleFavorite(item) }) { Text(if (favorite) (if (arabic) "★  محفوظ" else "★  SAVED") else (if (arabic) "☆  قائمتي" else "☆  MY LIST"), fontWeight = FontWeight.Bold) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicContentRail(
+  title: String,
+  values: List<CatalogItem>,
+  favoriteIds: Set<String>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+  onFocused: (CatalogItem) -> Unit,
+) {
+  Column {
+    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+      items(values, key = { "home:${title}:${it.kind}:${it.id}" }) { item ->
+        CinematicContentCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite, onFocused)
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicContentCard(
+  item: CatalogItem,
+  favorite: Boolean,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+  onFocused: (CatalogItem) -> Unit,
+) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(8.dp)
+  Box(
+    modifier = Modifier.width(118.dp).height(172.dp)
+      .clip(shape)
+      .onFocusChanged { state -> focused = state.isFocused; if (state.isFocused) onFocused(item) }
+      .onPreviewKeyEvent { event ->
+        if (event.type != KeyEventType.KeyDown) false else when (event.nativeKeyEvent.keyCode) {
+          android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> { onPlay(item); true }
+          android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_BOOKMARK -> { onToggleFavorite(item); true }
+          else -> false
+        }
+      }
+      .focusable()
+      .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Border, shape)
+      .background(NavyCard),
+  ) {
+    Box(Modifier.fillMaxSize()) {
+      OptimizedArtwork(item.logoUrl, artworkEnabled, 118, 172, ContentScale.Crop)
+      Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
+      if (favorite) Text("★", color = GoldBright, fontSize = 16.sp, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+      Column(modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+        Text(item.title, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (focused) Text(if (arabic) "موافق للفتح" else "OK TO OPEN", color = GoldBright, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
       }
     }
   }
@@ -1756,19 +2022,21 @@ private fun DashboardTile(
       .onFocusChanged { focused = it.isFocused }
       .border(if (focused) 4.dp else 1.dp, if (focused) Color.White else colors.first().copy(alpha = .65f), shape),
   ) {
-    Box(
-      modifier = Modifier.fillMaxSize().background(Brush.linearGradient(colors)).padding(24.dp),
+    Row(
+      modifier = Modifier.fillMaxSize().background(Brush.linearGradient(colors)).padding(horizontal = 20.dp, vertical = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Box(
-        modifier = Modifier.width(82.dp).height(58.dp).align(Alignment.TopCenter)
+        modifier = Modifier.width(68.dp).height(50.dp)
           .border(3.dp, Color.White.copy(alpha = .82f), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
       ) {
-        Text("▶", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Text("▶", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
       }
-      Column(modifier = Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text("$subtitle  ·  $count", color = Color.White.copy(alpha = .86f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
+      Column(modifier = Modifier.weight(1f)) {
+        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text("$subtitle  ·  $count", color = Color.White.copy(alpha = .86f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
       }
     }
   }
@@ -2415,21 +2683,28 @@ private fun SettingsScreen(
 @Composable
 private fun LanguageToggle(arabic: Boolean, onClick: () -> Unit) {
   var focused by remember { mutableStateOf(false) }
-  val shape = RoundedCornerShape(18.dp)
-  Card(
-    onClick = onClick,
-    modifier = Modifier.width(132.dp).height(42.dp).onFocusChanged { focused = it.isFocused }
-      .border(if (focused) 2.dp else 1.dp, if (focused) GoldBright else Border, shape),
+  val shape = RoundedCornerShape(7.dp)
+  Row(
+    modifier = Modifier.width(92.dp).height(30.dp)
+      .clip(shape)
+      .onFocusChanged { focused = it.isFocused }
+      .onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+          onClick(); true
+        } else false
+      }
+      .focusable()
+      .background(Color.Transparent)
+      .border(if (focused) 1.dp else 0.dp, if (focused) GoldBright.copy(alpha = .9f) else Color.Transparent, shape)
+      .padding(horizontal = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(Modifier.fillMaxSize().background(NavyPanel).padding(4.dp)) {
-      Box(
-        Modifier.weight(1f).fillMaxSize().background(if (arabic) Gold else Color.Transparent, RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center,
-      ) { Text("عربي", color = if (arabic) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-      Box(
-        Modifier.weight(1f).fillMaxSize().background(if (!arabic) Gold else Color.Transparent, RoundedCornerShape(14.dp)),
-        contentAlignment = Alignment.Center,
-      ) { Text("EN", color = if (!arabic) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+      Text("عربي", color = if (arabic) GoldBright else Color.White.copy(alpha = .58f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+    Box(Modifier.width(1.dp).height(13.dp).background(Color.White.copy(alpha = .2f)))
+    Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+      Text("EN", color = if (!arabic) GoldBright else Color.White.copy(alpha = .58f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
   }
 }

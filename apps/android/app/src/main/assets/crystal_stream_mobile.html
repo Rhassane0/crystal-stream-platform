@@ -1898,10 +1898,11 @@
         return 'HD';
     }
 
-    // Retain decoded provider artwork across DOM rebuilds when users switch
-    // sections. Room caches metadata; this small in-memory layer prevents the
-    // WebView from visibly decoding the same covers again on every navigation.
-    const artworkCache = new Map();
+    // Track artwork that this WebView has already decoded. Catalog rows are
+    // intentionally rebuilt as data arrives or sections change; remembered
+    // URLs should bypass lazy loading so their cached bitmap is painted in the
+    // replacement card without briefly revealing the fallback underneath.
+    const artworkCache = new Set();
 
     function generateCatalogRowInto(row, items, eagerCount = 0) {
         items.forEach((item, index) => {
@@ -1934,20 +1935,23 @@
             let image = null;
             if (item.logoUrl) {
                 image = document.createElement('img');
+                const artworkWasDecoded = artworkCache.has(item.logoUrl);
+                if (artworkWasDecoded) fallback.classList.add('artwork-ready');
                 image.src = item.logoUrl;
                 image.alt = '';
                 // Only the first on-screen rail is eager. Making the first cards
                 // of every off-screen package eager caused dozens of concurrent
                 // image requests (and repeated 503s for broken provider artwork).
-                image.loading = index < eagerCount ? 'eager' : 'lazy';
-                image.decoding = 'async';
+                image.loading = artworkWasDecoded || index < eagerCount ? 'eager' : 'lazy';
+                image.decoding = artworkWasDecoded ? 'sync' : 'async';
                 image.referrerPolicy = 'no-referrer';
                 image.onerror = () => {
                     artworkCache.delete(item.logoUrl);
+                    fallback.classList.remove('artwork-ready');
                     image.remove();
                 };
                 image.onload = () => {
-                    artworkCache.set(item.logoUrl, image);
+                    artworkCache.add(item.logoUrl);
                     fallback.classList.add('artwork-ready');
                 };
             }
