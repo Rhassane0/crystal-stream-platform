@@ -1,16 +1,20 @@
 package com.example.mediaplayer.tv
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -21,10 +25,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,7 +58,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,6 +83,7 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.mediaplayer.core.model.CatalogCategory
 import com.mediaplayer.core.model.CatalogEpisode
 import com.mediaplayer.core.model.CatalogItem
@@ -100,6 +112,8 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF0A1128)
@@ -109,6 +123,8 @@ private val Gold = Color(0xFFD4AF37)
 private val GoldBright = Color(0xFFE3C76D)
 private val Muted = Color(0xFFA0AABF)
 private val Border = Color(0xFF232D4A)
+
+private const val REDUCED_VISUALS_PREFERENCE = "reduced_visuals"
 
 private enum class TvScreen { CONNECT, HOME, LIVE, MOVIES, SERIES, FAVORITES, SETTINGS }
 
@@ -170,6 +186,12 @@ private fun TvPlayerApp() {
   val storedProvider = remember { authStore.loadProvider() }
   val catalogDiskCache = remember { CatalogCache(context.applicationContext) }
   val prefs = remember { context.getSharedPreferences("crystal-tv-identity", 0) }
+  val lowRamDevice = remember {
+    (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+  }
+  var reducedVisuals by remember {
+    mutableStateOf(prefs.getBoolean(REDUCED_VISUALS_PREFERENCE, lowRamDevice))
+  }
   var appLanguage by remember { mutableStateOf(prefs.getString("app_language", "ar").takeIf { it == "en" } ?: "ar") }
   val arabic = appLanguage == "ar"
   fun local(ar: String, en: String) = if (arabic) ar else en
@@ -179,6 +201,8 @@ private fun TvPlayerApp() {
     }
   }
   val playerEngine = remember { MediaPlayerEngine(context) }
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val rootView = LocalView.current
   var screen by remember { mutableStateOf(TvScreen.CONNECT) }
   var snapshot by remember { mutableStateOf<CatalogSnapshot?>(null) }
   var token by remember { mutableStateOf<String?>(null) }
@@ -193,17 +217,52 @@ private fun TvPlayerApp() {
   var m3uUrl by remember { mutableStateOf(storedProvider?.url.orEmpty()) }
   var lastPreviewRequest by remember { mutableStateOf<IptvPreviewRequest?>(storedProvider) }
   var playing by remember { mutableStateOf<CatalogItem?>(null) }
+  var playerExpanded by remember { mutableStateOf(false) }
+  var liveBrowsePlayback by remember { mutableStateOf(false) }
   var openedSeries by remember { mutableStateOf<CatalogItem?>(null) }
   var seriesEpisodes by remember { mutableStateOf<List<CatalogEpisode>>(emptyList()) }
   var seriesLoading by remember { mutableStateOf(false) }
   var seriesStatus by remember { mutableStateOf("") }
   var selectedCategory by remember { mutableStateOf<String?>(null) }
   var loadingCategory by remember { mutableStateOf<String?>(null) }
+  var recentCategoryKeys by remember {
+    mutableStateOf(
+      prefs.getString("recent_category_keys", "").orEmpty()
+        .split('|').filter { it.isNotBlank() }.take(8),
+    )
+  }
+  var recentItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
   var favoriteIds by remember {
     mutableStateOf(prefs.getStringSet("favorite_ids", emptySet()).orEmpty().toSet())
   }
+  var loadedCategoryKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+  val coverPrimeRequested = remember { mutableSetOf<String>() }
+  val coverPrimeSlots = remember { Semaphore(2) }
 
-  DisposableEffect(playerEngine) { onDispose { playerEngine.close() } }
+  DisposableEffect(lifecycleOwner, playerEngine, rootView) {
+    fun updateKeepScreenOn() {
+      val player = playerEngine.player
+      val playbackActive = player.playWhenReady &&
+        player.playbackState != Player.STATE_IDLE &&
+        player.playbackState != Player.STATE_ENDED
+      rootView.keepScreenOn = playbackActive
+    }
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_STOP) playerEngine.player.pause()
+    }
+    val keepAwakeListener = object : Player.Listener {
+      override fun onEvents(player: Player, events: Player.Events) = updateKeepScreenOn()
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    playerEngine.player.addListener(keepAwakeListener)
+    updateKeepScreenOn()
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      playerEngine.player.removeListener(keepAwakeListener)
+      rootView.keepScreenOn = false
+      playerEngine.close()
+    }
+  }
 
   fun friendlyError(error: Throwable): String = when (error) {
     is ApiException -> when (error.statusCode) {
@@ -222,7 +281,7 @@ private fun TvPlayerApp() {
   fun loadManaged() {
     scope.launch {
       loading = true
-      status = "Signing in and loading your library…"
+      status = local("جارٍ تسجيل الدخول وتحميل مكتبتك…", "Signing in and loading your library…")
       runCatching {
         val customerSession = withContext(Dispatchers.IO) {
           val stored = authStore.load()
@@ -255,10 +314,10 @@ private fun TvPlayerApp() {
         accountPassword = ""
         token = session.accessToken
         val diskScope = "subscription:${session.subscriptionId}"
-        catalogDiskCache.home(diskScope)?.let { cached ->
+        withContext(Dispatchers.IO) { catalogDiskCache.home(diskScope) }?.let { cached ->
           snapshot = cached
           screen = TvScreen.HOME
-          status = "Showing your saved library while checking for updates…"
+          status = local("نعرض مكتبتك المحفوظة أثناء البحث عن تحديثات…", "Showing your saved library while checking for updates…")
         }
         var catalog: CatalogSnapshot? = null
         while (catalog == null) {
@@ -266,14 +325,14 @@ private fun TvPlayerApp() {
             catalog = withContext(Dispatchers.IO) { api.getCatalog(session.accessToken) }
           } catch (error: ApiException) {
             if (error.statusCode != 202) throw error
-            status = "Preparing your catalog for the first time… It will appear automatically."
+            status = local("جارٍ تجهيز مكتبتك للمرة الأولى… ستظهر تلقائياً.", "Preparing your catalog for the first time… It will appear automatically.")
             delay(3_000)
           }
         }
-        catalogDiskCache.replace(diskScope, catalog)
+        withContext(Dispatchers.IO) { catalogDiskCache.replace(diskScope, catalog) }
         snapshot = catalog
         screen = TvScreen.HOME
-        status = "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready."
+        status = local("${catalog.total.coerceAtLeast(catalog.items.size)} عنواناً جاهزاً.", "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready.")
       }.onFailure {
         status = if (it is ApiException && it.statusCode == 409)
           "This subscription has reached its device limit. Remove a device and try again."
@@ -292,12 +351,12 @@ private fun TvPlayerApp() {
     if ((previewMode == "xtream" && (host.isBlank() || username.isBlank() || password.isBlank())) ||
       (previewMode == "m3u" && m3uUrl.isBlank())
     ) {
-      status = "Complete the provider fields first."
+      status = local("أكمل بيانات المزوّد أولاً.", "Complete the provider fields first.")
       return
     }
     scope.launch {
       loading = true
-      status = "Checking the provider and building its package index…"
+      status = local("جارٍ فحص المزوّد وتجهيز قائمة الحزم…", "Checking the provider and building its package index…")
       runCatching {
         val optimizedRequest = optimizePersonalPlaylistRequest(request)
         val catalog = withContext(Dispatchers.IO) {
@@ -306,7 +365,7 @@ private fun TvPlayerApp() {
           catalogDiskCache.home(diskScope)?.let { cached ->
             withContext(Dispatchers.Main) {
               snapshot = cached
-              status = "Showing saved titles while checking for updates…"
+              status = local("نعرض العناوين المحفوظة أثناء البحث عن تحديثات…", "Showing saved titles while checking for updates…")
             }
             Log.i(
               "CrystalStreamTv",
@@ -340,23 +399,45 @@ private fun TvPlayerApp() {
         lastPreviewRequest = optimizedRequest
         authStore.saveProvider(optimizedRequest)
         snapshot = catalog
+        loadedCategoryKeys = emptySet()
         selectedCategory = null
         screen = TvScreen.HOME
-        status = "${catalog.categories.size} packages ready. Choose one to load its channels."
+        status = local("${catalog.categories.size} حزمة جاهزة. اختر حزمة لتحميل محتواها.", "${catalog.categories.size} packages ready. Choose one to load its channels.")
       }.onFailure { status = friendlyError(it) }
         .also { loading = false }
     }
   }
 
+  fun primePackageCover(category: CatalogCategory) {
+    val request = lastPreviewRequest ?: return
+    val key = "${category.kind}:${category.id}"
+    if (!coverPrimeRequested.add(key)) return
+    scope.launch {
+      runCatching {
+        coverPrimeSlots.withPermit {
+          withContext(Dispatchers.IO) {
+            personalIptv.loadCatalogPage(request, category.kind, category.id, 0, 1)
+          }
+        }
+      }.onSuccess { page ->
+        if (page.items.isNotEmpty()) {
+          val base = snapshot ?: return@onSuccess
+          val merged = (base.items + page.items).distinctBy { "${it.kind}:${it.id}" }
+          snapshot = base.copy(items = merged, total = maxOf(base.total, merged.size))
+        }
+      }
+    }
+  }
+
   fun openSeries(item: CatalogItem) {
     if (!item.id.matches(Regex("^[0-9]+$"))) {
-      status = "This provider returned an invalid series identifier."
+      status = local("أعاد المزوّد معرّف مسلسل غير صالح.", "This provider returned an invalid series identifier.")
       return
     }
     openedSeries = item
     seriesEpisodes = emptyList()
     seriesLoading = true
-    seriesStatus = "Loading seasons and episodes…"
+    seriesStatus = local("جارٍ تحميل المواسم والحلقات…", "Loading seasons and episodes…")
     scope.launch {
       runCatching {
         withContext(Dispatchers.IO) {
@@ -367,9 +448,9 @@ private fun TvPlayerApp() {
       }.onSuccess { detail ->
         seriesEpisodes = detail.episodes
         seriesStatus = if (detail.episodes.isEmpty()) {
-          "No playable episodes were returned for this series."
+          local("لم يتم العثور على حلقات قابلة للتشغيل لهذا المسلسل.", "No playable episodes were returned for this series.")
         } else {
-          "${detail.episodes.size} episodes ready."
+          local("${detail.episodes.size} حلقة جاهزة.", "${detail.episodes.size} episodes ready.")
         }
       }.onFailure {
         seriesStatus = friendlyError(it)
@@ -379,8 +460,33 @@ private fun TvPlayerApp() {
     }
   }
 
+  fun playLiveFromBrowser(item: CatalogItem, expand: Boolean) {
+    val streamUrl = item.streamUrl
+    if (streamUrl.isNullOrBlank()) {
+      status = "The provider did not return a playable stream URL for ${item.title}."
+      return
+    }
+    val sameStream = playing?.kind == "live" && playing?.id == item.id &&
+      playing?.streamUrl == streamUrl
+    if (!sameStream) {
+      runCatching { playerEngine.play(streamUrl, item.title) }
+        .onFailure {
+          Log.e("CrystalStreamTv", "Live browser setup failed id=${item.id}", it)
+          status = "${item.title} could not be prepared for playback."
+          return
+        }
+    }
+    recentItems = (listOf(item) + recentItems.filterNot { it.kind == item.kind && it.id == item.id }).take(12)
+    playing = item
+    liveBrowsePlayback = true
+    playerExpanded = expand
+  }
+
   LaunchedEffect(Unit) {
-    if (authStore.load() != null) loadManaged()
+    when {
+      authStore.load() != null -> loadManaged()
+      storedProvider != null -> loadPreview()
+    }
   }
   LaunchedEffect(token) {
     if (token == null) return@LaunchedEffect
@@ -394,7 +500,7 @@ private fun TvPlayerApp() {
       } catch (error: ApiException) {
         if (error.statusCode == 401) {
           token = null
-          status = "Refreshing your secure +Nova session…"
+          status = local("جارٍ تحديث جلسة +Nova الآمنة…", "Refreshing your secure +Nova session…")
           loadManaged()
           break
         }
@@ -409,35 +515,57 @@ private fun TvPlayerApp() {
     LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
   ) {
   Surface(modifier = Modifier.fillMaxSize().background(Navy)) {
+  Box(modifier = Modifier.fillMaxSize()) {
     when {
-      playing != null -> TvPlayerScreen(
+      playing != null && playerExpanded -> TvPlayerScreen(
+        arabic = arabic,
         item = playing!!,
+        favorite = playing!!.id in favoriteIds,
         engine = playerEngine,
         api = api,
         playerSessionToken = token,
-        onClose = { playing = null },
+        startPlaybackOnEnter = !liveBrowsePlayback,
+        onToggleFavorite = {
+          val item = playing ?: return@TvPlayerScreen
+          favoriteIds = if (item.id in favoriteIds) favoriteIds - item.id else favoriteIds + item.id
+          prefs.edit().putStringSet("favorite_ids", favoriteIds).apply()
+        },
+        onClose = { playerExpanded = false },
       )
       openedSeries != null -> SeriesScreen(
+        arabic = arabic,
         series = openedSeries!!,
+        favorite = openedSeries!!.id in favoriteIds,
         episodes = seriesEpisodes,
         loading = seriesLoading,
         status = seriesStatus,
+        artworkEnabled = !reducedVisuals,
+        onToggleFavorite = {
+          val item = openedSeries ?: return@SeriesScreen
+          favoriteIds = if (item.id in favoriteIds) favoriteIds - item.id else favoriteIds + item.id
+          prefs.edit().putStringSet("favorite_ids", favoriteIds).apply()
+        },
         onPlay = { episode ->
-          playing = CatalogItem(
+          val episodeItem = CatalogItem(
             id = episode.seriesId,
             title = "S${episode.season} E${episode.episode} · ${episode.title}",
             kind = "series",
             streamUrl = episode.streamUrl,
             description = episode.description,
           )
+          recentItems = listOf(episodeItem) + recentItems.filterNot { it.kind == episodeItem.kind && it.id == episodeItem.id }
+          playing = episodeItem
+          liveBrowsePlayback = false
+          playerExpanded = true
         },
         onClose = { openedSeries = null; seriesEpisodes = emptyList() },
       )
       screen == TvScreen.CONNECT -> ConnectScreen(
         arabic = arabic,
         onLanguageChange = {
-          appLanguage = if (appLanguage == "ar") "en" else "ar"
-          prefs.edit().putString("app_language", appLanguage).apply()
+          val nextLanguage = if (appLanguage == "ar") "en" else "ar"
+          appLanguage = nextLanguage
+          prefs.edit().putString("app_language", nextLanguage).apply()
         },
         accountEmail = accountEmail,
         accountPassword = accountPassword,
@@ -461,8 +589,9 @@ private fun TvPlayerApp() {
       else -> LibraryScreen(
         arabic = arabic,
         onLanguageChange = {
-          appLanguage = if (appLanguage == "ar") "en" else "ar"
-          prefs.edit().putString("app_language", appLanguage).apply()
+          val nextLanguage = if (appLanguage == "ar") "en" else "ar"
+          appLanguage = nextLanguage
+          prefs.edit().putString("app_language", nextLanguage).apply()
         },
         screen = screen,
         catalog = snapshot,
@@ -471,48 +600,93 @@ private fun TvPlayerApp() {
         loading = loading || loadingCategory != null,
         loadingCategory = loadingCategory,
         favoriteIds = favoriteIds,
-        onNavigate = { screen = it; selectedCategory = null; openedSeries = null },
+        recentCategoryKeys = recentCategoryKeys,
+        recentItems = recentItems,
+        playingItem = playing,
+        playerEngine = playerEngine,
+        api = api,
+        playerSessionToken = token,
+        artworkEnabled = !reducedVisuals,
+        reducedVisuals = reducedVisuals,
+        lowRamDevice = lowRamDevice,
+        onReducedVisualsChange = { enabled ->
+          reducedVisuals = enabled
+          prefs.edit().putBoolean(REDUCED_VISUALS_PREFERENCE, enabled).apply()
+        },
+        onNavigate = {
+          if (it == TvScreen.CONNECT) {
+            playerEngine.stop()
+            playing = null
+            playerExpanded = false
+          }
+          screen = it
+          selectedCategory = null
+          openedSeries = null
+        },
         onSelectCategory = { category ->
           selectedCategory = category?.id
-          if (category != null && snapshot?.items.orEmpty().none { it.kind == category.kind && it.categoryId == category.id }) {
+          if (category != null) {
+            val key = "${category.kind}:${category.id}"
+            recentCategoryKeys = (listOf(key) + recentCategoryKeys.filterNot { it == key }).take(8)
+            prefs.edit().putString("recent_category_keys", recentCategoryKeys.joinToString("|")).apply()
+          }
+          val selectedKey = category?.let { "${it.kind}:${it.id}" }
+          if (category != null && selectedKey !in loadedCategoryKeys) {
             scope.launch {
               loadingCategory = category.id
-              status = "Loading ${category.name}…"
+              status = local("جارٍ تحميل ${category.name}…", "Loading ${category.name}…")
               runCatching {
                 withContext(Dispatchers.IO) {
-                  token?.let { api.getCatalog(it, category.kind, 0, 300, category.id) }
+                  val page = token?.let { api.getCatalog(it, category.kind, 0, 300, category.id) }
                     ?: lastPreviewRequest?.let {
                       catalogDiskCache.page(CatalogCache.scopeFor(it), category.kind, category.id, 0, 300)
                         ?.takeIf { cached -> cached.items.isNotEmpty() }
                         ?: personalIptv.loadCatalogPage(it, category.kind, category.id, 0, 300)
                     }
                     ?: error("No active provider")
+                  lastPreviewRequest?.let { catalogDiskCache.putPage(CatalogCache.scopeFor(it), page) }
+                  page
                 }
               }.onSuccess { page ->
-                lastPreviewRequest?.let { catalogDiskCache.putPage(CatalogCache.scopeFor(it), page) }
                 val base = snapshot ?: page
                 val merged = (base.items + page.items).distinctBy { "${it.kind}:${it.id}" }
                 snapshot = base.copy(items = merged, total = maxOf(base.total, merged.size))
-                status = "${page.total.coerceAtLeast(page.items.size)} items in ${category.name}."
+                loadedCategoryKeys = loadedCategoryKeys + "${category.kind}:${category.id}"
+                status = local("${page.total.coerceAtLeast(page.items.size)} عنصراً في ${category.name}.", "${page.total.coerceAtLeast(page.items.size)} items in ${category.name}.")
               }.onFailure { status = friendlyError(it) }
                 .also { loadingCategory = null }
             }
           }
         },
-        onPlay = { item -> if (item.kind == "series") openSeries(item) else playing = item },
+        onPlay = { item ->
+          recentItems = (listOf(item) + recentItems.filterNot { it.kind == item.kind && it.id == item.id }).take(12)
+          if (item.kind == "series") openSeries(item) else {
+            playing = item
+            liveBrowsePlayback = false
+            playerExpanded = true
+          }
+        },
+        onPreviewLive = { playLiveFromBrowser(it, false) },
+        onExpandLive = { playLiveFromBrowser(it, true) },
+        onStopLive = {
+          playerEngine.stop()
+          playing = null
+          liveBrowsePlayback = false
+        },
         onToggleFavorite = { item ->
           favoriteIds = if (item.id in favoriteIds) favoriteIds - item.id else favoriteIds + item.id
           prefs.edit().putStringSet("favorite_ids", favoriteIds).apply()
         },
+        onPrimePackageCover = ::primePackageCover,
         onRefresh = {
           val request = lastPreviewRequest
           if (request != null) {
             scope.launch {
               loading = true
-              status = "Refreshing the provider package index…"
+              status = local("جارٍ تحديث قائمة حزم المزوّد…", "Refreshing the provider package index…")
               runCatching { snapshot = withContext(Dispatchers.IO) { personalIptv.loadCatalog(request) } }
                 .onFailure { status = friendlyError(it) }
-                .onSuccess { status = "${snapshot?.total ?: snapshot?.items?.size ?: 0} titles ready." }
+                .onSuccess { status = local("${snapshot?.total ?: snapshot?.items?.size ?: 0} عنواناً جاهزاً.", "${snapshot?.total ?: snapshot?.items?.size ?: 0} titles ready.") }
                 .also { loading = false }
             }
           } else loadManaged()
@@ -520,16 +694,36 @@ private fun TvPlayerApp() {
         onDisconnect = {
           authStore.clear()
           authStore.clearProvider()
+          loadedCategoryKeys = emptySet()
+          coverPrimeRequested.clear()
           accountEmail = ""
           accountPassword = ""
           snapshot = null
           token = null
           openedSeries = null
+          playing = null
+          liveBrowsePlayback = false
+          playerExpanded = false
+          playerEngine.stop()
           screen = TvScreen.CONNECT
-          status = "Sign in to your +Nova account."
+          status = local("سجّل الدخول بحساب +Nova.", "Sign in to your +Nova account.")
         },
       )
     }
+    val usingClassicLiveSplit = screen == TvScreen.LIVE && selectedCategory != null
+    if (playing != null && !playerExpanded && screen != TvScreen.CONNECT && !usingClassicLiveSplit) {
+      MiniPlayer(
+        item = playing!!,
+        engine = playerEngine,
+        alignRight = true,
+        onExpand = { playerExpanded = true },
+        onStop = {
+          playerEngine.stop()
+          playing = null
+        },
+      )
+    }
+  }
   }
   }
 }
@@ -559,6 +753,7 @@ private fun ConnectScreen(
 ) {
   val listState = rememberLazyListState()
   val refreshFocusRequester = remember { FocusRequester() }
+  val providerConnectFocusRequester = remember { FocusRequester() }
   LaunchedEffect(Unit) {
     refreshFocusRequester.requestFocus()
     delay(150)
@@ -572,7 +767,7 @@ private fun ConnectScreen(
   ) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("+Nova", color = GoldBright, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        NovaBrandLockup(logoSize = 58.dp, nameSize = 38.sp)
         Spacer(Modifier.weight(1f))
         Button(onClick = onLanguageChange) { Text(if (arabic) "EN" else "العربية") }
       }
@@ -595,8 +790,14 @@ private fun ConnectScreen(
         Text(if (arabic) "قائمة تشغيل مباشرة" else "DIRECT PLAYLIST", color = GoldBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(if (arabic) "استخدم بيانات Xtream أو رابط M3U المباشر الخاص بك." else "Use your own Xtream credentials or direct M3U URL. No device activation code is required.", color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 14.dp)) {
-          Button(onClick = { onPreviewModeChange("xtream") }) { Text(if (previewMode == "xtream") "✓  Xtream" else "Xtream") }
-          Button(onClick = { onPreviewModeChange("m3u") }) { Text(if (previewMode == "m3u") "✓  M3U URL" else "M3U URL") }
+          Button(
+            onClick = { onPreviewModeChange("xtream") },
+            modifier = Modifier.focusProperties { down = providerConnectFocusRequester },
+          ) { Text(if (previewMode == "xtream") "✓  Xtream" else "Xtream") }
+          Button(
+            onClick = { onPreviewModeChange("m3u") },
+            modifier = Modifier.focusProperties { down = providerConnectFocusRequester },
+          ) { Text(if (previewMode == "m3u") "✓  M3U URL" else "M3U URL") }
         }
         if (previewMode == "xtream") {
           TvInput(if (arabic) "رابط الخادم" else "Server URL", host, onHostChange, Modifier.padding(top = 14.dp))
@@ -605,7 +806,11 @@ private fun ConnectScreen(
         } else {
           TvInput(if (arabic) "رابط M3U مباشر" else "Direct M3U URL", m3uUrl, onM3uUrlChange, Modifier.padding(top = 14.dp))
         }
-        Button(onClick = onLoadPreview, enabled = !loading, modifier = Modifier.padding(top = 14.dp)) {
+        Button(
+          onClick = onLoadPreview,
+          enabled = !loading,
+          modifier = Modifier.padding(top = 14.dp).focusRequester(providerConnectFocusRequester),
+        ) {
           Text(if (previewMode == "xtream") (if (arabic) "اتصال Xtream" else "Connect Xtream") else (if (arabic) "تحميل قائمة M3U" else "Load M3U playlist"))
         }
       }
@@ -624,10 +829,24 @@ private fun LibraryScreen(
   loading: Boolean,
   loadingCategory: String?,
   favoriteIds: Set<String>,
+  recentCategoryKeys: List<String>,
+  recentItems: List<CatalogItem>,
+  playingItem: CatalogItem?,
+  playerEngine: MediaPlayerEngine,
+  api: BackendApiClient,
+  playerSessionToken: String?,
+  artworkEnabled: Boolean,
+  reducedVisuals: Boolean,
+  lowRamDevice: Boolean,
+  onReducedVisualsChange: (Boolean) -> Unit,
   onNavigate: (TvScreen) -> Unit,
   onSelectCategory: (CatalogCategory?) -> Unit,
   onPlay: (CatalogItem) -> Unit,
+  onPreviewLive: (CatalogItem) -> Unit,
+  onExpandLive: (CatalogItem) -> Unit,
+  onStopLive: () -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
+  onPrimePackageCover: (CatalogCategory) -> Unit,
   onRefresh: () -> Unit,
   onDisconnect: () -> Unit,
 ) {
@@ -647,6 +866,29 @@ private fun LibraryScreen(
     .filter { selectedCategory == null || it.categoryId == selectedCategory }
     .filter { screen != TvScreen.FAVORITES || it.id in favoriteIds }
     .filter { normalizedSearch.isBlank() || it.title.lowercase(Locale.ROOT).contains(normalizedSearch) }
+  if (screen == TvScreen.LIVE && selectedCategory != null && catalog != null) {
+    val packageName = catalog.categories.firstOrNull {
+      it.kind == "live" && it.id == selectedCategory
+    }?.name ?: "Live TV"
+    ClassicLiveScreen(
+      arabic = arabic,
+      packageName = packageName,
+      channels = items,
+      favoriteIds = favoriteIds,
+      selectedItem = playingItem?.takeIf { it.kind == "live" },
+      engine = playerEngine,
+      api = api,
+      playerSessionToken = playerSessionToken,
+      artworkEnabled = artworkEnabled,
+      loading = loadingCategory != null,
+      onBack = { onSelectCategory(null) },
+      onPreview = onPreviewLive,
+      onExpand = onExpandLive,
+      onToggleFavorite = onToggleFavorite,
+      onStop = onStopLive,
+    )
+    return
+  }
   BackHandler {
     if (selectedCategory != null) onSelectCategory(null) else onNavigate(TvScreen.CONNECT)
   }
@@ -655,23 +897,26 @@ private fun LibraryScreen(
       Brush.horizontalGradient(listOf(Navy, Color(0xFF0D1830), Navy)),
     ),
   ) {
-    TvNavigationRail(screen, arabic, onNavigate)
+    TvNavigationRail(screen, arabic, reducedVisuals, onNavigate, onDisconnect)
     Column(modifier = Modifier.weight(1f).fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp)) {
-      TvHeader(status)
+      TvHeader(status, arabic, onLanguageChange)
       if (screen == TvScreen.SETTINGS) {
-        SettingsScreen(status, arabic, onLanguageChange, onRefresh, onDisconnect)
+        SettingsScreen(
+          status, arabic, reducedVisuals, lowRamDevice, onLanguageChange,
+          onReducedVisualsChange, onRefresh, onDisconnect,
+        )
         return@Column
       }
       val sectionTitle = when (screen) {
-        TvScreen.HOME -> if (arabic) "اكتشف" else "DISCOVER"
+        TvScreen.HOME -> if (arabic) "شوهد مؤخراً" else "RECENTLY WATCHED"
         TvScreen.MOVIES -> if (arabic) "الأفلام" else "MOVIES"
         TvScreen.SERIES -> if (arabic) "المسلسلات" else "SERIES"
         TvScreen.FAVORITES -> if (arabic) "المفضلة" else "FAVORITES"
         else -> if (arabic) "البث المباشر" else "LIVE TV"
       }
       Row(
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
       ) {
         Column {
           Text(
@@ -683,9 +928,9 @@ private fun LibraryScreen(
           )
           Text(
             when {
-              screen == TvScreen.FAVORITES -> "${items.size} saved titles"
-              selectedCategory == null -> "Choose a package"
-              else -> "${items.size} loaded · Back returns to packages"
+              screen == TvScreen.FAVORITES -> if (arabic) "${items.size} عناصر محفوظة" else "${items.size} saved titles"
+              selectedCategory == null -> if (arabic) "اختر حزمة" else "Choose a package"
+              else -> if (arabic) "تم تحميل ${items.size} · زر الرجوع يعيدك إلى الحزم" else "${items.size} loaded · Back returns to packages"
             },
             color = Muted,
             fontSize = 15.sp,
@@ -693,49 +938,91 @@ private fun LibraryScreen(
           )
         }
         Spacer(Modifier.weight(1f))
-        TvSearchField(searchQuery, { searchQuery = it })
+        TvSearchField(searchQuery, arabic, { searchQuery = it })
         Spacer(Modifier.width(18.dp))
         if (loading) CircularProgressIndicator(color = Gold, modifier = Modifier.width(28.dp).height(28.dp))
       }
       when {
         catalog == null -> TvPanel {
-          Text("No catalog loaded yet. Sign in again or preview a provider.", color = Muted, fontSize = 18.sp)
+          Text(if (arabic) "لم يتم تحميل المكتبة بعد. أعد تسجيل الدخول أو الاتصال بالمزوّد." else "No catalog loaded yet. Sign in again or preview a provider.", color = Muted, fontSize = 18.sp)
         }
-        screen == TvScreen.HOME -> HomeDiscoveryRails(catalog, favoriteIds, onPlay, onToggleFavorite)
+        screen == TvScreen.HOME -> HomeDiscoveryRails(
+          catalog, favoriteIds, recentCategoryKeys, recentItems, artworkEnabled, arabic,
+          onNavigate, onSelectCategory, onPlay, onToggleFavorite,
+        )
         screen == TvScreen.FAVORITES -> if (items.isEmpty()) {
-          TvPanel { Text("No favorites yet. On a title, press the remote Menu button to save it here.", color = Muted, fontSize = 18.sp) }
-        } else ItemGrid(items, favoriteIds, onPlay, onToggleFavorite)
-        selectedCategory == null -> PackageGrid(categories, onSelectCategory)
+          TvPanel { Text(if (arabic) "لا توجد مفضلات بعد. اضغط زر القائمة على أي عنوان لحفظه هنا." else "No favorites yet. On a title, press the remote Menu button to save it here.", color = Muted, fontSize = 18.sp) }
+        } else ItemGrid(items, favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
+        selectedCategory == null -> PackageGrid(
+          categories, catalog.items, artworkEnabled, arabic, onSelectCategory, onPrimePackageCover,
+        )
         loadingCategory != null && items.isEmpty() -> LoadingPackage()
-        items.isEmpty() -> TvPanel { Text("This package did not return any playable items.", color = Muted, fontSize = 18.sp) }
-        else -> ItemGrid(items, favoriteIds, onPlay, onToggleFavorite)
+        items.isEmpty() -> TvPanel { Text(if (arabic) "لم تُرجع هذه الحزمة أي عناصر قابلة للتشغيل." else "This package did not return any playable items.", color = Muted, fontSize = 18.sp) }
+        currentKind == "live" -> LiveChannelList(items, favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
+        else -> PosterGrid(items, favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
       }
     }
   }
 }
 
 @Composable
-private fun TvNavigationRail(screen: TvScreen, arabic: Boolean, onNavigate: (TvScreen) -> Unit) {
+private fun TvNavigationRail(
+  screen: TvScreen,
+  arabic: Boolean,
+  reducedVisuals: Boolean,
+  onNavigate: (TvScreen) -> Unit,
+  onLogout: () -> Unit,
+) {
   Column(
-    modifier = Modifier.width(272.dp).fillMaxSize().background(NavyPanel.copy(alpha = .92f)).padding(horizontal = 28.dp, vertical = 34.dp),
+    modifier = Modifier.width(258.dp).fillMaxSize().background(NavyPanel.copy(alpha = .92f)).padding(horizontal = 22.dp, vertical = 22.dp),
   ) {
-    Text("+NOVA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
-    Text("TV", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(82.dp))
-    RailButton(if (arabic) "الرئيسية" else "HOME", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
+    NovaBrandLockup(logoSize = 46.dp, nameSize = 24.sp, showTv = true)
+    Spacer(Modifier.height(24.dp))
+    RailButton(if (arabic) "شوهد مؤخراً" else "RECENTLY WATCHED", screen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
     RailButton(if (arabic) "مباشر" else "LIVE TV", screen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
     RailButton(if (arabic) "الأفلام" else "MOVIES", screen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
     RailButton(if (arabic) "المسلسلات" else "SERIES", screen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
     RailButton(if (arabic) "★  المفضلة" else "★  FAVORITES", screen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
     RailButton(if (arabic) "الإعدادات" else "SETTINGS", screen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
+    LogoutRailButton(arabic = arabic, onClick = onLogout)
     Spacer(Modifier.weight(1f))
-    Text("TEXT-ONLY MODE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    Text("Fast browsing · no covers", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    Text(
+      if (arabic) (if (reducedVisuals) "وضع خفيف" else "أغلفة محسّنة")
+      else if (reducedVisuals) "REDUCED VISUALS" else "OPTIMIZED COVERS",
+      color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+    )
+    Text(
+      if (arabic) (if (reducedVisuals) "تصفح أسرع · بلا أغلفة" else "مناسبة لذاكرة التلفاز")
+      else if (reducedVisuals) "Fast browsing · no covers" else "Sized for TV memory",
+      color = Muted,
+      fontSize = 13.sp,
+      modifier = Modifier.padding(top = 6.dp),
+    )
   }
 }
 
 @Composable
-private fun TvHeader(status: String) {
+private fun NovaBrandLockup(
+  logoSize: androidx.compose.ui.unit.Dp,
+  nameSize: androidx.compose.ui.unit.TextUnit,
+  showTv: Boolean = false,
+) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Image(
+      painter = androidx.compose.ui.res.painterResource(com.example.mediaplayer.tv.R.drawable.nova_tv_icon),
+      contentDescription = null,
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.width(logoSize).height(logoSize).clip(RoundedCornerShape(9.dp)),
+    )
+    Column {
+      Text("+Nova", color = Color.White, fontSize = nameSize, fontWeight = FontWeight.Black)
+      if (showTv) Text("TV", color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+  }
+}
+
+@Composable
+private fun TvHeader(status: String, arabic: Boolean, onLanguageChange: () -> Unit) {
   var now by remember { mutableStateOf(LocalDateTime.now()) }
   LaunchedEffect(Unit) {
     while (true) {
@@ -744,18 +1031,20 @@ private fun TvHeader(status: String) {
     }
   }
   Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text("LIBRARY", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Text(if (arabic) "المكتبة" else "LIBRARY", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     Text("  •  ${status.take(76)}", color = Muted, fontSize = 13.sp, maxLines = 1)
     Spacer(Modifier.weight(1f))
+    LanguageToggle(arabic, onLanguageChange)
+    Spacer(Modifier.width(18.dp))
     Column(horizontalAlignment = Alignment.End) {
       Text(now.format(DateTimeFormatter.ofPattern("h:mm a")), color = Color.White, fontSize = 18.sp)
-      Text("ANDROID TV", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Text(if (arabic) "تلفاز أندرويد" else "ANDROID TV", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
   }
 }
 
 @Composable
-private fun TvSearchField(value: String, onValueChange: (String) -> Unit) {
+private fun TvSearchField(value: String, arabic: Boolean, onValueChange: (String) -> Unit) {
   var focused by remember { mutableStateOf(false) }
   BasicTextField(
     value = value,
@@ -763,64 +1052,112 @@ private fun TvSearchField(value: String, onValueChange: (String) -> Unit) {
     singleLine = true,
     textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium),
     modifier = Modifier
-      .width(360.dp)
-      .height(52.dp)
+      .width(168.dp)
+      .height(44.dp)
       .onFocusChanged { focused = it.isFocused }
       .background(NavyPanel, RoundedCornerShape(12.dp))
       .border(if (focused) 2.dp else 1.dp, if (focused) Gold else Border, RoundedCornerShape(12.dp))
-      .padding(horizontal = 18.dp, vertical = 14.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     decorationBox = { inner ->
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("⌕", color = if (focused) Gold else Muted, fontSize = 22.sp)
-        Spacer(Modifier.width(10.dp))
-        Box {
-          if (value.isEmpty()) Text("Search packages or titles", color = Muted, fontSize = 15.sp)
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+          if (value.isEmpty()) Text(if (arabic) "بحث" else "Search", color = Muted, fontSize = 15.sp)
           inner()
         }
+        Text("⌕", color = if (focused) Gold else Muted, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp))
       }
     },
   )
 }
 
 @Composable
-private fun PackageGrid(categories: List<CatalogCategory>, onSelect: (CatalogCategory) -> Unit) {
+private fun PackageGrid(
+  categories: List<CatalogCategory>,
+  catalogItems: List<CatalogItem>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onSelect: (CatalogCategory) -> Unit,
+  onPrimeCover: (CatalogCategory) -> Unit,
+) {
   if (categories.isEmpty()) {
-    TvPanel { Text("No packages were returned for this section.", color = Muted, fontSize = 18.sp) }
+    TvPanel { Text(if (arabic) "لم يتم العثور على حزم في هذا القسم." else "No packages were returned for this section.", color = Muted, fontSize = 18.sp) }
     return
   }
+  val packageCovers = remember(catalogItems) {
+    catalogItems.asSequence()
+      .filter { !it.categoryId.isNullOrBlank() && it.logoUrl.isSafeArtworkUrl() }
+      .distinctBy { "${it.kind}:${it.categoryId}" }
+      .associate { "${it.kind}:${it.categoryId}" to it.logoUrl!! }
+  }
   LazyVerticalGrid(
-    columns = GridCells.Fixed(4),
+    columns = GridCells.Fixed(5),
     modifier = Modifier.fillMaxSize(),
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     gridItems(categories, key = { it.id }) { category ->
-      PackageCard(category, categories.indexOf(category) + 1, onSelect)
+      PackageCard(
+        category = category,
+        index = categories.indexOf(category) + 1,
+        onSelect = onSelect,
+        coverUrl = packageCovers["${category.kind}:${category.id}"],
+        artworkEnabled = artworkEnabled,
+        arabic = arabic,
+        onPrimeCover = onPrimeCover,
+      )
     }
   }
 }
 
 @Composable
-private fun PackageCard(category: CatalogCategory, index: Int, onSelect: (CatalogCategory) -> Unit) {
+private fun PackageCard(
+  category: CatalogCategory,
+  index: Int,
+  onSelect: (CatalogCategory) -> Unit,
+  modifier: Modifier = Modifier,
+  coverUrl: String? = null,
+  artworkEnabled: Boolean = true,
+  arabic: Boolean = false,
+  onPrimeCover: ((CatalogCategory) -> Unit)? = null,
+) {
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(10.dp)
+  val fallbackColors = when (category.kind) {
+    "live" -> listOf(Color(0xFF213654), Color(0xFF0D1D33))
+    "series" -> listOf(Color(0xFF28364D), Color(0xFF111B2B))
+    else -> listOf(Color(0xFF6D5630), Color(0xFF1D2B40))
+  }
+  LaunchedEffect(category.kind, category.id, coverUrl, artworkEnabled) {
+    if (artworkEnabled && coverUrl == null) onPrimeCover?.invoke(category)
+  }
   Card(
     onClick = { onSelect(category) },
-    modifier = Modifier
-      .height(132.dp)
-      .scale(if (focused) 1.035f else 1f)
+    modifier = modifier
+      .height(286.dp)
       .onFocusChanged { focused = it.isFocused }
       .then(if (focused) Modifier.border(3.dp, Gold, shape) else Modifier.border(1.dp, Border, shape)),
   ) {
     Box(
-      modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard).padding(16.dp),
-      contentAlignment = Alignment.CenterStart,
+      modifier = Modifier.fillMaxSize().background(Brush.linearGradient(fallbackColors)),
+      contentAlignment = Alignment.Center,
     ) {
-      Column {
+      OptimizedArtwork(
+        url = coverUrl,
+        enabled = artworkEnabled,
+        decodeWidthDp = 210,
+        decodeHeightDp = 286,
+        contentScale = ContentScale.Crop,
+      )
+      if (coverUrl != null && artworkEnabled) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f)))
+      } else {
+        Text("+NOVA", color = Gold.copy(alpha = .22f), fontSize = 28.sp, fontWeight = FontWeight.Black)
+      }
+      Column(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(index.toString().padStart(2, '0'), color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(category.name, color = Color.White, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(category.name, color = Color.White, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         category.itemCount?.takeIf { it > 0 }?.let {
-          Text("$it ITEMS  ›", color = if (focused) GoldBright else Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+          Text(if (arabic) "$it عنصر" else "$it ITEMS  ›", color = if (focused) GoldBright else Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
       }
     }
@@ -838,9 +1175,359 @@ private fun LoadingPackage() {
 }
 
 @Composable
+private fun ClassicLiveScreen(
+  arabic: Boolean,
+  packageName: String,
+  channels: List<CatalogItem>,
+  favoriteIds: Set<String>,
+  selectedItem: CatalogItem?,
+  engine: MediaPlayerEngine,
+  api: BackendApiClient,
+  playerSessionToken: String?,
+  artworkEnabled: Boolean,
+  loading: Boolean,
+  onBack: () -> Unit,
+  onPreview: (CatalogItem) -> Unit,
+  onExpand: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+  onStop: () -> Unit,
+) {
+  BackHandler(onBack = onBack)
+  val fullScreenFocus = remember(packageName) { FocusRequester() }
+  androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Row(modifier = Modifier.fillMaxSize().background(Navy)) {
+      Column(
+        modifier = Modifier.weight(.34f).fillMaxSize().background(Color(0xFF0D1730))
+          .border(1.dp, Border).padding(horizontal = 22.dp, vertical = 22.dp),
+      ) {
+        Button(onClick = onBack) { Text(if (arabic) "الحزم  ›" else "‹  PACKAGES") }
+        Text(
+          packageName,
+          color = Color.White,
+          fontSize = 24.sp,
+          fontWeight = FontWeight.Black,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.padding(top = 18.dp),
+        )
+        Text(
+          if (loading) "Loading channels…" else "${channels.size} CHANNELS  ·  OK TO PLAY",
+          color = if (loading) GoldBright else Muted,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
+        )
+        if (channels.isEmpty()) {
+          TvPanel { Text("This package has no playable channels yet.", color = Muted, fontSize = 16.sp) }
+        } else {
+          val firstChannelFocus = remember(packageName) { FocusRequester() }
+          LaunchedEffect(packageName, channels.firstOrNull()?.id) {
+            delay(180)
+            runCatching { firstChannelFocus.requestFocus() }
+          }
+          LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            itemsIndexed(channels, key = { _, item -> "classic-live:${item.id}" }) { index, item ->
+              ClassicChannelRow(
+                item = item,
+                selected = selectedItem?.id == item.id,
+                favorite = item.id in favoriteIds,
+                artworkEnabled = artworkEnabled,
+                arabic = arabic,
+                onPreview = onPreview,
+                onToggleFavorite = onToggleFavorite,
+                modifier = (if (index == 0) Modifier.focusRequester(firstChannelFocus) else Modifier)
+                  .focusProperties { right = fullScreenFocus },
+              )
+            }
+          }
+        }
+      }
+      LivePreviewPane(
+        arabic = arabic,
+        item = selectedItem,
+        favorite = selectedItem?.id in favoriteIds,
+        engine = engine,
+        api = api,
+        playerSessionToken = playerSessionToken,
+        fullScreenFocus = fullScreenFocus,
+        onExpand = { selectedItem?.let(onExpand) },
+        onToggleFavorite = { selectedItem?.let(onToggleFavorite) },
+        onStop = onStop,
+        modifier = Modifier.weight(.66f).fillMaxSize(),
+      )
+    }
+  }
+}
+
+@Composable
+private fun ClassicChannelRow(
+  item: CatalogItem,
+  selected: Boolean,
+  favorite: Boolean,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPreview: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(10.dp)
+  Card(
+    onClick = { onPreview(item) },
+    modifier = modifier.fillMaxWidth().height(72.dp).clip(shape)
+      .onFocusChanged { focused = it.isFocused }
+      .onPreviewKeyEvent { event ->
+        val keyCode = event.nativeKeyEvent.keyCode
+        if (event.type == KeyEventType.KeyDown &&
+          (keyCode == android.view.KeyEvent.KEYCODE_MENU || keyCode == android.view.KeyEvent.KEYCODE_BOOKMARK)
+        ) {
+          onToggleFavorite(item)
+          true
+        } else false
+      }
+      .border(
+        if (focused) 3.dp else 1.dp,
+        if (focused) GoldBright else if (selected) Gold else Border,
+        shape,
+      ),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxSize().background(
+        when {
+          focused -> Color(0xFF2A385D)
+          selected -> Color(0xFF202E50)
+          else -> Color(0xFF141E39)
+        },
+      ).padding(horizontal = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier = Modifier.width(68.dp).height(42.dp).clip(RoundedCornerShape(6.dp)).background(Navy),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (artworkEnabled && item.logoUrl.isSafeArtworkUrl()) {
+          OptimizedArtwork(item.logoUrl, true, 68, 42, ContentScale.Fit)
+        } else {
+          Text(if (arabic) "مباشر" else "LIVE", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        }
+      }
+      Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+        Text(
+          item.title,
+          color = Color.White,
+          fontSize = 15.sp,
+          fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          if (arabic) (if (selected) "يعمل الآن" else if (focused) "موافق للتشغيل" else "مباشر")
+          else if (selected) "NOW PLAYING" else if (focused) "OK TO PLAY" else "LIVE",
+          color = if (selected || focused) GoldBright else Muted,
+          fontSize = 9.sp,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(top = 3.dp),
+        )
+      }
+      if (favorite) Text("★", color = GoldBright, fontSize = 15.sp)
+    }
+  }
+}
+
+@Composable
+private fun LivePreviewPane(
+  arabic: Boolean,
+  item: CatalogItem?,
+  favorite: Boolean,
+  engine: MediaPlayerEngine,
+  api: BackendApiClient,
+  playerSessionToken: String?,
+  fullScreenFocus: FocusRequester,
+  onExpand: () -> Unit,
+  onToggleFavorite: () -> Unit,
+  onStop: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var playbackState by remember(item?.id, arabic) { mutableStateOf(if (arabic) "اختر قناة" else "Select a channel") }
+  var isPlaying by remember(item?.id) { mutableStateOf(engine.player.isPlaying) }
+  var errorMessage by remember(item?.id) { mutableStateOf<String?>(null) }
+  DisposableEffect(engine.player, item?.id) {
+    val listener = object : Player.Listener {
+      override fun onPlaybackStateChanged(state: Int) {
+        playbackState = when (state) {
+          Player.STATE_BUFFERING -> if (arabic) "جارٍ التحميل…" else "Buffering…"
+          Player.STATE_READY -> if (engine.player.isPlaying) (if (arabic) "مباشر" else "Live") else if (arabic) "جاهز" else "Ready"
+          Player.STATE_ENDED -> if (arabic) "انتهى البث" else "Stream ended"
+          else -> if (item == null) (if (arabic) "اختر قناة" else "Select a channel") else if (arabic) "جارٍ التحضير…" else "Preparing…"
+        }
+      }
+
+      override fun onIsPlayingChanged(value: Boolean) {
+        isPlaying = value
+        if (engine.player.playbackState == Player.STATE_READY) playbackState = if (value) (if (arabic) "مباشر" else "Live") else if (arabic) "متوقف مؤقتاً" else "Paused"
+      }
+
+      override fun onPlayerError(error: PlaybackException) {
+        playbackState = "Playback unavailable"
+        errorMessage = when (error.errorCode) {
+          PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+          PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+          PlaybackException.ERROR_CODE_DECODING_FAILED -> "This TV cannot decode this channel profile. Try another channel or a lower-quality version."
+          PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The provider rejected this channel or it is offline."
+          else -> "The channel could not start (${error.errorCodeName})."
+        }
+      }
+    }
+    engine.player.addListener(listener)
+    onDispose { engine.player.removeListener(listener) }
+  }
+  LaunchedEffect(item?.id, playerSessionToken) {
+    val activeItem = item ?: return@LaunchedEffect
+    val activeToken = playerSessionToken ?: return@LaunchedEffect
+    delay(3_000)
+    var first = true
+    while (true) {
+      if (engine.player.isPlaying) {
+        runCatching {
+          withContext(Dispatchers.IO) {
+            api.reportViewing(
+              activeToken,
+              ViewingProgress(
+                UUID.randomUUID().toString(), "live", activeItem.id, first,
+                if (first) 0 else 30, engine.player.currentPosition.coerceAtLeast(0L),
+                null, false, "android_tv",
+              ),
+            )
+          }
+        }
+        first = false
+      }
+      delay(30_000)
+    }
+  }
+  Column(modifier = modifier.background(Color.Black).padding(22.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text("+NOVA  ·  LIVE TV", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        Text(
+          item?.title ?: if (arabic) "اختر قناة من القائمة" else "Choose a channel from the list",
+          color = Color.White,
+          fontSize = 24.sp,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      }
+      Text(playbackState.uppercase(), color = if (errorMessage == null) GoldBright else Color(0xFFFFA3A3), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+    Box(
+      modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp))
+        .background(Color(0xFF05070D)).border(2.dp, Border, RoundedCornerShape(14.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      AndroidView(
+        factory = {
+          PlayerView(it).apply {
+            player = engine.player
+            useController = false
+            isFocusable = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+          }
+        },
+        update = { it.player = engine.player },
+        modifier = Modifier.fillMaxSize(),
+      )
+      if (item == null) {
+        Text(if (arabic) "اضغط موافق على قناة لبدء التشغيل" else "PRESS OK ON A CHANNEL TO START", color = Muted, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+      }
+      errorMessage?.let {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)), contentAlignment = Alignment.Center) {
+          Text(it, color = Color.White, fontSize = 17.sp, lineHeight = 23.sp, modifier = Modifier.padding(48.dp))
+        }
+      }
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(if (arabic) "↑↓ تصفح  ·  موافق للاختيار  ·  → ملء الشاشة" else "↑↓ BROWSE  ·  OK SELECTS  ·  → FULL SCREEN", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Spacer(Modifier.weight(1f))
+      if (item != null) {
+        PlayerAction(if (isPlaying) "Ⅱ" else "▶", primary = true) {
+          if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
+        }
+        PlayerAction(if (arabic) "ملء الشاشة" else "FULL SCREEN", modifier = Modifier.focusRequester(fullScreenFocus), onClick = onExpand)
+        PlayerAction(if (favorite) "★" else "☆", onClick = onToggleFavorite)
+        PlayerAction(if (arabic) "إيقاف" else "STOP", onClick = onStop)
+      }
+    }
+  }
+}
+
+@Composable
+private fun LiveChannelList(
+  items: List<CatalogItem>,
+  favoriteIds: Set<String>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+    items(items, key = { "live:${it.id}" }) { item ->
+      var focused by remember { mutableStateOf(false) }
+      val shape = RoundedCornerShape(10.dp)
+      Card(
+        onClick = { onPlay(item) },
+        modifier = Modifier.fillMaxWidth().height(76.dp).clip(shape)
+          .onFocusChanged { focused = it.isFocused }
+          .onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown &&
+              (event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MENU ||
+                event.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BOOKMARK)
+            ) {
+              onToggleFavorite(item)
+              true
+            } else false
+          }
+          .border(if (focused) 2.dp else 1.dp, if (focused) Gold else Border, shape),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize().background(
+            if (focused) Color(0xFF253454) else Color(0xFF111A31),
+          ).padding(horizontal = 16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier = Modifier.width(82.dp).height(48.dp).clip(RoundedCornerShape(7.dp)).background(Navy),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (artworkEnabled && item.logoUrl.isSafeArtworkUrl()) {
+              OptimizedArtwork(item.logoUrl, true, 82, 48, ContentScale.Fit)
+            } else {
+              Text(if (arabic) "مباشر" else "LIVE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
+          }
+          Text(item.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp).weight(1f))
+          if (item.id in favoriteIds) Text("★", color = GoldBright, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 14.dp))
+          Text(if (arabic) (if (focused) "موافق  للمشاهدة" else "الآن") else if (focused) "OK  WATCH" else "NOW", color = if (focused) GoldBright else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun ItemGrid(
   items: List<CatalogItem>,
   favoriteIds: Set<String>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
   onPlay: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
 ) {
@@ -851,7 +1538,88 @@ private fun ItemGrid(
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     gridItems(items, key = { "${it.kind}:${it.id}" }) {
-      TvItemCard(it, it.id in favoriteIds, onPlay, onToggleFavorite)
+      TvItemCard(it, it.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
+    }
+  }
+}
+
+@Composable
+private fun PosterGrid(
+  items: List<CatalogItem>,
+  favoriteIds: Set<String>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  LazyVerticalGrid(
+    columns = GridCells.Fixed(5),
+    modifier = Modifier.fillMaxSize(),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    gridItems(items, key = { "poster:${it.kind}:${it.id}" }) { item ->
+      PosterCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
+    }
+  }
+}
+
+@Composable
+private fun PosterCard(
+  item: CatalogItem,
+  favorite: Boolean,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onPlay: (CatalogItem) -> Unit,
+  onToggleFavorite: (CatalogItem) -> Unit,
+) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(12.dp)
+  Card(
+    onClick = { onPlay(item) },
+    modifier = Modifier.fillMaxWidth().height(286.dp)
+      .onFocusChanged { focused = it.isFocused }
+      .onPreviewKeyEvent { event ->
+        val keyCode = event.nativeKeyEvent.keyCode
+        if (event.type == KeyEventType.KeyDown &&
+          (keyCode == android.view.KeyEvent.KEYCODE_MENU || keyCode == android.view.KeyEvent.KEYCODE_BOOKMARK)
+        ) {
+          onToggleFavorite(item)
+          true
+        } else false
+      }
+      .border(if (focused) 3.dp else 1.dp, if (focused) GoldBright else Border, shape),
+  ) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF17213D))) {
+      OptimizedArtwork(item.logoUrl, artworkEnabled, 210, 286, ContentScale.Crop)
+      Box(
+        Modifier.fillMaxSize().background(
+          Brush.verticalGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = .08f), Color.Black.copy(alpha = .94f)),
+          ),
+        ),
+      )
+      Column(
+        modifier = Modifier.fillMaxSize().padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(Modifier.fillMaxWidth()) {
+          Text(if (arabic) (if (item.kind == "series") "مسلسل" else "فيلم") else item.kind.uppercase(), color = GoldBright, fontSize = 10.sp, fontWeight = FontWeight.Black)
+          Spacer(Modifier.weight(1f))
+          if (favorite) Text("★", color = GoldBright, fontSize = 17.sp)
+        }
+        Column {
+          Text(item.title, color = Color.White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(
+            if (arabic) (if (focused) "موافق للفتح" else if (item.kind == "series") "عرض الحلقات" else "شاهد الآن")
+            else if (focused) "OK TO ${if (item.kind == "series") "EXPLORE" else "WATCH"}" else if (item.kind == "series") "VIEW EPISODES" else "WATCH NOW",
+            color = if (focused) GoldBright else Muted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 7.dp),
+          )
+        }
+      }
     }
   }
 }
@@ -860,28 +1628,147 @@ private fun ItemGrid(
 private fun HomeDiscoveryRails(
   catalog: CatalogSnapshot,
   favoriteIds: Set<String>,
+  recentCategoryKeys: List<String>,
+  recentItems: List<CatalogItem>,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
+  onNavigate: (TvScreen) -> Unit,
+  onSelectCategory: (CatalogCategory) -> Unit,
   onPlay: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
 ) {
-  val rails = listOf(
-    "RECOMMENDED FOR YOU" to catalog.rails?.recommended.orEmpty(),
-    "TRENDING" to catalog.rails?.trending.orEmpty(),
-    "MOST WATCHED LIVE" to catalog.rails?.popularLive.orEmpty(),
-    "RECENTLY ADDED" to catalog.rails?.latest.orEmpty(),
-  ).filter { it.second.isNotEmpty() }
-  if (rails.isEmpty()) {
-    TvPanel { Text("Discovery rows will appear as the catalog and viewing activity build up.", color = Muted, fontSize = 18.sp) }
-    return
+  fun openRecentCategory(category: CatalogCategory) {
+    onNavigate(
+      when (category.kind) {
+        "live" -> TvScreen.LIVE
+        "series" -> TvScreen.SERIES
+        else -> TvScreen.MOVIES
+      },
+    )
+    onSelectCategory(category)
   }
+  val recentCategories = recentCategoryKeys.mapNotNull { key ->
+    catalog.categories.firstOrNull { "${it.kind}:${it.id}" == key }
+  }
+  val packageCovers = remember(catalog.items) {
+    catalog.items.asSequence()
+      .filter { !it.categoryId.isNullOrBlank() && it.logoUrl.isSafeArtworkUrl() }
+      .distinctBy { "${it.kind}:${it.categoryId}" }
+      .associate { "${it.kind}:${it.categoryId}" to it.logoUrl!! }
+  }
+  val contentRails = listOf(
+    (if (arabic) "مقترح لك" else "RECOMMENDED FOR YOU") to catalog.rails?.recommended.orEmpty(),
+    (if (arabic) "الأكثر رواجاً" else "TRENDING") to catalog.rails?.trending.orEmpty(),
+    (if (arabic) "البث المباشر الأكثر مشاهدة" else "MOST WATCHED LIVE") to catalog.rails?.popularLive.orEmpty(),
+    (if (arabic) "أضيف مؤخراً" else "RECENTLY ADDED") to catalog.rails?.latest.orEmpty(),
+  ).filter { it.second.isNotEmpty() }
   LazyColumn(verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxSize()) {
-    items(rails, key = { it.first }) { (title, values) ->
+    item(key = "library-gateways") {
+      Row(
+        modifier = Modifier.fillMaxWidth().height(210.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        DashboardTile(
+          title = if (arabic) "البث المباشر" else "LIVE TV",
+          subtitle = if (arabic) "تصفح القنوات" else "Browse channels",
+          count = catalog.categories.count { it.kind == "live" },
+          colors = listOf(Color(0xFF1D2B40), Color(0xFF0D1D33)),
+          modifier = Modifier.weight(1f).fillMaxSize(),
+        ) { onNavigate(TvScreen.LIVE) }
+        DashboardTile(
+          title = if (arabic) "الأفلام" else "MOVIES",
+          subtitle = if (arabic) "مكتبة الأفلام" else "Your movie library",
+          count = catalog.categories.count { it.kind == "vod" },
+          colors = listOf(Color(0xFFC5A059), Color(0xFF6D5630)),
+          modifier = Modifier.weight(1f).fillMaxSize(),
+        ) { onNavigate(TvScreen.MOVIES) }
+        DashboardTile(
+          title = if (arabic) "المسلسلات" else "SERIES",
+          subtitle = if (arabic) "المواسم والحلقات" else "Seasons and episodes",
+          count = catalog.categories.count { it.kind == "series" },
+          colors = listOf(Color(0xFF25334A), Color(0xFF111B2B)),
+          modifier = Modifier.weight(1f).fillMaxSize(),
+        ) { onNavigate(TvScreen.SERIES) }
+      }
+    }
+    if (recentItems.isNotEmpty()) {
+      item(key = "recently-watched") {
+        Column {
+          Text(if (arabic) "شوهد مؤخراً" else "RECENTLY WATCHED", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(recentItems.take(8), key = { "recent:${it.kind}:${it.id}" }) { item ->
+              TvItemCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite, Modifier.width(210.dp))
+            }
+          }
+        }
+      }
+    }
+    if (recentCategories.isNotEmpty()) {
+      item(key = "recent-packages") {
+        Column {
+          Text(if (arabic) "الحزم المفتوحة مؤخراً" else "RECENTLY OPENED PACKAGES", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            recentCategories.take(5).forEachIndexed { index, category ->
+              PackageCard(
+                category, index + 1, ::openRecentCategory, Modifier.width(176.dp),
+                packageCovers["${category.kind}:${category.id}"], artworkEnabled, arabic,
+              )
+            }
+          }
+        }
+      }
+    }
+    items(contentRails, key = { it.first }) { (title, values) ->
       Column {
         Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
           values.take(5).forEach { item ->
-            TvItemCard(item, item.id in favoriteIds, onPlay, onToggleFavorite, Modifier.width(210.dp))
+            TvItemCard(item, item.id in favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite, Modifier.width(210.dp))
           }
         }
+      }
+    }
+    if (recentItems.isEmpty() && recentCategories.isEmpty() && contentRails.isEmpty()) {
+      item(key = "home-welcome") {
+        TvPanel {
+          Text(if (arabic) "واجهة +NOVA" else "YOUR +NOVA HOME", color = GoldBright, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+          Text(if (arabic) "افتح حزمة أو شغّل محتوى ليظهر هنا للوصول السريع." else "Open a package or play something and it will appear here for quick access.", color = Muted, fontSize = 18.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DashboardTile(
+  title: String,
+  subtitle: String,
+  count: Int,
+  colors: List<Color>,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(18.dp)
+  Card(
+    onClick = onClick,
+    modifier = modifier
+      .onFocusChanged { focused = it.isFocused }
+      .border(if (focused) 4.dp else 1.dp, if (focused) Color.White else colors.first().copy(alpha = .65f), shape),
+  ) {
+    Box(
+      modifier = Modifier.fillMaxSize().background(Brush.linearGradient(colors)).padding(24.dp),
+    ) {
+      Box(
+        modifier = Modifier.width(82.dp).height(58.dp).align(Alignment.TopCenter)
+          .border(3.dp, Color.White.copy(alpha = .82f), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text("▶", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+      }
+      Column(modifier = Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text("$subtitle  ·  $count", color = Color.White.copy(alpha = .86f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp), maxLines = 1)
       }
     }
   }
@@ -891,6 +1778,8 @@ private fun HomeDiscoveryRails(
 private fun TvItemCard(
   item: CatalogItem,
   favorite: Boolean,
+  artworkEnabled: Boolean,
+  arabic: Boolean,
   onPlay: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
   modifier: Modifier = Modifier,
@@ -900,7 +1789,7 @@ private fun TvItemCard(
   val shape = RoundedCornerShape(10.dp)
   Card(
     onClick = { if (canOpen) onPlay(item) },
-    modifier = modifier.height(138.dp).scale(if (focused) 1.035f else 1f).onFocusChanged { focused = it.isFocused }
+    modifier = modifier.height(286.dp).onFocusChanged { focused = it.isFocused }
       .onPreviewKeyEvent { event ->
         val keyCode = event.nativeKeyEvent.keyCode
         if (event.type == KeyEventType.KeyDown &&
@@ -913,19 +1802,18 @@ private fun TvItemCard(
       .then(if (focused) Modifier.border(3.dp, Gold, shape) else Modifier.border(1.dp, Border, shape)),
   ) {
     Box(modifier = Modifier.fillMaxSize().background(if (focused) Color(0xFF263251) else NavyCard)) {
-      item.logoUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { artwork ->
-        AsyncImage(model = artwork, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-      }
+      OptimizedArtwork(item.logoUrl, artworkEnabled, 210, 286, ContentScale.Crop)
       Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .12f), Color.Black.copy(alpha = .88f)))))
       Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(modifier = Modifier.fillMaxWidth()) {
-          Text(item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+          Text(if (arabic) when (item.kind) { "series" -> "مسلسل"; "live" -> "مباشر"; else -> "فيلم" } else item.kind.uppercase(), color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
           Spacer(Modifier.weight(1f))
           if (favorite) Text("★", color = GoldBright, fontSize = 17.sp)
         }
         Text(item.title, color = Color.White, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-          if (focused) "MENU  ${if (favorite) "REMOVE ★" else "SAVE ☆"}   ·   OK TO WATCH" else if (item.kind == "series") "VIEW EPISODES" else if (canOpen) "WATCH NOW" else "UNAVAILABLE",
+          if (arabic) (if (focused) "القائمة  ${if (favorite) "إزالة ★" else "حفظ ☆"}  ·  موافق للمشاهدة" else if (item.kind == "series") "عرض الحلقات" else if (canOpen) "شاهد الآن" else "غير متاح")
+          else if (focused) "MENU  ${if (favorite) "REMOVE ★" else "SAVE ☆"}   ·   OK TO WATCH" else if (item.kind == "series") "VIEW EPISODES" else if (canOpen) "WATCH NOW" else "UNAVAILABLE",
           color = if (focused) GoldBright else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
       }
@@ -933,22 +1821,85 @@ private fun TvItemCard(
   }
 }
 
+private fun String?.isSafeArtworkUrl(): Boolean =
+  this?.startsWith("https://") == true || this?.startsWith("http://") == true
+
+@Composable
+private fun OptimizedArtwork(
+  url: String?,
+  enabled: Boolean,
+  decodeWidthDp: Int,
+  decodeHeightDp: Int,
+  contentScale: ContentScale,
+  modifier: Modifier = Modifier.fillMaxSize(),
+) {
+  if (!enabled || !url.isSafeArtworkUrl()) return
+  val context = LocalContext.current
+  val density = LocalDensity.current
+  val widthPx = remember(decodeWidthDp, density) {
+    with(density) { decodeWidthDp.dp.roundToPx() }
+  }
+  val heightPx = remember(decodeHeightDp, density) {
+    with(density) { decodeHeightDp.dp.roundToPx() }
+  }
+  val request = remember(url, widthPx, heightPx) {
+    ImageRequest.Builder(context.applicationContext)
+      .data(url)
+      .size(widthPx, heightPx)
+      .build()
+  }
+  AsyncImage(
+    model = request,
+    contentDescription = null,
+    contentScale = contentScale,
+    modifier = modifier,
+  )
+}
+
 @Composable
 private fun SeriesScreen(
+  arabic: Boolean,
   series: CatalogItem,
+  favorite: Boolean,
   episodes: List<CatalogEpisode>,
   loading: Boolean,
   status: String,
+  artworkEnabled: Boolean,
+  onToggleFavorite: () -> Unit,
   onPlay: (CatalogEpisode) -> Unit,
   onClose: () -> Unit,
 ) {
   BackHandler(onBack = onClose)
-  Column(modifier = Modifier.fillMaxSize().background(Navy).padding(horizontal = 54.dp, vertical = 30.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-      Button(onClick = onClose) { Text("Back to series") }
-      Column {
-        Text(series.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(status, color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+  val seasons = episodes.map { it.season }.distinct().sorted()
+  var selectedSeason by remember(series.id, seasons) { mutableStateOf(seasons.firstOrNull()) }
+  val visibleEpisodes = episodes.filter { selectedSeason == null || it.season == selectedSeason }
+  Column(
+    modifier = Modifier.fillMaxSize().background(
+      Brush.horizontalGradient(listOf(Color(0xFF07101F), NavyPanel, Navy)),
+    ).padding(horizontal = 54.dp, vertical = 30.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+      Button(onClick = onClose) { Text(if (arabic) "المسلسلات  ›" else "‹  SERIES") }
+      if (artworkEnabled && series.logoUrl.isSafeArtworkUrl()) {
+        OptimizedArtwork(
+          url = series.logoUrl,
+          enabled = true,
+          decodeWidthDp = 118,
+          decodeHeightDp = 160,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.width(118.dp).height(160.dp).clip(RoundedCornerShape(12.dp)),
+        )
+      }
+      Column(modifier = Modifier.weight(1f)) {
+        Text("+NOVA SERIES", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        Text(series.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        series.description?.takeIf { it.isNotBlank() }?.let {
+          Text(it, color = Muted, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        }
+        Text(status, color = GoldBright, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+      }
+      Button(onClick = onToggleFavorite) {
+        Text(if (favorite) (if (arabic) "★ إزالة من المفضلة" else "★ REMOVE FAVORITE") else if (arabic) "☆ إضافة للمفضلة" else "☆ ADD FAVORITE")
       }
     }
     if (loading) {
@@ -958,39 +1909,153 @@ private fun SeriesScreen(
         modifier = Modifier.padding(top = 34.dp),
       ) {
         CircularProgressIndicator(modifier = Modifier.width(26.dp).height(26.dp), color = GoldBright)
-        Text("Loading episode guide…", color = Muted, fontSize = 18.sp)
+        Text(if (arabic) "جارٍ تحميل دليل الحلقات…" else "Loading episode guide…", color = Muted, fontSize = 18.sp)
       }
     } else if (episodes.isEmpty()) {
       TvPanel { Text(status, color = Muted, fontSize = 18.sp) }
     } else {
-      LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 26.dp)) {
-        items(episodes.chunked(5), key = { row -> row.joinToString(":") { it.id } }) { row ->
-          Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            row.forEach { episode -> EpisodeCard(episode, onPlay) }
-          }
+      Text(if (arabic) "المواسم" else "SEASONS", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp))
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        items(seasons, key = { it }) { season ->
+          SeasonChip(season, season == selectedSeason, arabic) { selectedSeason = season }
         }
+      }
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)) {
+        Text(if (arabic) "الموسم ${selectedSeason ?: 1}" else "SEASON ${selectedSeason ?: 1}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(12.dp))
+        Text(if (arabic) "${visibleEpisodes.size} حلقات" else "${visibleEpisodes.size} EPISODES", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+      }
+      LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        gridItems(visibleEpisodes, key = { it.id }) { episode -> EpisodeCard(episode, arabic, onPlay) }
       }
     }
   }
 }
 
 @Composable
-private fun EpisodeCard(episode: CatalogEpisode, onPlay: (CatalogEpisode) -> Unit) {
-  Card(onClick = { onPlay(episode) }, modifier = Modifier.width(210.dp).height(126.dp)) {
-    Column(modifier = Modifier.fillMaxSize().background(NavyCard).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-      Text("SEASON ${episode.season} · EPISODE ${episode.episode}", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-      Text(episode.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-      Text("▶  Play episode", color = GoldBright, fontSize = 13.sp)
+private fun SeasonChip(season: Int, selected: Boolean, arabic: Boolean, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(9.dp)
+  Card(
+    onClick = onClick,
+    modifier = Modifier.clip(shape).onFocusChanged { focused = it.isFocused }
+      .border(if (focused) 2.dp else 1.dp, if (focused) GoldBright else Border, shape),
+  ) {
+    Text(
+      if (arabic) "الموسم $season" else "SEASON $season",
+      color = if (selected || focused) Navy else Color.White,
+      fontSize = 13.sp,
+      fontWeight = FontWeight.Bold,
+      modifier = Modifier.background(if (selected || focused) Gold else NavyCard).padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+  }
+}
+
+@Composable
+private fun EpisodeCard(episode: CatalogEpisode, arabic: Boolean, onPlay: (CatalogEpisode) -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(12.dp)
+  Card(
+    onClick = { onPlay(episode) },
+    modifier = Modifier.height(158.dp).clip(shape).scale(if (focused) 1.025f else 1f)
+      .onFocusChanged { focused = it.isFocused }
+      .border(if (focused) 3.dp else 1.dp, if (focused) Gold else Border, shape),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(if (focused) Color(0xFF2B385C) else NavyCard, Color(0xFF10182E))),
+      ).padding(16.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+          modifier = Modifier.width(42.dp).height(42.dp).background(Gold.copy(alpha = .18f), RoundedCornerShape(21.dp)),
+          contentAlignment = Alignment.Center,
+        ) { Text(episode.episode.toString(), color = GoldBright, fontSize = 17.sp, fontWeight = FontWeight.Black) }
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+          Text(if (arabic) "الحلقة ${episode.episode}" else "EPISODE ${episode.episode}", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+          episode.durationSeconds?.takeIf { it > 0 }?.let { seconds ->
+            Text(if (arabic) "${seconds / 60} دقيقة" else "${seconds / 60} MIN", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+          }
+        }
+      }
+      Text(episode.title, color = Color.White, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(if (focused) (if (arabic) "▶  تشغيل الآن" else "▶  PLAY NOW") else if (arabic) "م${episode.season} · ح${episode.episode}" else "S${episode.season} · E${episode.episode}", color = if (focused) GoldBright else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+  }
+}
+
+@Composable
+private fun BoxScope.MiniPlayer(
+  item: CatalogItem,
+  engine: MediaPlayerEngine,
+  alignRight: Boolean,
+  onExpand: () -> Unit,
+  onStop: () -> Unit,
+) {
+  var isPlaying by remember(item.id) { mutableStateOf(engine.player.isPlaying) }
+  DisposableEffect(engine.player, item.id) {
+    val listener = object : Player.Listener {
+      override fun onIsPlayingChanged(value: Boolean) { isPlaying = value }
+    }
+    engine.player.addListener(listener)
+    onDispose { engine.player.removeListener(listener) }
+  }
+  val layoutDirection = LocalLayoutDirection.current
+  val corner = if (alignRight && layoutDirection == LayoutDirection.Rtl) Alignment.TopStart else Alignment.TopEnd
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    modifier = Modifier.align(corner).padding(28.dp).width(420.dp).clip(shape)
+      .background(Color(0xFF080D18)).border(2.dp, Gold.copy(alpha = .75f), shape),
+  ) {
+    Box(modifier = Modifier.fillMaxWidth().height(220.dp)) {
+      AndroidView(
+        factory = {
+          PlayerView(it).apply {
+            player = engine.player
+            useController = false
+            isFocusable = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+          }
+        },
+        update = { it.player = engine.player },
+        modifier = Modifier.fillMaxSize(),
+      )
+      Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))))
+      Column(modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+        Text("NOW PLAYING", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      PlayerAction(if (isPlaying) "Ⅱ" else "▶", primary = true) {
+        if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
+      }
+      PlayerAction("FULL SCREEN", onClick = onExpand)
+      PlayerAction("STOP", onClick = onStop)
     }
   }
 }
 
 @Composable
 private fun TvPlayerScreen(
+  arabic: Boolean,
   item: CatalogItem,
+  favorite: Boolean,
   engine: MediaPlayerEngine,
   api: BackendApiClient,
   playerSessionToken: String?,
+  startPlaybackOnEnter: Boolean = true,
+  onToggleFavorite: () -> Unit,
   onClose: () -> Unit,
 ) {
   BackHandler(onBack = onClose)
@@ -1009,6 +2074,16 @@ private fun TvPlayerScreen(
   var duration by remember(item.id) { mutableStateOf(0L) }
 
   DisposableEffect(engine.player) {
+    fun syncPlayerState() {
+      isPlaying = engine.player.isPlaying
+      tracks = engine.player.currentTracks
+      status = when (engine.player.playbackState) {
+        Player.STATE_BUFFERING -> if (playbackStarted || engine.player.currentPosition > 0) "Playing" else "Buffering"
+        Player.STATE_READY -> if (engine.player.isPlaying) "Playing" else "Ready"
+        Player.STATE_ENDED -> "Ended"
+        else -> "Preparing"
+      }
+    }
     val listener = object : Player.Listener {
       override fun onPlaybackStateChanged(playbackState: Int) {
         status = when (playbackState) {
@@ -1043,12 +2118,19 @@ private fun TvPlayerScreen(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        Log.e(
+          "CrystalStreamTv",
+          "Playback failed kind=${item.kind} id=${item.id} code=${error.errorCodeName}",
+          error,
+        )
         status = "Playback unavailable"
         errorMessage = when (error.errorCode) {
-          PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-          PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+          PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+            "This stream uses a codec/profile unavailable in Android's installed decoders. A 4K screen does not guarantee support for every IPTV codec."
+          PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
+            "Android could not start a decoder for this stream. Try Retry once, or choose another version of the channel."
           PlaybackException.ERROR_CODE_DECODING_FAILED ->
-            "This TV cannot decode the stream profile. Try a lower-quality channel."
+            "The decoder rejected malformed or incompatible stream data. Try Retry or another version of this channel."
           PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
             "The provider rejected this stream or the channel is offline."
           PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
@@ -1059,10 +2141,12 @@ private fun TvPlayerScreen(
       }
     }
     engine.player.addListener(listener)
+    syncPlayerState()
     onDispose { engine.player.removeListener(listener) }
   }
 
-  LaunchedEffect(item.id) {
+  LaunchedEffect(item.id, startPlaybackOnEnter) {
+    if (!startPlaybackOnEnter) return@LaunchedEffect
     val url = item.streamUrl
     if (url.isNullOrBlank()) {
       status = "Playback unavailable"
@@ -1163,7 +2247,7 @@ private fun TvPlayerScreen(
       ).padding(horizontal = 54.dp, vertical = 38.dp),
     ) {
       Row(modifier = Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
-        Button(onClick = onClose) { Text("‹  BACK") }
+        Button(onClick = onClose) { Text(if (arabic) "رجوع  ›" else "‹  BACK") }
         Column(modifier = Modifier.padding(start = 22.dp)) {
           Text(item.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
           Text(item.description?.take(120) ?: "${item.kind.uppercase()} · +Nova", color = Muted, fontSize = 14.sp, maxLines = 1)
@@ -1192,16 +2276,16 @@ private fun TvPlayerScreen(
         Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
           Text("${formatPlaybackTime(position)}  /  ${formatPlaybackTime(duration)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
           Spacer(Modifier.weight(1f))
-          Text(if (item.kind == "live") "LIVE" else "NOW PLAYING", color = GoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+          Text(if (arabic) (if (item.kind == "live") "مباشر" else "يعمل الآن") else if (item.kind == "live") "LIVE" else "NOW PLAYING", color = GoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 18.dp)) {
           PlayerAction("↶ 10") { engine.player.seekBack() }
-          PlayerAction(if (isPlaying) "Ⅱ  PAUSE" else "▶  PLAY", primary = true) {
+          PlayerAction(if (arabic) (if (isPlaying) "Ⅱ  إيقاف مؤقت" else "▶  تشغيل") else if (isPlaying) "Ⅱ  PAUSE" else "▶  PLAY", primary = true) {
             if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
           }
           PlayerAction("10 ↷") { engine.player.seekForward() }
           Spacer(Modifier.width(18.dp))
-          PlayerAction("AUDIO") {
+          PlayerAction(if (arabic) "الصوت" else "AUDIO") {
             val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
             val options = audioGroups.flatMap { group ->
               (0 until group.length).filter(group::isTrackSupported).map { group to it }
@@ -1216,7 +2300,7 @@ private fun TvPlayerScreen(
                 .build()
             }
           }
-          PlayerAction("SUBTITLES") {
+          PlayerAction(if (arabic) "الترجمة" else "SUBTITLES") {
             val selected = tracks.groups.any { group ->
               group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any(group::isTrackSelected)
             }
@@ -1225,6 +2309,7 @@ private fun TvPlayerScreen(
               .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selected)
               .build()
           }
+          PlayerAction(if (favorite) "★" else "☆") { onToggleFavorite() }
           PlayerAction(when (resizeMode) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "ZOOM"
             AspectRatioFrameLayout.RESIZE_MODE_FILL -> "FILL"
@@ -1247,37 +2332,104 @@ private fun TvPlayerScreen(
 }
 
 @Composable
-private fun PlayerAction(label: String, primary: Boolean = false, onClick: () -> Unit) {
+private fun PlayerAction(
+  label: String,
+  primary: Boolean = false,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
   var focused by remember { mutableStateOf(false) }
-  Card(onClick = onClick, modifier = Modifier.onFocusChanged { focused = it.isFocused }) {
-    Text(
-      label,
-      color = if (primary || focused) Navy else Color.White,
-      fontSize = 14.sp,
-      fontWeight = FontWeight.Bold,
-      modifier = Modifier.background(if (primary || focused) Gold else NavyPanel.copy(alpha = .92f), RoundedCornerShape(10.dp))
-        .border(1.dp, if (focused) Color.White else Border, RoundedCornerShape(10.dp))
-        .padding(horizontal = 22.dp, vertical = 15.dp),
-    )
+  val shape = RoundedCornerShape(12.dp)
+  Card(
+    onClick = onClick,
+    modifier = modifier.clip(shape).scale(if (focused) 1.06f else 1f)
+      .onFocusChanged { focused = it.isFocused }
+      .border(if (focused) 2.dp else 1.dp, if (focused) GoldBright else Border, shape),
+  ) {
+    Box(
+      modifier = Modifier.background(
+        if (primary || focused) Brush.horizontalGradient(listOf(GoldBright, Gold))
+        else Brush.horizontalGradient(listOf(Color(0xFF17213D), Color(0xFF111A31))),
+      ).padding(horizontal = 24.dp, vertical = 16.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        label,
+        color = if (primary || focused) Navy else Color.White,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+      )
+    }
   }
 }
 
 @Composable
-private fun SettingsScreen(status: String, arabic: Boolean, onLanguageChange: () -> Unit, onRefresh: () -> Unit, onDisconnect: () -> Unit) {
+private fun SettingsScreen(
+  status: String,
+  arabic: Boolean,
+  reducedVisuals: Boolean,
+  lowRamDevice: Boolean,
+  onLanguageChange: () -> Unit,
+  onReducedVisualsChange: (Boolean) -> Unit,
+  onRefresh: () -> Unit,
+  onDisconnect: () -> Unit,
+) {
   Column(modifier = Modifier.fillMaxSize().padding(top = 34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
     Text(if (arabic) "إعدادات التلفاز" else "TV settings", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-    Button(onClick = onLanguageChange) { Text(if (arabic) "Switch to English" else "التبديل إلى العربية") }
+    LanguageToggle(arabic, onLanguageChange)
     TvPanel {
-      Text("Playback & connection", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-      Text(status, color = Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 16.dp)) {
-        Button(onClick = onRefresh) { Text("Refresh library") }
-        Button(onClick = onDisconnect) { Text("Change provider") }
+      Text(if (arabic) "الأغلفة والأداء" else "Artwork & performance", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+      Text(
+        if (arabic) {
+          if (lowRamDevice) "صنّف أندرويد هذا التلفاز كجهاز بذاكرة منخفضة. الوضع الخفيف مفعّل افتراضياً لحماية التصفح والتشغيل."
+          else "تُحمّل الأغلفة بحجمها الظاهر فقط. يعطّل الوضع الخفيف الصور البعيدة على أجهزة التلفاز الضعيفة."
+        } else if (lowRamDevice)
+          "Android identifies this as a low-memory TV. Reduced visuals are enabled by default to protect browsing and playback."
+        else "Covers are decoded at their on-screen size. Reduced visuals disables remote artwork for weaker TV hardware.",
+        color = Muted,
+        fontSize = 16.sp,
+        modifier = Modifier.padding(top = 10.dp),
+      )
+      Button(
+        onClick = { onReducedVisualsChange(!reducedVisuals) },
+        modifier = Modifier.padding(top = 16.dp),
+      ) {
+        Text(if (arabic) (if (reducedVisuals) "تفعيل الأغلفة المحسّنة" else "تفعيل الوضع الخفيف") else if (reducedVisuals) "Enable optimized covers" else "Enable reduced visuals")
       }
     }
     TvPanel {
-      Text("Remote navigation", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-      Text("Every package, category, title, and player action is focusable with the TV remote. Use Back to return to the previous section.", color = Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
+      Text(if (arabic) "التشغيل والاتصال" else "Playback & connection", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+      Text(status, color = Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 16.dp)) {
+        Button(onClick = onRefresh) { Text(if (arabic) "تحديث المكتبة" else "Refresh library") }
+        Button(onClick = onDisconnect) { Text(if (arabic) "تسجيل الخروج" else "Log out") }
+      }
+    }
+    TvPanel {
+      Text(if (arabic) "التنقل بالريموت" else "Remote navigation", color = GoldBright, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+      Text(if (arabic) "يمكن تحديد كل حزمة وعنوان وزر بواسطة ريموت التلفاز. استخدم زر الرجوع للعودة إلى القسم السابق." else "Every package, category, title, and player action is focusable with the TV remote. Use Back to return to the previous section.", color = Muted, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+  }
+}
+
+@Composable
+private fun LanguageToggle(arabic: Boolean, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(18.dp)
+  Card(
+    onClick = onClick,
+    modifier = Modifier.width(132.dp).height(42.dp).onFocusChanged { focused = it.isFocused }
+      .border(if (focused) 2.dp else 1.dp, if (focused) GoldBright else Border, shape),
+  ) {
+    Row(Modifier.fillMaxSize().background(NavyPanel).padding(4.dp)) {
+      Box(
+        Modifier.weight(1f).fillMaxSize().background(if (arabic) Gold else Color.Transparent, RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+      ) { Text("عربي", color = if (arabic) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+      Box(
+        Modifier.weight(1f).fillMaxSize().background(if (!arabic) Gold else Color.Transparent, RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+      ) { Text("EN", color = if (!arabic) Navy else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
   }
 }
@@ -1314,7 +2466,7 @@ private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit) {
   var focused by remember { mutableStateOf(false) }
   Card(
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp).onFocusChanged { focused = it.isFocused },
+    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).onFocusChanged { focused = it.isFocused },
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().background(
@@ -1323,16 +2475,46 @@ private fun RailButton(label: String, selected: Boolean, onClick: () -> Unit) {
           focused -> NavyCard
           else -> NavyPanel
         },
-      ).padding(horizontal = 18.dp, vertical = 17.dp),
+      ).padding(horizontal = 16.dp, vertical = 13.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       if (selected) Box(Modifier.width(4.dp).height(24.dp).background(Navy, RoundedCornerShape(4.dp)))
       Text(
         label,
         color = if (selected) Navy else Color.White,
-        fontSize = 19.sp,
+        fontSize = 17.sp,
         fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier.padding(start = if (selected) 14.dp else 0.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun LogoutRailButton(arabic: Boolean, onClick: () -> Unit) {
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(12.dp)
+  Card(
+    onClick = onClick,
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(54.dp)
+      .padding(vertical = 4.dp)
+      .onFocusChanged { focused = it.isFocused },
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(if (focused) Gold else NavyPanel, shape)
+        .border(2.dp, if (focused) GoldBright else Color(0xFF53617D), shape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = if (arabic) "تسجيل الخروج" else "LOG OUT",
+        color = if (focused) Navy else Color.White,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
       )
     }
   }

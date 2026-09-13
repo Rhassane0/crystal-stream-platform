@@ -1,14 +1,28 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-12
+Last reviewed: 2026-09-13
 
 Branch: `main`
 
 Status: hosted staging prototype; not production-ready or store-published.
 
-Read this file first, then `docs/current-status.md`, `docs/architecture.md`, and
-the relevant runbook. This document contains current state only. Use Git history
-for the chronological implementation record; do not restore old status logs here.
+## Agent handoff rules
+
+Before making a change, read this file, `docs/current-status.md`,
+`docs/architecture.md`, the relevant runbook, and the repository README/GitHub
+description when available. Then inspect the working tree and recent Git history;
+documentation is context, not permission to overwrite another person's changes.
+
+Update this file in the same change set before declaring meaningful work complete.
+Record the current verification boundary: changed behavior, deployment or APK
+identity, migrations, tests run, unresolved risk, and any rollback boundary.
+Never call a local build deployed until the deployed revision or Storage object
+hash has been independently verified.
+
+Keep the current state and latest checkpoint above the fold. Preserve repeatable
+past failures below as durable lessons (cause, guard, and regression test), not
+as old status updates that can be mistaken for today's state. Use Git history for
+the full chronological record.
 
 ## Product map
 
@@ -67,6 +81,14 @@ local change as deployed. Never infer hosted state from a successful local build
 ## Current Android behavior
 
 - Branding is `+Nova`; the established navy/gold logo design is unchanged.
+- TV login and library navigation now show the existing TV-optimized copy of
+  the same styled gold `N` artwork used by web/mobile beside the `+Nova` name.
+  The TV logout action uses a dedicated fixed-height, centered card so its
+  Arabic/English label cannot disappear through the generic rail-row layout.
+- The current local TV debug candidate is 18,377,851 bytes with SHA-256
+  `8d5cfe6ae5142bd13d80bbf622b83962afeb0dff6481cc6ef075c34b707bece0`.
+  `:tv:assembleDebug` passed on 2026-09-13; this candidate is not uploaded and
+  still requires real-TV visual/focus verification.
 - Phone and TV are Arabic-first and persist an English/Arabic selection.
 - Home, Live, Movies, Series, Favorites, Recently Watched, search,
   notifications, package paging, View All, and navigation selection are wired.
@@ -81,6 +103,80 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
+- TV native follow-up (2026-09-12, local/uncommitted): fixed the Room
+  main-thread crash while caching a selected package, then verified Atlas
+  Xtream import (598 packages), Live package loading (175 channels), and VOD
+  playback on the TV emulator. The current candidate adds persistent recently
+  opened packages, a session Continue Watching rail, season/episode TV UI,
+  classic Live channel rows, a right-side mini-player when leaving fullscreen,
+  lifecycle pausing when the TV app backgrounds, provider-change stopping, and
+  clearer decoder-specific playback messages. It also makes the pre-filled
+  Xtream/M3U Connect control reachable with remote Down navigation. A TV-only
+  visual follow-up adds package/item covers from already-loaded catalog artwork,
+  forces Coil requests to decode at their rendered card size, automatically
+  defaults Android low-RAM devices to a no-remote-artwork mode, and exposes a
+  persistent Reduced Visuals override in Settings. Missing/failed artwork keeps
+  the existing branded fallback and does not gate catalog or playback. Opening a
+  Live package now switches to a classic 34/66 browser: a virtualized channel
+  list on the left and the single existing Media3 player on the right. D-pad
+  focus is browsing-only; OK explicitly selects and starts a channel, so moving
+  across other rows leaves the chosen stream playing. Right navigation from a
+  channel targets the Full Screen action, which expands the same player, while
+  Back returns without restarting it. Live viewing checkpoints begin only after a
+  three-second dwell. The activity now applies `LocalView.keepScreenOn` only
+  while the player intends to play and is buffering/ready; pause, stop, end,
+  background, and disposal release it without requiring a wake-lock permission.
+  The startup failure was reproduced on the Android 16 TV emulator. The prior
+  build had the literal string `$env:SUPABASE_URL` compiled into BuildConfig,
+  causing `SupabaseAuthClient` to throw `Invalid server URL` before rendering.
+  The corrected build loads its actual HTTPS Supabase URL from the local build
+  environment; the build now rejects a non-HTTPS/missing value before Gradle.
+  It installed and launched on the TV emulator with a live process and no fatal
+  logcat entries. Native TV changes require no Vercel/API/Supabase deployment.
+  The hosted-config debug APK build passed 111 Gradle tasks;
+  `:tv:testDebugUnitTest` also completed but has no TV unit-test sources.
+  The Home destination is now named Recently Watched and starts with original
+  Live/Movies/Series gateway tiles inspired by the supplied references; Movies
+  and Series use a five-column poster layout. No screenshot assets were copied.
+  Coil now includes its OkHttp network module, fixing the missing remote-image
+  fetcher while retaining exact-size decoding and the low-RAM Reduced Visuals
+  fallback. The updated APK cold-launched on the Android TV emulator, remained
+  alive, and produced no fatal startup or Coil logcat entries.
+  Candidate APK: `apps/android/tv/build/outputs/apk/debug/tv-debug.apk`,
+  A follow-up aligns the dashboard tiles with the website/mobile navy, slate,
+  cream, and gold palette; adds a persistent Arabic/English toggle to the
+  library header and Settings; localizes the primary library, player, series,
+  empty-state, and settings controls; compacts the search field to a localized
+  Search label; and makes the navigation rail fit without clipping Favorites.
+  Saved direct Xtream/M3U providers now restore automatically after process
+  restart and are cleared only by explicit Log out. Visible package cards with
+  no artwork perform bounded one-item cover probes with at most two concurrent
+  provider requests; opening a package still performs its normal full load.
+  A second UI/state follow-up centers the dashboard glyphs and labels, removes
+  its focus zoom, raises/compacts Search, adds an always-visible rail Log out,
+  and exposes favorite actions in Live preview, Series detail, and full-screen
+  playback. Series/episode labels now follow Arabic. Full-screen playback now
+  synchronizes the existing Media3 state as soon as its listener attaches, so
+  an already-ready stream cannot remain visually stuck on Preparing. Recently
+  opened package cards now navigate to their owning Live/Movies/Series section
+  before selecting the category; this fixes category cards that appeared to do
+  nothing from Home. Package cards use centered text and a branded kind-specific
+  fallback when the provider has no usable artwork, while real provider artwork
+  still takes priority.
+  The latest layout normalization moves Log out into the fixed navigation stack so its
+  Arabic/English label cannot be squeezed out by the flexible footer. The three
+  Home gateway cards now have equal width. Package/category cards, Movies,
+  Series, and Favorites use the same five-column 286 dp portrait footprint;
+  package artwork and its branded fallback crop to that geometry. Focus uses a
+  restrained border without card enlargement, preserving stable grid spacing.
+  18,372,267 bytes, SHA-256
+  `2d2554254124c4d0b82dd8a34362cff745b93a570f752a393307b16f1e7f9ff7`.
+  Run physical-TV QA of
+  explicit channel selection, split/fullscreen/Back continuity, cover loading,
+  error-state
+  recovery, cover loading and rapid scrolling in both visual modes, background
+  pause, memory stability, and provider codec variants before committing or
+  calling it a formal release.
 - Content-discovery V2 and live-viewing migrations are applied to hosted
   Supabase. The event-kind constraint accepts `live`, `vod`, and `series`; both
   RLS flags verify true.
@@ -141,22 +237,43 @@ local change as deployed. Never infer hosted state from a successful local build
   downloaded again for byte-for-byte verification against the tested local APK;
   its size and SHA-256 match the values above. The TV APK was not replaced.
 
+## Durable lessons and regression boundaries
+
+- **Provider URLs are untrusted clipboard input.** A copied `get.php` M3U link
+  may include Markdown wrappers or invisible RTL/bidirectional characters. Strip
+  formatting before URI parsing, promote compatible `get.php` URLs to Xtream,
+  and keep the bounded raw-playlist size guard. Cover wrapped-link and invisible
+  character cases with unit tests; never replace this with a provider-specific
+  host allowlist.
+- **A provider failure is not automatically an app failure.** Atlas Live artwork
+  can fail independently of its catalog and streams (the sampled artwork origin
+  returned HTTP 503 while TMDB VOD/Series artwork returned HTTP 200). Retain
+  usable generated fallbacks, log the failing origin, and test catalog, artwork,
+  and playback independently before changing provider normalization.
+- **Unknown category counts are valid.** Lazy provider categories can omit
+  `itemCount`; Live, Movies, and Series must continue priming/loading rows and
+  must not require the user to open a package or search before the remaining rows
+  appear.
+- **TV cache access is strictly off the main thread.** Room reads and writes,
+  including a selected-package cache write, belong on `Dispatchers.IO`. A
+  main-thread cache call previously crashed TV playback navigation; preserve the
+  emulator package-load regression check when touching that path.
+- **Player ownership is explicit.** Starting another item replaces the previous
+  playback; leaving full player intentionally uses the mini-player, and app
+  backgrounding pauses playback. Do not create a second engine or leave a player
+  alive without a visible ownership path.
+- **Codec capability is device and stream-profile specific.** A 4K television
+  does not guarantee support for every provider codec/profile. Keep Media3
+  decoder fallback enabled, report actionable codec/stream errors, and test a
+  lower-quality variant before claiming a decoder issue is fixed.
+- **Release claims require artifact proof.** A successful Gradle build does not
+  update Vercel, Supabase Storage, or a real device. Record the exact commit,
+  object path, byte count, and SHA-256 after downloading the published APK.
+- **Never document secrets.** Provider URLs, account passwords, tokens, and
+  service keys stay out of source, APKs, committed logs, and handoff notes.
+
 ## Known remaining work
 
-- Physical-device M3U clipboard regression (2026-09-12): a downloaded phone APK
-  can reach Eagle/Atlas through the Xtream form but may treat the equivalent
-  `get.php` M3U URL as a raw playlist and hit the 128 MiB safety limit. Emulator
-  entry promotes the URL correctly. Preserve the raw-playlist size guard; make
-  `get.php` promotion tolerate invisible RTL/bidirectional clipboard characters
-  and copied Markdown/link wrappers, with regression tests, before republishing.
-  The local fix now strips Unicode direction/zero-width formatting before URI
-  parsing and extracts a URL copied as a Markdown link. Both regression tests,
-  the shared-network suite, phone unit tests, and debug assembly pass (126
-  Gradle tasks). The candidate APK is 24,450,829 bytes with SHA-256
-  `16bc737f71ec1f04d835be2fff580398e1d35fe89ac48ee7fd8293ab32a9c9e2`;
-  source commit `98fcb2e` is pushed to GitHub `main`, and the public phone APK
-  was replaced and downloaded again for byte-for-byte verification. The TV APK
-  and Supabase database/schema were not changed.
 - Physical phone/TV remote, codec, rotation, low-memory, and long-playback QA.
 - A second standards-compliant raw-M3U/XMLTV provider test.
 - Dedicated continuously running catalog-worker hosting and observation before
@@ -181,8 +298,11 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Documentation authority
 
-1. `PROGRESS.md`: short active handoff and latest verification boundary.
-2. `docs/current-status.md`: detailed current product state.
+1. `PROGRESS.md`: required entry point; current handoff, latest verification
+   boundary, and durable regression lessons. Update it for every meaningful
+   completed change.
+2. `docs/current-status.md`: detailed current product state. Keep it aligned
+   with `PROGRESS.md`; neither document should preserve stale status as current.
 3. `docs/architecture.md` and `docs/data-model-requirements.md`: system contracts.
 4. `docs/runbook.md`, `docs/staging-deployment.md`, and
    `docs/local-development.md`: operations.

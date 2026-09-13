@@ -6,8 +6,14 @@ Branch: `main`
 
 Status: hosted staging prototype; not production-ready or store-published.
 
-This file is the current source of truth. `PROGRESS.md` starts with the same
-current handoff and then preserves an explicitly historical implementation log.
+This file is the detailed current-state source of truth. Start every task with
+`PROGRESS.md`, then read this file, `docs/architecture.md`, the relevant runbook,
+and the repository README/GitHub description when available. `PROGRESS.md` is
+the required concise handoff: it records the latest verification boundary and
+durable lessons from past regressions. Update it, and this document when its
+detail changes, in the same change set before declaring meaningful work complete.
+Old implementation states belong in Git history; only reusable cause/guard/test
+lessons belong in the handoff documents.
 
 ## Hosted staging
 
@@ -73,6 +79,55 @@ current handoff and then preserves an explicitly historical implementation log.
   removed because native Android already owns system UI.
 - The mobile login header keeps its +Nova wordmark adjacent to the logo in both
   RTL and LTR. The reconstructed search icon now has a transparent background.
+- The local TV candidate displays provider artwork on packages, Live rows,
+  title cards, and series details through card-sized Coil decode requests and
+  Coil's OkHttp network fetcher.
+  Android low-RAM devices default to Reduced Visuals, which can also be toggled
+  persistently in Settings; artwork failures retain the existing card fallback
+  and do not block catalog navigation or playback. Live packages use a classic
+  34/66 split with a lazy channel list and the existing single Media3 player.
+  D-pad focus only browses; OK explicitly selects a channel and leaves it playing
+  while focus moves elsewhere. Right from a channel row targets the Full Screen
+  action; expanding and returning reuse the same engine without restarting it.
+  The first library destination is named Recently Watched and uses original
+  Live/Movies/Series gateway tiles inspired by the supplied visual references;
+  Movies and Series now use a five-column poster presentation. No screenshot
+  content or assets were copied.
+  During intended playback and buffering, the activity uses the Compose root
+  view's `keepScreenOn` property; it releases that state on pause, stop, end,
+  background, and disposal. A real startup crash was reproduced on the Android
+  TV emulator: an earlier build had the literal `$env:SUPABASE_URL` in its
+  BuildConfig, causing `Invalid server URL` before rendering. The current build
+  embeds the verified HTTPS staging URL, was installed/launched on the emulator,
+  and left no fatal logcat entry.
+  The latest TV follow-up uses the website/mobile navy/slate/gold palette,
+  exposes a persistent Arabic/English toggle in the library header and Settings,
+  localizes the primary TV browsing/player controls, compacts Search, and sizes
+  the rail so Favorites is not clipped. Securely saved direct Xtream/M3U
+  providers restore automatically after app restart and clear only on explicit
+  Log out. Missing visible package artwork is primed through bounded one-item
+  provider probes with two-request maximum concurrency; a normal package open
+  still performs the full package load.
+  The latest follow-up centers dashboard content without focus zoom, compacts
+  and raises Search, adds visible favorite controls and rail Log out, completes
+  Arabic Series/episode labels, synchronizes an already-ready Media3 player so
+  Preparing cannot remain stale, and routes Recently Opened package cards to
+  their real content section before category selection. Package cards retain
+  remote artwork when available and otherwise render a branded centered
+  kind-specific fallback.
+  Log out is now inside the fixed navigation stack so its label remains visible.
+  The follow-up replaces that generic logout row with a dedicated fixed-height,
+  centered Arabic/English action and places the bundled TV-optimized version of
+  the web/mobile styled gold `N` beside `+Nova` on login and library navigation.
+  Home gateway cards have equal width, while package/category, Movie, Series,
+  and Favorites grids share one five-column 286 dp portrait card geometry with
+  stable border-only focus and matching artwork/fallback crops.
+  The latest 18,377,851-byte local candidate (`SHA-256
+  8d5cfe6ae5142bd13d80bbf622b83962afeb0dff6481cc6ef075c34b707bece0`)
+  passed `:tv:assembleDebug` on 2026-09-13. It was not uploaded or emulator-run
+  in this follow-up and still requires physical-TV branding, logout-label,
+  channel-selection, cover-loading, scrolling, memory, remote-focus, and
+  playback QA.
 
 ## Security boundary
 
