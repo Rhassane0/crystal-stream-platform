@@ -24,6 +24,7 @@ import {
   BootstrapDeviceDto,
   DeviceCredentialsDto,
   MobileSessionDto,
+  MobileSessionLogoutDto,
   RefreshMobileSessionDto,
 } from './devices.dto';
 
@@ -36,6 +37,7 @@ interface SubscriptionRow {
   id: string;
   ends_at: Date;
   max_devices: number;
+  device_switch_count?: number;
   source_type: 'xtream' | 'm3u' | 'direct_url';
 }
 
@@ -84,7 +86,8 @@ export class DevicesService {
     const issued = await this.database.withTransaction(async (client) => {
       await this.ensureProfile(client, userId);
       const subscriptions = await client.query<SubscriptionRow>(
-        `select s.id, s.ends_at, p.max_devices, c.source_type
+        `select s.id, s.ends_at, p.max_devices, s.device_switch_count,
+                c.source_type
            from app_private.subscriptions s
            join app_private.plans p on p.id = s.plan_id
            join app_private.orders o on o.id = s.order_id
@@ -130,15 +133,41 @@ export class DevicesService {
         ],
       );
       const device = deviceResult.rows[0];
+      const transferredAccounts: string[] = [];
       if (device.user_id && device.user_id !== userId) {
-        throw new ConflictException({
-          code: 'DEVICE_OWNED_BY_ANOTHER_ACCOUNT',
-          message: 'This device is already registered to another account',
-        });
+        const previousBindings = await client.query<ActiveBindingRow>(
+          `select sd.id, sd.subscription_id, sd.device_id, s.user_id, sd.activated_at
+             from app_private.subscription_devices sd
+             join app_private.subscriptions s on s.id = sd.subscription_id
+            where sd.device_id = $1 and sd.revoked_at is null
+            for update of sd`,
+          [device.id],
+        );
+        const previousBindingIds = previousBindings.rows.map((row) => row.id);
+        transferredAccounts.push(
+          ...previousBindings.rows.map((row) => row.user_id),
+        );
+        if (previousBindingIds.length > 0) {
+          await client.query(
+            `update app_private.device_sessions
+                set revoked_at = now(), revoke_reason = 'account_switched'
+              where subscription_device_id = any($1::uuid[])
+                and revoked_at is null`,
+            [previousBindingIds],
+          );
+          await client.query(
+            `update app_private.subscription_devices
+                set revoked_at = now(), revoke_reason = 'account_switched'
+              where id = any($1::uuid[])`,
+            [previousBindingIds],
+          );
+        }
       }
-      if (!device.user_id) {
+      if (device.user_id !== userId) {
         await client.query(
-          `update app_private.devices set user_id = $1, claimed_at = coalesce(claimed_at, now()) where id = $2`,
+          `update app_private.devices
+              set user_id = $1, claimed_at = now(), updated_at = now()
+            where id = $2`,
           [userId, device.id],
         );
       }
@@ -206,17 +235,162 @@ export class DevicesService {
               [subscription.id, device.id, userId],
             )
           ).rows[0].id;
-      return this.rotateMobileTokens(
+      return {
+        ...(await this.rotateMobileTokens(
         client,
         bindingId,
         userId,
         device.id,
         subscription,
-      );
+        )),
+        transferredAccounts,
+      };
     });
+    await Promise.all(
+      [...new Set(issued.transferredAccounts)].map((accountId) =>
+        this.playerSessions.revokeDevice(
+          accountId,
+          issued.deviceId,
+          'account_switched',
+        ),
+      ),
+    );
     await this.activateAndQueue(issued);
     await this.performance.record('login', Date.now() - started, 'success');
     return this.mobileSessionResponse(issued);
+  }
+
+  async closeMobileSession(userId: string, input: MobileSessionLogoutDto) {
+    const identifierHash = deriveDeviceIdentity(
+      input.installationId,
+    ).identifierHash;
+    const released = await this.database.withTransaction(async (client) => {
+      const device = await client.query<{ id: string }>(
+        `select id from app_private.devices
+          where identifier_hash = $1 and user_id = $2
+          for update`,
+        [identifierHash, userId],
+      );
+      if (!device.rows[0]) return null;
+      const bindings = await client.query<{ id: string }>(
+        `select sd.id
+           from app_private.subscription_devices sd
+           join app_private.subscriptions s on s.id = sd.subscription_id
+          where sd.device_id = $1 and s.user_id = $2 and sd.revoked_at is null
+          for update of sd`,
+        [device.rows[0].id, userId],
+      );
+      const bindingIds = bindings.rows.map((binding) => binding.id);
+      if (bindingIds.length > 0) {
+        await client.query(
+          `update app_private.device_sessions
+              set revoked_at = now(), revoke_reason = 'customer_logout'
+            where subscription_device_id = any($1::uuid[])
+              and revoked_at is null`,
+          [bindingIds],
+        );
+        await client.query(
+          `update app_private.subscription_devices
+              set revoked_at = now(), revoke_reason = 'customer_logout'
+            where id = any($1::uuid[])`,
+          [bindingIds],
+        );
+      }
+      await client.query(
+        `update app_private.devices
+            set user_id = null, claimed_at = null, updated_at = now()
+          where id = $1`,
+        [device.rows[0].id],
+      );
+      return device.rows[0].id;
+    });
+    if (released) {
+      await this.playerSessions.revokeDevice(
+        userId,
+        released,
+        'customer_logout',
+      );
+    }
+    return { status: 'signed_out' as const };
+  }
+
+  async switchSubscriptionDevice(
+    userId: string,
+    subscriptionId: string,
+    deviceId: string,
+  ) {
+    const result = await this.database.withTransaction(async (client) => {
+      const subscription = await client.query<{
+        device_switch_count: number;
+      }>(
+        `select device_switch_count
+           from app_private.subscriptions
+          where id = $1 and user_id = $2 and status = 'active'
+            and starts_at <= now() and ends_at > now()
+          for update`,
+        [subscriptionId, userId],
+      );
+      if (!subscription.rows[0]) {
+        throw new NotFoundException('Active subscription was not found');
+      }
+      if (subscription.rows[0].device_switch_count >= 5) {
+        throw new ConflictException({
+          code: 'DEVICE_SWITCH_LIMIT_REACHED',
+          message: 'This subscription has used all five device switches',
+          maxSwitches: 5,
+        });
+      }
+      const binding = await client.query<{ id: string }>(
+        `select sd.id
+           from app_private.subscription_devices sd
+           join app_private.subscriptions s on s.id = sd.subscription_id
+          where sd.subscription_id = $1 and sd.device_id = $2
+            and s.user_id = $3 and sd.revoked_at is null
+          for update of sd`,
+        [subscriptionId, deviceId, userId],
+      );
+      if (!binding.rows[0]) {
+        throw new NotFoundException('Active device was not found');
+      }
+      await client.query(
+        `update app_private.device_sessions
+            set revoked_at = now(), revoke_reason = 'customer_device_switch'
+          where subscription_device_id = $1 and revoked_at is null`,
+        [binding.rows[0].id],
+      );
+      await client.query(
+        `update app_private.subscription_devices
+            set revoked_at = now(), revoke_reason = 'customer_device_switch'
+          where id = $1`,
+        [binding.rows[0].id],
+      );
+      await client.query(
+        `update app_private.devices
+            set user_id = null, claimed_at = null, updated_at = now()
+          where id = $1`,
+        [deviceId],
+      );
+      const updated = await client.query<{ device_switch_count: number }>(
+        `update app_private.subscriptions
+            set device_switch_count = device_switch_count + 1,
+                last_device_switch_at = now(), updated_at = now()
+          where id = $1
+          returning device_switch_count`,
+        [subscriptionId],
+      );
+      return updated.rows[0].device_switch_count;
+    });
+    await this.playerSessions.revokeDevice(
+      userId,
+      deviceId,
+      'customer_device_switch',
+    );
+    return {
+      status: 'device_released' as const,
+      deviceId,
+      switchCount: result,
+      switchesRemaining: 5 - result,
+    };
   }
 
   async refreshMobileSession(userId: string, input: RefreshMobileSessionDto) {
@@ -337,7 +511,8 @@ export class DevicesService {
       await this.ensureProfile(client, userId);
       const device = await this.lockDevice(client, input);
       const subscriptions = await client.query<SubscriptionRow>(
-        `select s.id, s.ends_at, p.max_devices, c.source_type
+        `select s.id, s.ends_at, p.max_devices, s.device_switch_count,
+                c.source_type
            from app_private.subscriptions s
            join app_private.plans p on p.id = s.plan_id
            join app_private.orders o on o.id = s.order_id
@@ -404,6 +579,16 @@ export class DevicesService {
           index,
       );
       const revokedBindingIds = bindingsToRevoke.map((binding) => binding.id);
+      if (
+        overflowCount > 0 &&
+        (subscription.device_switch_count ?? 0) >= 5
+      ) {
+        throw new ConflictException({
+          code: 'DEVICE_SWITCH_LIMIT_REACHED',
+          message: 'This subscription has used all five device switches',
+          maxSwitches: 5,
+        });
+      }
       if (revokedBindingIds.length > 0) {
         await client.query(
           `update app_private.device_sessions
@@ -417,6 +602,15 @@ export class DevicesService {
               set revoked_at = now(), revoke_reason = 'device_replaced'
             where id = any($1::uuid[])`,
           [revokedBindingIds],
+        );
+      }
+      if (overflowCount > 0) {
+        await client.query(
+          `update app_private.subscriptions
+              set device_switch_count = device_switch_count + 1,
+                  last_device_switch_at = now(), updated_at = now()
+            where id = $1`,
+          [subscription.id],
         );
       }
 

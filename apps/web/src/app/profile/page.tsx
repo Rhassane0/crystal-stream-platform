@@ -40,6 +40,8 @@ type Dashboard = {
     plan_name_ar: string;
     plan_name_en: string;
     max_devices: number;
+    device_switch_count: number;
+    last_device_switch_at: string | null;
     devices?: Array<{
       id: string;
       name: string;
@@ -83,6 +85,9 @@ export default function DashboardPage() {
   >("loading");
   const [message, setMessage] = useState("Loading your account…");
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [switchingDeviceId, setSwitchingDeviceId] = useState<string | null>(
+    null,
+  );
   const isArabic = language === "ar";
   const locale = isArabic ? "ar-MA" : "en";
   const nameFor = (ar: string, en: string) => (isArabic ? ar : en);
@@ -262,6 +267,62 @@ export default function DashboardPage() {
     }
   }
 
+  async function switchDevice(subscriptionId: string, deviceId: string) {
+    if (switchingDeviceId) return;
+    setSwitchingDeviceId(deviceId);
+    setMessage("");
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data } = await supabase.auth.getSession();
+      if (!data.session)
+        throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in first.");
+      const response = await fetch(
+        `${apiBaseUrl}/v1/me/subscriptions/${subscriptionId}/devices/${deviceId}/switch`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+        },
+      );
+      const result = (await response.json().catch(() => null)) as {
+        switchCount?: number;
+        switchesRemaining?: number;
+        message?: string;
+      } | null;
+      if (!response.ok) throw new Error(result?.message ?? "Unable to switch device");
+      setDashboard((current) =>
+        current
+          ? {
+              ...current,
+              subscriptions: current.subscriptions.map((subscription) =>
+                subscription.id === subscriptionId
+                  ? {
+                      ...subscription,
+                      devices: (subscription.devices ?? []).filter(
+                        (device) => device.id !== deviceId,
+                      ),
+                      device_switch_count:
+                        result?.switchCount ?? subscription.device_switch_count,
+                      last_device_switch_at: new Date().toISOString(),
+                    }
+                  : subscription,
+              ),
+            }
+          : current,
+      );
+      setMessage(
+        isArabic
+          ? `تم تحرير الجهاز. بقيت ${result?.switchesRemaining ?? 0} عمليات تبديل.`
+          : `Device released. ${result?.switchesRemaining ?? 0} switches remain.`,
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unable to switch device",
+      );
+    } finally {
+      setSwitchingDeviceId(null);
+    }
+  }
+
   const profileName =
     dashboard?.profile.display_name ||
     (isArabic ? "حساب +Nova" : "+Nova account");
@@ -421,14 +482,38 @@ export default function DashboardPage() {
                           {isArabic ? "الأجهزة المفعّلة" : "Active devices"}:{" "}
                           {devices.length} / {subscription.max_devices}
                         </p>
+                        <p className="device-switch-allowance">
+                          {isArabic ? "عمليات تبديل الجهاز المتبقية" : "Device switches remaining"}:{" "}
+                          {Math.max(0, 5 - subscription.device_switch_count)} / 5
+                        </p>
                         {devices.length > 0 && (
                           <ul className="dashboard-device-list">
                             {devices.map((device) => (
                               <li key={device.id}>
-                                <strong>{device.name}</strong>
-                                <span>
-                                  {device.platform.replaceAll("_", " ")}
-                                </span>
+                                <div>
+                                  <strong>{device.name}</strong>
+                                  <span>
+                                    {device.platform.replaceAll("_", " ")}
+                                  </span>
+                                </div>
+                                <button
+                                  className="device-switch-button"
+                                  disabled={
+                                    switchingDeviceId === device.id ||
+                                    subscription.device_switch_count >= 5
+                                  }
+                                  onClick={() =>
+                                    void switchDevice(subscription.id, device.id)
+                                  }
+                                >
+                                  {switchingDeviceId === device.id
+                                    ? isArabic
+                                      ? "جارٍ التبديل…"
+                                      : "Switching…"
+                                    : isArabic
+                                      ? "تبديل الجهاز"
+                                      : "Switch device"}
+                                </button>
                               </li>
                             ))}
                           </ul>

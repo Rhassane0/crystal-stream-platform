@@ -57,6 +57,7 @@ import com.example.mediaplayer.device.DeviceIdentity
 import com.example.mediaplayer.device.DeviceIdentityProvider
 import com.mediaplayer.core.model.DeviceBootstrapRequest
 import com.mediaplayer.core.model.MobileSessionRequest
+import com.mediaplayer.core.model.MobileSessionLogoutRequest
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogEpisode
@@ -958,7 +959,7 @@ class MainActivity : ComponentActivity() {
 
     @JavascriptInterface
     fun signOut() {
-      mainHandler.post { signOutDevice() }
+      mainHandler.post { signOutCustomer() }
     }
 
     @JavascriptInterface
@@ -2090,7 +2091,7 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun signOutCustomer(virtualMac: String, deviceKey: String) {
+  private fun signOutCustomer() {
     sessionGeneration.incrementAndGet()
     playerSessionToken = null
     catalogItems = emptyMap()
@@ -2101,7 +2102,15 @@ class MainActivity : ComponentActivity() {
     networkExecutor.execute {
       val stored = activeAuthSession()
       try {
-        if (stored != null) auth.signOut(stored.accessToken)
+        if (stored != null) {
+          runCatching {
+            api.closeMobileSession(
+              MobileSessionLogoutRequest(deviceIdentity.installationId),
+              stored.accessToken,
+            )
+          }
+          auth.signOut(stored.accessToken)
+        }
       } catch (_: Exception) {
         // Local sign-out still completes if the network or auth provider is unavailable.
       } finally {

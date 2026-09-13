@@ -3,6 +3,8 @@ import {
   Controller,
   HttpException,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
@@ -17,6 +19,7 @@ import {
   BootstrapDeviceDto,
   DeviceCredentialsDto,
   MobileSessionDto,
+  MobileSessionLogoutDto,
   RefreshMobileSessionDto,
 } from './devices.dto';
 import { DevicesService } from './devices.service';
@@ -86,6 +89,32 @@ export class DevicesController {
     return this.devices.refreshMobileSession(
       request.authenticatedUser!.id,
       input,
+    );
+  }
+
+  @Post('mobile/session/logout')
+  @UseGuards(CustomerAuthGuard)
+  closeMobileSession(
+    @Req() request: AuthenticatedRequest,
+    @Body() input: MobileSessionLogoutDto,
+  ) {
+    return this.devices.closeMobileSession(
+      request.authenticatedUser!.id,
+      input,
+    );
+  }
+
+  @Post('me/subscriptions/:subscriptionId/devices/:deviceId/switch')
+  @UseGuards(CustomerAuthGuard)
+  switchSubscriptionDevice(
+    @Req() request: AuthenticatedRequest,
+    @Param('subscriptionId', ParseUUIDPipe) subscriptionId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+  ) {
+    return this.devices.switchSubscriptionDevice(
+      request.authenticatedUser!.id,
+      subscriptionId,
+      deviceId,
     );
   }
 }

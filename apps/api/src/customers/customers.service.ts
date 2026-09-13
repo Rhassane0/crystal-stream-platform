@@ -14,6 +14,8 @@ export interface SubscriptionRow {
   plan_name_ar: string;
   plan_name_en: string;
   max_devices: number;
+  device_switch_count: number;
+  last_device_switch_at: Date | null;
 }
 
 export interface SubscriptionDeviceRow {
@@ -58,7 +60,8 @@ export class CustomersService {
                 end as status,
                 s.starts_at, s.ends_at,
                 p.name_ar as plan_name_ar, p.name_en as plan_name_en,
-                p.max_devices
+                p.max_devices, s.device_switch_count,
+                s.last_device_switch_at
            from app_private.subscriptions s
            join app_private.plans p on p.id = s.plan_id
           where s.user_id = $1

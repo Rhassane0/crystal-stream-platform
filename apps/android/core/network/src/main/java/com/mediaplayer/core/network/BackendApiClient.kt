@@ -7,6 +7,8 @@ import com.mediaplayer.core.model.DeviceBootstrapResult
 import com.mediaplayer.core.model.DeviceSessionRequest
 import com.mediaplayer.core.model.DeviceSessionResult
 import com.mediaplayer.core.model.MobileSessionRequest
+import com.mediaplayer.core.model.MobileSessionLogoutRequest
+import com.mediaplayer.core.model.MobileSessionLogoutResult
 import com.mediaplayer.core.model.MobileSessionRefreshRequest
 import com.mediaplayer.core.model.MobileSessionResult
 import com.mediaplayer.core.model.CatalogSnapshot
@@ -95,6 +97,9 @@ class BackendApiClient(
 
   fun refreshMobileSession(request: MobileSessionRefreshRequest, customerAccessToken: String): MobileSessionResult =
     postJson("/v1/mobile/session/refresh", MobileSessionRefreshRequest.serializer(), request, MobileSessionResult.serializer(), customerAccessToken)
+
+  fun closeMobileSession(request: MobileSessionLogoutRequest, customerAccessToken: String): MobileSessionLogoutResult =
+    postJson("/v1/mobile/session/logout", MobileSessionLogoutRequest.serializer(), request, MobileSessionLogoutResult.serializer(), customerAccessToken)
 
   fun getCatalog(
     playerSessionToken: String,

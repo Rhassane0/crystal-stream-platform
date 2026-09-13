@@ -300,6 +300,101 @@ describe('DevicesService', () => {
     });
   });
 
+  it('releases a mobile installation on logout so another account can claim it', async () => {
+    const installationId = 'ott-mobile-shared-installation';
+    const first = await service.openMobileSession(userId, {
+      installationId,
+      platform: 'android',
+      name: 'Shared phone',
+    });
+
+    await expect(
+      service.closeMobileSession(userId, { installationId }),
+    ).resolves.toEqual({ status: 'signed_out' });
+
+    const released = await database.query<{
+      user_id: string | null;
+      active_bindings: number;
+    }>(
+      `select d.user_id,
+              count(sd.id) filter (where sd.revoked_at is null)::integer as active_bindings
+         from app_private.devices d
+         left join app_private.subscription_devices sd on sd.device_id = d.id
+        where d.id = $1
+        group by d.id`,
+      [first.deviceId],
+    );
+    expect(released.rows[0]).toEqual({
+      user_id: null,
+      active_bindings: 0,
+    });
+  });
+
+  it('transfers a stale installation owner during authenticated account login', async () => {
+    const installationId = 'ott-mobile-stale-owner-installation';
+    const first = await service.openMobileSession(userId, {
+      installationId,
+      platform: 'android',
+      name: 'Previously owned phone',
+    });
+    const previousOwner = '10000000-0000-4000-8000-000000000099';
+    await database.query(
+      `insert into auth.users (id, email) values ($1, 'previous@example.invalid')`,
+      [previousOwner],
+    );
+    await database.query(
+      `insert into app_private.profiles (id) values ($1)`,
+      [previousOwner],
+    );
+    await database.query(
+      `update app_private.devices set user_id = $1 where id = $2`,
+      [previousOwner, first.deviceId],
+    );
+
+    await expect(
+      service.openMobileSession(userId, {
+        installationId,
+        platform: 'android',
+        name: 'New account on phone',
+      }),
+    ).resolves.toMatchObject({ status: 'active', deviceId: first.deviceId });
+  });
+
+  it('limits customer-requested hardware switches to five per subscription', async () => {
+    for (let switchNumber = 0; switchNumber < 5; switchNumber += 1) {
+      const session = await service.openMobileSession(userId, {
+        installationId: `ott-switch-installation-${switchNumber}`,
+        platform: 'android',
+        name: `Switch phone ${switchNumber}`,
+      });
+      const switched = await service.switchSubscriptionDevice(
+        userId,
+        session.subscriptionId,
+        session.deviceId,
+      );
+      expect(switched.switchCount).toBe(switchNumber + 1);
+      expect(switched.switchesRemaining).toBe(4 - switchNumber);
+    }
+
+    const sixth = await service.openMobileSession(userId, {
+      installationId: 'ott-switch-installation-sixth',
+      platform: 'android',
+      name: 'Sixth switch phone',
+    });
+    await expect(
+      service.switchSubscriptionDevice(
+        userId,
+        sixth.subscriptionId,
+        sixth.deviceId,
+      ),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DEVICE_SWITCH_LIMIT_REACHED',
+      }),
+      status: 409,
+    });
+  });
+
   it('reports an expired subscription before evaluating device capacity', async () => {
     await database.query(
       `update app_private.subscriptions

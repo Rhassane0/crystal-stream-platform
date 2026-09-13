@@ -207,6 +207,16 @@ data class MobileSessionRefreshRequest(
 )
 
 @Serializable
+data class MobileSessionLogoutRequest(
+  val installationId: String,
+)
+
+@Serializable
+data class MobileSessionLogoutResult(
+  val status: String,
+)
+
+@Serializable
 data class MobileSessionResult(
   val status: String,
   val accessToken: String,

@@ -61,3 +61,9 @@ export class RefreshMobileSessionDto {
   @Length(8, 256)
   installationId!: string;
 }
+
+export class MobileSessionLogoutDto {
+  @IsString()
+  @Length(8, 256)
+  installationId!: string;
+}
