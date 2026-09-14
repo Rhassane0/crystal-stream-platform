@@ -255,7 +255,7 @@ export default function DownloadsPage() {
           <a
             className="downloads-button"
             download
-            href={`${androidDownloadBaseUrl}/crystal-stream-mobile-debug.apk`}
+            href={`${androidDownloadBaseUrl}/mobile-debug.apk`}
           >
             <div className="downloads-button-inner">
               <div className="downloads-button-icon">
@@ -356,7 +356,7 @@ export default function DownloadsPage() {
           <a
             className="downloads-button"
             download
-            href={`${androidDownloadBaseUrl}/crystal-stream-tv-debug.apk`}
+            href={`${androidDownloadBaseUrl}/tv-debug.apk`}
           >
             <div className="downloads-button-inner">
               <div className="downloads-button-icon">
