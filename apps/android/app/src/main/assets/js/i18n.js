@@ -13,6 +13,10 @@ const I18N = (function () {
       const value = el.dataset[lang];
       if (value != null) el.textContent = value;
     });
+    document.querySelectorAll('[data-ar-ph]').forEach((el) => {
+      const value = lang === 'ar' ? el.dataset.arPh : el.dataset.enPh;
+      if (value != null) el.placeholder = value;
+    });
     document.querySelectorAll('.lang-toggle [data-lang]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === lang);
     });

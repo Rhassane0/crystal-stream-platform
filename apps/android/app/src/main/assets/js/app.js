@@ -64,6 +64,18 @@
     $('#detail-back').addEventListener('click', () => View.goSection('series'));
   }
 
+  function wireSectionSearch() {
+    ['live', 'movies', 'series'].forEach((section) => {
+      const input = $('#' + section + '-search');
+      if (!input) return;
+      let debounce = null;
+      input.addEventListener('input', () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => View.handleSectionSearch(section, input.value), 300);
+      });
+    });
+  }
+
   /* -------------------------- settings -------------------------- */
 
   function wireSettings() {
@@ -106,6 +118,24 @@
     });
   }
 
+  /* -------------------------- header search -------------------------- */
+
+  function wireHeaderSearch() {
+    const panel = $('#search-panel');
+    const input = $('#header-search-input');
+    let debounce = null;
+    $('#header-search-btn').addEventListener('click', () => {
+      panel.classList.add('open');
+      input.focus();
+      View.renderGlobalSearch(input.value);
+    });
+    $('#search-close').addEventListener('click', () => panel.classList.remove('open'));
+    input.addEventListener('input', () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => View.renderGlobalSearch(input.value), 150);
+    });
+  }
+
   /* -------------------------- Bridge subscriptions -------------------------- */
 
   function wireBridge() {
@@ -128,6 +158,8 @@
     Bridge.on('favorites', () => {
       if (View.currentSection === 'favorites') View.renderFavorites();
     });
+
+    Bridge.on('searchResult', (result) => View.renderSearchResults(result));
 
     Bridge.on('progress', () => {
       if (View.currentSection === 'home') View.renderHome();
@@ -159,8 +191,10 @@
     I18N.apply();
     wireLogin();
     wireNav();
+    wireSectionSearch();
     wireSettings();
     wireNotifications();
+    wireHeaderSearch();
     wireBridge();
     View.wireScrollPaging();
 

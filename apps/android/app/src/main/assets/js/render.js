@@ -129,8 +129,10 @@ const View = (function () {
     const el = document.createElement('div');
     el.className = 'card card-channel';
     el.setAttribute('role', 'button'); el.tabIndex = 0;
+    const quality = qualityFor(item.title);
     el.innerHTML = `
       <div class="art art-${tintFor(item.id)}">
+        <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality}</span>
         <span class="art-live-pill"><span class="dot"></span><span>${I18N.t('مباشر', 'Live')}</span></span>
       </div>
       <div class="card-body">
@@ -172,25 +174,53 @@ const View = (function () {
 
   /* ---------------------------- sections ---------------------------- */
 
+  let heroPool = [];
+  let heroIndex = 0;
+  let heroTimer = null;
+
+  function paintHero(item) {
+    $('#home-hero-title').textContent = item.title;
+    $('#home-hero-meta').textContent = [item.year, categoryName(item.kind, item.categoryId)].filter(Boolean).join(' · ');
+    const quality = qualityFor(item.title);
+    $('#home-hero-kicker').textContent = quality === '4K' ? `4K · ${I18N.t('مختارات لك', 'Picked for you')}` : I18N.t('مختارات لك', 'Picked for you');
+    const heroArt = $('#home-hero-art');
+    heroArt.className = 'hero-art art-' + tintFor(item.id);
+    heroArt.innerHTML = '';
+    heroArt.appendChild(artNode(item));
+    $('#home-hero-play').onclick = () => { if (item.kind === 'series') openSeriesDetail(item.id); else Bridge.play(item.id, item.kind); };
+    $('#home-hero-title').onclick = () => { if (item.kind === 'series') openSeriesDetail(item.id); };
+    const addBtn = $('#home-hero-add');
+    const key = Bridge.itemKey(item.kind, item.id);
+    addBtn.classList.toggle('active', Bridge.state.favoriteIds.has(key));
+    addBtn.onclick = () => { Bridge.toggleFavorite(item.id, item.kind); addBtn.classList.toggle('active', Bridge.state.favoriteIds.has(key)); };
+    $$('.hero-dots span', $('#home-hero')).forEach((dot, i) => dot.classList.toggle('active', i === heroIndex));
+  }
+
+  function advanceHero() {
+    if (!heroPool.length) return;
+    heroIndex = (heroIndex + 1) % heroPool.length;
+    paintHero(heroPool[heroIndex]);
+  }
+
   function renderHome() {
     if (!Bridge.state.catalog) return;
     const rails = Bridge.state.catalog.rails;
     const featuredPool = rails ? [].concat(rails.trending || [], rails.latest || [], rails.recommended || [])
       : Bridge.itemsFor('vod').concat(Bridge.itemsFor('series'));
-    const featured = featuredPool.find((it) => it.logoUrl && it.description) || featuredPool[0];
+    heroPool = featuredPool.filter((it) => it.logoUrl).slice(0, 5);
+    if (!heroPool.length) heroPool = featuredPool.slice(0, 1);
 
-    if (featured) {
-      $('#home-hero-title').textContent = featured.title;
-      $('#home-hero-meta').textContent = featured.year || categoryName(featured.kind, featured.categoryId) || '';
-      const heroArt = $('#home-hero-art');
-      heroArt.className = 'hero-art art-' + tintFor(featured.id);
-      heroArt.innerHTML = '';
-      heroArt.appendChild(artNode(featured));
+    if (heroPool.length) {
+      heroIndex = Math.min(heroIndex, heroPool.length - 1);
+      const dots = $('#home-hero-dots');
+      dots.innerHTML = heroPool.length > 1 ? heroPool.map(() => '<span></span>').join('') : '';
+      paintHero(heroPool[heroIndex]);
       $('#home-hero').hidden = false;
-      $('#home-hero-play').onclick = () => { if (featured.kind === 'series') openSeriesDetail(featured.id); else Bridge.play(featured.id, featured.kind); };
-      $('#home-hero-title').onclick = () => { if (featured.kind === 'series') openSeriesDetail(featured.id); };
+      clearInterval(heroTimer);
+      if (heroPool.length > 1) heroTimer = setInterval(advanceHero, 7000);
     } else {
       $('#home-hero').hidden = true;
+      clearInterval(heroTimer);
     }
 
     // Continue watching: progress-map keys intersected with known items — no backend rail for this exists.
@@ -223,32 +253,115 @@ const View = (function () {
     items.forEach((item) => track.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
   }
 
-  function renderSection(section) {
-    const kind = CATALOG_KIND[section];
-    renderChipbar($('#' + section + '-chipbar'), section);
+  function updateIndexStats(section, kind) {
+    const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : []).filter((c) => c.kind === kind);
+    const loaded = Bridge.itemsFor(kind).length;
+    const total = cats.reduce((sum, c) => sum + (c.itemCount || 0), 0) || loaded;
+    const totalEl = $('#' + section + '-stat-total'); if (totalEl) totalEl.textContent = total;
+    const catEl = $('#' + section + '-stat-categories'); if (catEl) catEl.textContent = cats.length;
+    const loadedEl = $('#' + section + '-stat-loaded'); if (loadedEl) loadedEl.textContent = loaded;
+  }
+
+  function renderFilteredGrid(section, kind) {
     const items = Bridge.itemsFor(kind, filters[section]);
     const grid = $('#' + section + '-grid');
     grid.innerHTML = '';
     if (!items.length) {
-      if (Bridge.isCategoryLoading(kind, filters[section])) {
-        grid.innerHTML = `<div class="empty">${I18N.t('جارٍ التحميل…', 'Loading…')}</div>`;
-      } else {
-        grid.innerHTML = `<div class="empty">${I18N.t('لا توجد عناصر في هذه الفئة بعد.', 'Nothing in this category yet.')}</div>`;
-      }
+      grid.innerHTML = Bridge.isCategoryLoading(kind, filters[section])
+        ? `<div class="empty">${I18N.t('جارٍ التحميل…', 'Loading…')}</div>`
+        : `<div class="empty">${I18N.t('لا توجد عناصر في هذه الفئة بعد.', 'Nothing in this category yet.')}</div>`;
     } else {
       items.forEach((item) => grid.appendChild(kind === 'live' ? channelCard(item) : posterCard(item)));
     }
-    const countEl = $('#' + section + '-count');
-    if (countEl) {
-      const cat = Bridge.state.catalog && Bridge.state.catalog.categories.find((c) => c.id === filters[section] && c.kind === kind);
-      countEl.textContent = cat && cat.itemCount != null ? cat.itemCount : items.length;
+  }
+
+  // Default landing view for Live/Movies/Series: one horizontally-scrolling
+  // rail per category (like the reference "index" layout), each with its own
+  // "See all" that focuses the single filtered grid for that one category.
+  function renderCategoryRails(section, kind) {
+    const container = $('#' + section + '-rails');
+    container.innerHTML = '';
+    const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : [])
+      .filter((c) => c.kind === kind && (c.itemCount == null || c.itemCount > 0))
+      .slice(0, 12);
+    if (!cats.length) {
+      container.innerHTML = `<div class="empty">${I18N.t('لا توجد فئات بعد.', 'No categories yet.')}</div>`;
+      return;
+    }
+    cats.forEach((cat) => {
+      if (Bridge.itemsFor(kind, cat.id).length === 0) Bridge.loadCatalogPage(kind, cat.id, 0);
+      const rail = document.createElement('div');
+      rail.className = 'rail';
+      const head = document.createElement('div');
+      head.className = 'rail-head';
+      const h2 = document.createElement('h2');
+      h2.textContent = cat.itemCount != null ? `${cat.name} · ${cat.itemCount}` : cat.name;
+      const seeAll = document.createElement('button');
+      seeAll.className = 'see-all';
+      seeAll.textContent = I18N.t('عرض الكل', 'See all');
+      seeAll.addEventListener('click', () => { filters[section] = cat.id; renderSection(section); });
+      head.appendChild(h2); head.appendChild(seeAll);
+      const track = document.createElement('div');
+      track.className = 'rail-track';
+      const items = Bridge.itemsFor(kind, cat.id).slice(0, 10);
+      if (!items.length) {
+        track.innerHTML = `<div class="empty">${I18N.t('جارٍ التحميل…', 'Loading…')}</div>`;
+      } else {
+        items.forEach((item) => track.appendChild(kind === 'live' ? channelCard(item) : posterCard(item)));
+      }
+      rail.appendChild(head); rail.appendChild(track);
+      container.appendChild(rail);
+    });
+  }
+
+  function renderSection(section) {
+    const kind = CATALOG_KIND[section];
+    renderChipbar($('#' + section + '-chipbar'), section);
+    updateIndexStats(section, kind);
+    const railsEl = $('#' + section + '-rails');
+    const gridEl = $('#' + section + '-grid');
+    if (filters[section] == null) {
+      railsEl.hidden = false; gridEl.hidden = true;
+      renderCategoryRails(section, kind);
+    } else {
+      railsEl.hidden = true; gridEl.hidden = false;
+      renderFilteredGrid(section, kind);
     }
   }
 
   function maybeLoadMore(section) {
+    if (filters[section] == null) return; // rails mode paginates per-category lazily instead
     const kind = CATALOG_KIND[section];
     if (!Bridge.categoryHasMore(kind, filters[section])) return;
     Bridge.loadCatalogPage(kind, filters[section], Bridge.itemsFor(kind, filters[section]).length);
+  }
+
+  /* ---------------------------- per-section search ---------------------------- */
+
+  let activeSearchSection = null;
+
+  function handleSectionSearch(section, query) {
+    const kind = CATALOG_KIND[section];
+    if (!query.trim()) {
+      activeSearchSection = null;
+      renderSection(section);
+      return;
+    }
+    activeSearchSection = section;
+    $('#' + section + '-rails').hidden = true;
+    $('#' + section + '-grid').hidden = false;
+    $('#' + section + '-grid').innerHTML = `<div class="empty">${I18N.t('جارٍ البحث…', 'Searching…')}</div>`;
+    Bridge.searchCatalog(kind, query);
+  }
+
+  function renderSearchResults(result) {
+    if (!activeSearchSection) return;
+    const kind = CATALOG_KIND[activeSearchSection];
+    const grid = $('#' + activeSearchSection + '-grid');
+    grid.innerHTML = '';
+    const items = result ? result.items : [];
+    if (!items.length) { grid.innerHTML = `<div class="empty">${I18N.t('لا توجد نتائج.', 'No results.')}</div>`; return; }
+    items.forEach((item) => grid.appendChild(kind === 'live' ? channelCard(item) : posterCard(item)));
   }
 
   /* ---------------------------- series detail ---------------------------- */
@@ -325,6 +438,25 @@ const View = (function () {
     });
   }
 
+  /* ---------------------------- global search ---------------------------- */
+
+  // Instant, client-side search over everything already loaded — no network
+  // round-trip, so it stays responsive while typing. The per-section index
+  // screens (Live/Movies/Series) additionally offer a real server-side
+  // search scoped to that one kind via Bridge.searchCatalog.
+  function renderGlobalSearch(query) {
+    const grid = $('#search-results');
+    const q = query.trim();
+    if (!q) {
+      grid.innerHTML = `<div class="empty">${I18N.t('اكتب للبحث في أفلامك ومسلسلاتك وقنواتك.', 'Type to search your movies, series and channels.')}</div>`;
+      return;
+    }
+    const needle = q.toLowerCase();
+    const items = Bridge.allItems().filter((it) => (it.title || '').toLowerCase().includes(needle)).slice(0, 60);
+    grid.innerHTML = items.length ? '' : `<div class="empty">${I18N.t('لا توجد نتائج.', 'No results.')}</div>`;
+    items.forEach((item) => grid.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
+  }
+
   /* ---------------------------- shortcut views ---------------------------- */
 
   function renderFavorites() {
@@ -382,6 +514,9 @@ const View = (function () {
     renderSettings,
     renderFavorites,
     renderRecent,
+    renderGlobalSearch,
+    handleSectionSearch,
+    renderSearchResults,
     openSeriesDetail,
     wireScrollPaging,
     get currentSection() { return currentSection; },
