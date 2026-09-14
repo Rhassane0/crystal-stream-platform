@@ -70,6 +70,7 @@
   function wirePackages() {
     $$('[data-open-packages]').forEach((btn) => btn.addEventListener('click', () => View.openPackages(btn.dataset.openPackages)));
     $('#packages-back').addEventListener('click', () => View.goSection(View.packagesSection));
+    $('#browse-back').addEventListener('click', () => View.goSection(View.browseTab));
     $$('[data-pk-sort]').forEach((btn) => btn.addEventListener('click', () => View.setPackageSort(btn.dataset.pkSort)));
     $('#packages-more').addEventListener('click', () => View.showMorePackages());
     let debounce = null;
@@ -163,6 +164,7 @@
         View.renderHome();
         if (['live', 'movies', 'series'].includes(View.currentSection)) View.renderSection(View.currentSection);
         if (View.currentSection === 'packages') View.renderPackages();
+        if (View.currentSection === 'browse') View.renderBrowse();
       }
     });
 
@@ -171,8 +173,12 @@
       $('#ep-list').innerHTML = `<div class="empty">${I18N.t('تعذّر تحميل الحلقات.', 'Could not load episodes.')}</div>`;
     });
 
+    let favoritesRefresh = null;
     Bridge.on('favorites', () => {
       if (View.currentSection === 'favorites') View.renderFavorites();
+      // Home has a Favorites rail; refresh it after the tap settles.
+      clearTimeout(favoritesRefresh);
+      favoritesRefresh = setTimeout(() => { if (View.currentSection === 'home') View.renderHome(); }, 600);
     });
 
     Bridge.on('searchResult', (result) => View.renderSearchResults(result));

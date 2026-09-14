@@ -101,7 +101,7 @@ const View = (function () {
   function posterCard(item, opts) {
     opts = opts || {};
     const el = document.createElement('div');
-    el.className = 'card card-poster';
+    el.className = 'card card-poster' + (item.kind === 'live' ? ' card-poster-live' : '');
     el.setAttribute('role', 'button'); el.tabIndex = 0;
     const progressEntry = Bridge.state.playbackProgress[item.id];
     const progress = opts.progress != null ? opts.progress
@@ -109,8 +109,9 @@ const View = (function () {
     const quality = qualityFor(item.title);
     el.innerHTML = `
       <div class="art art-${tintFor(item.id)}">
-        <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality}</span>
+        <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality === '4K' ? '4K/UHD' : quality}</span>
         ${item.year ? `<span class="art-year">${escapeHtml(item.year)}</span>` : ''}
+        ${item.kind === 'live' ? `<span class="art-live-pill"><span class="dot"></span><span>${I18N.t('مباشر', 'Live')}</span></span>` : ''}
         ${progress ? `<div class="card-progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : ''}
       </div>
       <div class="card-body">
@@ -133,7 +134,7 @@ const View = (function () {
     const quality = qualityFor(item.title);
     el.innerHTML = `
       <div class="art art-${tintFor(item.id)}">
-        <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality}</span>
+        <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality === '4K' ? '4K/UHD' : quality}</span>
         <span class="art-live-pill"><span class="dot"></span><span>${I18N.t('مباشر', 'Live')}</span></span>
       </div>
       <div class="card-body">
@@ -211,15 +212,77 @@ const View = (function () {
     paintHero(heroPool[heroIndex]);
   }
 
+  /* ---------------------------- home rails ---------------------------- */
+
+  // Raw (un-prettified) category name, used only for keyword matching.
+  function categoryRaw(kind, categoryId) {
+    if (!Bridge.state.catalog || !categoryId) return '';
+    const cat = Bridge.state.catalog.categories.find((c) => c.id === categoryId && c.kind === kind);
+    return cat ? cat.name : '';
+  }
+
+  const SPORT_RE = /sport|bein|ssc|football|soccer|league|liga|uefa|f1|nba|ufc|wwe|match|رياض|كرة|دوري/i;
+  const KIDS_RE = /kids?|cartoon|anime|animation|disney|nick|junior|baby|toon|أطفال|اطفال|كرتون|انمي|أنمي|أنيميشن/i;
+  const matches = (re, item) => re.test(item.title || '') || re.test(categoryRaw(item.kind, item.categoryId));
+  const uniq = (items) => {
+    const seen = new Set();
+    return items.filter((it) => {
+      if (!it) return false;
+      const k = Bridge.itemKey(it.kind, it.id);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
+  // One rail: <div class="rail"><div class="rail-head">…</div><div class="rail-track">…</div></div>
+  // `icon` is an emoji string, or { badge: '4K' } for the gold text badge.
+  // All-live lists use the landscape channel card; anything mixed uses posters
+  // for every item so one rail never mixes two card heights.
+  function cardFactory(items) {
+    const allLive = items.length > 0 && items.every((i) => i.kind === 'live');
+    return (item) => (allLive ? channelCard(item) : posterCard(item));
+  }
+
+  function buildRail(spec) {
+    const items = uniq(spec.items || []);
+    if (!items.length) return null;
+    const rail = document.createElement('div');
+    rail.className = 'rail';
+    const iconHtml = spec.icon && spec.icon.badge
+      ? `<span class="rail-badge">${escapeHtml(spec.icon.badge)}</span>`
+      : `<span class="rail-emoji">${spec.icon || ''}</span>`;
+    rail.innerHTML = `
+      <div class="rail-head">
+        <div class="rail-title">${iconHtml}<div class="rail-title-copy"><h2>${escapeHtml(I18N.t(spec.ar, spec.en))}</h2>${spec.sub ? `<span class="rail-count">${escapeHtml(spec.sub)}</span>` : ''}</div></div>
+        ${spec.seeAll !== false ? `<button class="see-all"><span>${I18N.t('عرض الكل', 'See all')}</span><svg class="icon icon-flip-ltr"><use href="#i-chevron-left"/></svg></button>` : ''}
+      </div>
+      <div class="rail-track"></div>`;
+    const track = rail.querySelector('.rail-track');
+    const card = cardFactory(items);
+    items.slice(0, spec.limit || 12).forEach((item) => track.appendChild(card(item)));
+    const seeAll = rail.querySelector('.see-all');
+    if (seeAll) {
+      seeAll.addEventListener('click', () => openBrowse({
+        ar: spec.ar, en: spec.en, icon: spec.icon, items, kind: spec.kind, categoryId: spec.categoryId, tab: spec.tab || 'home',
+      }));
+    }
+    return rail;
+  }
+
   function renderHome() {
     if (!Bridge.state.catalog) return;
-    const rails = Bridge.state.catalog.rails;
-    const featuredPool = rails ? [].concat(rails.trending || [], rails.latest || [], rails.recommended || [])
-      : Bridge.itemsFor('vod').concat(Bridge.itemsFor('series'));
-    heroPool = featuredPool.filter((it) => it.logoUrl && it.kind !== 'live').slice(0, 5);
-    if (!heroPool.length) heroPool = featuredPool.filter((it) => it.logoUrl).slice(0, 5);
-    if (!heroPool.length) heroPool = featuredPool.slice(0, 1);
+    const rails = Bridge.state.catalog.rails || {};
+    const all = Bridge.allItems();
+    const live = all.filter((i) => i.kind === 'live');
+    const vod = all.filter((i) => i.kind === 'vod');
+    const series = all.filter((i) => i.kind === 'series');
 
+    // Featured hero: prefer movies/series with artwork; live only as a last resort.
+    const featuredPool = [].concat(rails.trending || [], rails.latest || [], rails.recommended || [], vod, series);
+    heroPool = uniq(featuredPool.filter((it) => it.logoUrl && it.kind !== 'live')).slice(0, 5);
+    if (!heroPool.length) heroPool = uniq(featuredPool.filter((it) => it.logoUrl)).slice(0, 5);
+    if (!heroPool.length) heroPool = featuredPool.slice(0, 1);
     if (heroPool.length) {
       heroIndex = Math.min(heroIndex, heroPool.length - 1);
       const dots = $('#home-hero-dots');
@@ -233,37 +296,101 @@ const View = (function () {
       clearInterval(heroTimer);
     }
 
-    // Continue watching: progress-map keys intersected with known items — no backend rail for this exists.
     const continueItems = Object.keys(Bridge.state.playbackProgress)
-      .map((id) => Bridge.allItems().find((it) => it.id === id))
-      .filter(Boolean);
-    renderRail('rail-continue', continueItems, 'أكمل المشاهدة', 'Continue watching', null);
+      .map((id) => all.find((it) => it.id === id)).filter(Boolean);
+    const favorites = all.filter((it) => Bridge.state.favoriteIds.has(Bridge.itemKey(it.kind, it.id)));
+    const trending = (rails.trending || []).length ? rails.trending : live.slice(0, 12).concat(vod.slice(0, 6));
+    const fourK = all.filter((it) => qualityFor(it.title) === '4K');
+    const sports = live.filter((it) => matches(SPORT_RE, it));
+    const kids = all.filter((it) => matches(KIDS_RE, it));
+    const recommended = (rails.recommended || []).length ? rails.recommended : series.slice(0, 12);
+    const latest = (rails.latest || []).length ? rails.latest : vod.slice(0, 12);
+    const recent = all.slice(-12).reverse();
 
-    // De-duplicate rail items by key so a channel that is both trending and in
-    // the first live page is not shown twice in the same rail.
-    const uniq = (items) => { const seen = new Set(); return items.filter((it) => { const k = Bridge.itemKey(it.kind, it.id); if (seen.has(k)) return false; seen.add(k); return true; }); };
-    if (rails) {
-      renderRail('rail-live', uniq((rails.trending || []).filter((i) => i.kind === 'live').concat(Bridge.itemsFor('live').slice(0, 10))), 'القنوات الأكثر مشاهدة', 'Most watched channels', 'live');
-      renderRail('rail-movies', (rails.latest || []).length ? rails.latest : Bridge.itemsFor('vod').slice(0, 12), 'أحدث الأفلام', 'Latest movies', 'movies');
-      renderRail('rail-series', (rails.recommended || []).length ? rails.recommended : Bridge.itemsFor('series').slice(0, 12), 'المسلسلات', 'Series', 'series');
-    } else {
-      renderRail('rail-live', Bridge.itemsFor('live').slice(0, 10), 'القنوات الأكثر مشاهدة', 'Most watched channels', 'live');
-      renderRail('rail-movies', Bridge.itemsFor('vod').slice(0, 12), 'أحدث الأفلام', 'Latest movies', 'movies');
-      renderRail('rail-series', Bridge.itemsFor('series').slice(0, 12), 'المسلسلات', 'Series', 'series');
-    }
+    const specs = [
+      { ar: 'أكمل المشاهدة', en: 'Continue watching', icon: '⏯️', items: continueItems, seeAll: false },
+      { ar: 'الأكثر مشاهدة', en: 'Most watched', icon: '👑', items: trending },
+      { ar: 'أفضل جودة 4K', en: 'Best in 4K', icon: { badge: '4K' }, items: fourK },
+      { ar: 'الرياضة', en: 'Sports', icon: '⚽', items: sports },
+      { ar: 'أطفال', en: 'Kids', icon: '🎨', items: kids },
+      { ar: 'المفضلة', en: 'Favorites', icon: '❤️', items: favorites },
+      { ar: 'مقترح لك', en: 'Recommended for you', icon: '💡', items: recommended },
+      { ar: 'أحدث الأفلام', en: 'Latest movies', icon: '🔑', items: latest },
+      { ar: 'المسلسلات', en: 'Series', icon: '⭐', items: series },
+      { ar: 'القنوات المباشرة', en: 'Live channels', icon: '📡', items: live },
+      { ar: 'أضيف حديثاً', en: 'Recently added', icon: '🆕', items: recent },
+    ];
+    // Rebuilding the rails must not reset where the user had scrolled each one.
+    const container = $('#home-rails');
+    const scrollMemo = new Map();
+    $$('.rail', container).forEach((r) => scrollMemo.set(r.querySelector('h2').textContent, r.querySelector('.rail-track').scrollLeft));
+    container.innerHTML = '';
+    specs.forEach((spec) => {
+      const rail = buildRail(spec);
+      if (!rail) return;
+      container.appendChild(rail);
+      const prev = scrollMemo.get(rail.querySelector('h2').textContent);
+      if (prev) rail.querySelector('.rail-track').scrollLeft = prev;
+    });
   }
 
-  function renderRail(containerId, items, ar, en, seeAllKind) {
-    const track = $('#' + containerId);
-    const rail = track.closest('.rail');
-    if (!items.length) { rail.hidden = true; return; }
-    rail.hidden = false;
-    rail.querySelector('.rail-head h2').textContent = I18N.t(ar, en);
-    const seeAll = rail.querySelector('.see-all');
-    if (seeAll) seeAll.hidden = !seeAllKind;
-    if (seeAllKind) seeAll.onclick = () => goSection(seeAllKind);
-    track.innerHTML = '';
-    items.forEach((item) => track.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
+  /* ---------------------------- browse ("see all") screen ---------------------------- */
+
+  // A full-screen grid for one rail or one provider category. Category
+  // browsing pages through Bridge.loadCatalogPage; rail browsing shows the
+  // already-computed item list.
+  const browse = { ar: '', en: '', icon: '', items: [], kind: null, categoryId: null, tab: 'home' };
+
+  function openBrowse(spec) {
+    Object.assign(browse, { items: [], kind: null, categoryId: null, tab: 'home' }, spec);
+    if (browse.categoryId && Bridge.itemsFor(browse.kind, browse.categoryId).length === 0) {
+      Bridge.loadCatalogPage(browse.kind, browse.categoryId, 0);
+    }
+    goSection('browse');
+  }
+
+  function browseItems() {
+    return browse.categoryId ? Bridge.itemsFor(browse.kind, browse.categoryId) : uniq(browse.items);
+  }
+
+  function renderBrowse() {
+    const iconEl = $('#browse-icon');
+    iconEl.innerHTML = browse.icon && browse.icon.badge
+      ? `<span class="rail-badge">${escapeHtml(browse.icon.badge)}</span>`
+      : `<span class="rail-emoji">${browse.icon || ''}</span>`;
+    $('#browse-title').textContent = I18N.t(browse.ar, browse.en);
+    const items = browseItems();
+    const kind = browse.kind || (items[0] && items[0].kind) || 'vod';
+    const grid = $('#browse-grid');
+    grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
+    const total = browse.categoryId ? (function () {
+      const cat = (Bridge.state.catalog ? Bridge.state.catalog.categories : []).find((c) => c.id === browse.categoryId && c.kind === browse.kind);
+      return cat && cat.itemCount != null ? cat.itemCount : items.length;
+    })() : items.length;
+    $('#browse-count').textContent = `${Number(total).toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}`;
+
+    // Append only what is new so paging doesn't flash the whole grid.
+    const rendered = grid.childElementCount;
+    if (rendered > items.length || (rendered && grid.dataset.key !== browseKey())) grid.innerHTML = '';
+    grid.dataset.key = browseKey();
+    const start = grid.childElementCount;
+    const card = cardFactory(items);
+    items.slice(start).forEach((item) => grid.appendChild(card(item)));
+    const loading = browse.categoryId && Bridge.isCategoryLoading(browse.kind, browse.categoryId);
+    if (!items.length) {
+      grid.innerHTML = `<div class="empty">${loading ? I18N.t('جارٍ التحميل…', 'Loading…') : I18N.t('لا توجد عناصر هنا بعد.', 'Nothing here yet.')}</div>`;
+      grid.dataset.key = '';
+    }
+    $('#browse-more').hidden = !(loading && items.length);
+  }
+
+  function browseKey() { return `${browse.kind || ''}:${browse.categoryId || ''}:${browse.ar}`; }
+
+  function maybeLoadMoreBrowse() {
+    if (!browse.categoryId) return;
+    if (!Bridge.categoryHasMore(browse.kind, browse.categoryId)) return;
+    Bridge.loadCatalogPage(browse.kind, browse.categoryId, Bridge.itemsFor(browse.kind, browse.categoryId).length);
+    $('#browse-more').hidden = false;
   }
 
   function updateIndexStats(section, kind) {
@@ -280,6 +407,7 @@ const View = (function () {
   }
 
   function railIconFor(kind) { return kind === 'live' ? 'i-live' : kind === 'series' ? 'i-star' : 'i-film'; }
+  function railEmojiFor(kind) { return kind === 'live' ? '📡' : kind === 'series' ? '⭐' : '🎬'; }
 
   function renderFilteredGrid(section, kind) {
     const items = Bridge.itemsFor(kind, filters[section]);
@@ -329,7 +457,7 @@ const View = (function () {
       const seeAll = document.createElement('button');
       seeAll.className = 'see-all';
       seeAll.innerHTML = `<span>${I18N.t('عرض الكل', 'See all')}</span><svg class="icon icon-flip-ltr"><use href="#i-chevron-left"/></svg>`;
-      seeAll.addEventListener('click', () => { filters[section] = cat.id; renderSection(section); });
+      seeAll.addEventListener('click', () => openBrowse({ ar: packageDisplayName(cat.name), en: packageDisplayName(cat.name), icon: railEmojiFor(kind), kind, categoryId: cat.id, tab: section }));
       head.appendChild(title); head.appendChild(seeAll);
       const track = document.createElement('div');
       track.className = 'rail-track';
@@ -593,7 +721,8 @@ const View = (function () {
     const needle = q.toLowerCase();
     const items = Bridge.allItems().filter((it) => (it.title || '').toLowerCase().includes(needle)).slice(0, 60);
     grid.innerHTML = items.length ? '' : `<div class="empty">${I18N.t('لا توجد نتائج.', 'No results.')}</div>`;
-    items.forEach((item) => grid.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
+    const card = cardFactory(items);
+    items.forEach((item) => grid.appendChild(card(item)));
   }
 
   /* ---------------------------- shortcut views ---------------------------- */
@@ -604,7 +733,9 @@ const View = (function () {
     grid.innerHTML = items.length
       ? ''
       : `<div class="empty">${I18N.t('لا توجد عناصر في المفضلة بعد.', 'Nothing in your favorites yet.')}</div>`;
-    items.forEach((item) => grid.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
+    grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
+    const card = cardFactory(items);
+    items.forEach((item) => grid.appendChild(card(item)));
   }
 
   function renderRecent() {
@@ -613,7 +744,9 @@ const View = (function () {
     grid.innerHTML = items.length
       ? ''
       : `<div class="empty">${I18N.t('لا توجد عناصر بعد.', 'Nothing to show yet.')}</div>`;
-    items.forEach((item) => grid.appendChild(item.kind === 'live' ? channelCard(item) : posterCard(item)));
+    grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
+    const card = cardFactory(items);
+    items.forEach((item) => grid.appendChild(card(item)));
   }
 
   /* ---------------------------- settings ---------------------------- */
@@ -631,6 +764,7 @@ const View = (function () {
   // shortcuts' screens to Home).
   function navTabFor(name) {
     if (name === 'packages') return packages.section;
+    if (name === 'browse') return browse.tab;
     if (name === 'series-detail') return 'series';
     if (name === 'favorites' || name === 'recent') return 'home';
     return name;
@@ -645,6 +779,7 @@ const View = (function () {
     $('#notif-panel').classList.remove('open');
     if (name === 'live' || name === 'movies' || name === 'series') renderSection(name);
     if (name === 'packages') renderPackages();
+    if (name === 'browse') { $('#browse-grid').innerHTML = ''; renderBrowse(); }
     if (name === 'settings') renderSettings();
     if (name === 'favorites') renderFavorites();
     if (name === 'recent') renderRecent();
@@ -657,6 +792,7 @@ const View = (function () {
     renderHome();
     if (['live', 'movies', 'series'].includes(currentSection)) renderSection(currentSection);
     else if (currentSection === 'packages') renderPackages();
+    else if (currentSection === 'browse') { $('#browse-grid').innerHTML = ''; renderBrowse(); }
     else if (currentSection === 'favorites') renderFavorites();
     else if (currentSection === 'recent') renderRecent();
     else if (currentSection === 'series-detail' && Bridge.state.currentSeries) renderSeriesDetail(Bridge.state.currentSeries);
@@ -664,9 +800,10 @@ const View = (function () {
 
   function wireScrollPaging() {
     $('#app-body').addEventListener('scroll', () => {
-      if (!['live', 'movies', 'series'].includes(currentSection)) return;
       const body = $('#app-body');
-      if (body.scrollTop + body.clientHeight > body.scrollHeight - 400) maybeLoadMore(currentSection);
+      if (body.scrollTop + body.clientHeight <= body.scrollHeight - 400) return;
+      if (currentSection === 'browse') maybeLoadMoreBrowse();
+      else if (['live', 'movies', 'series'].includes(currentSection)) maybeLoadMore(currentSection);
     });
   }
 
@@ -683,6 +820,9 @@ const View = (function () {
     renderSearchResults,
     openSeriesDetail,
     openPackages,
+    openBrowse,
+    renderBrowse,
+    get browseTab() { return browse.tab; },
     renderPackages,
     setPackageSort,
     setPackageQuery,

@@ -39,6 +39,8 @@ Layout facts that renderers rely on:
   RTL); back arrows use `.icon-flip-rtl`.
 - Package names come through `packageDisplayName()` (strips the provider's
   `"12 - "` prefix and `|` separators) everywhere they are shown.
+- Home rails are generated in `renderHome()` from the catalog (rails + title/category keyword matching for Sports/Kids/4K); `buildRail()` owns the markup. Every "See all" opens the browse screen (`data-section="browse"`, `openBrowse()`), which pages provider categories through `Bridge.loadCatalogPage`.
+- A rail/grid uses one card shape: all-live lists get the landscape channel card, mixed lists get poster cards (live items as `.card-poster-live`).
 - The package list screen (`data-section="packages"`) is a different view over
   `Bridge.state.catalog.categories`; picking a row sets the same
   `filters[section]` the chip bar uses, then `goSection(section)`.

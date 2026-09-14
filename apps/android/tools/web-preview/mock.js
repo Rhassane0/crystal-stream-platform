@@ -17,7 +17,7 @@
 
   const img = (seed, w, h) => `https://picsum.photos/seed/${seed}/${w}/${h}`;
   const liveNames = ['1 - AR | BEIN SPORT ULTRA UHD', '2 - AR | SOLO SPORT', '3 - AR | SOLO ENTERTAINMENT', '4 - FR | PRIME RAW 60fps', '5 - FR | FRANCE VIP RAW', '6 - FR | FRANCE SPORT VIP', '7 - FR | FRANCE HEVC VIP', '8 - ★ AR | Relax RAW', '9 - UK | SKY SPORTS', '10 - US | NEWS'];
-  const vodNames = ['1 - TOP MOVIES BLURAY (MULTI-SUBS)', '2 - AR | Arabic Movies', '3 - EN | Action', '4 - EN | Animation', '5 - EN | Horror', '6 - FR | Comédie'];
+  const vodNames = ['1 - TOP MOVIES BLURAY (MULTI-SUBS)', '2 - AR | Arabic Movies', '3 - EN | Action', '4 - EN | Kids Cartoon', '5 - EN | Horror', '6 - FR | Comédie'];
   const seriesNames = ['1 - AR | Ramadan 2024', '2 - EN | Netflix', '3 - EN | HBO', '4 - TR | Turkish Dubbed'];
   const categories = [];
   liveNames.forEach((n, i) => categories.push({ id: 'lc' + i, name: n, kind: 'live', itemCount: 18 + i * 3 }));
@@ -47,7 +47,7 @@
   }
 
   function loadCatalog() {
-    const first = allItems.filter((i) => ['lc0', 'lc1', 'vc0', 'vc1', 'sc0', 'sc1'].includes(i.categoryId) || /^(m1|m2|l1|101)$/.test(i.id));
+    const first = allItems.filter((i) => ['lc0', 'lc1', 'vc0', 'vc1', 'vc3', 'sc0', 'sc1'].includes(i.categoryId) || /^(m1|m2|l1|101)$/.test(i.id));
     window.onCatalogLoaded({
       provider: 'mock', managed: true, categories, items: first, offset: 0, limit: 300, total: allItems.length, hasMore: true,
       rails: {
