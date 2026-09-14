@@ -4,7 +4,7 @@
     <style name="Theme.MediaPlayer" parent="android:Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#070E1A</item>
-        <item name="android:colorAccent">#C5A059</item>
+        <item name="android:windowBackground">@color/nova_ink</item>
+        <item name="android:colorAccent">@color/nova_gold</item>
     </style>
 </resources>

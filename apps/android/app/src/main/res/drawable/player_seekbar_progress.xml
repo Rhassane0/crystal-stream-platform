@@ -4,7 +4,7 @@
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
             <size android:height="3dp" />
-            <solid android:color="#66FFFFFF" />
+            <solid android:color="@color/nova_seek_track" />
         </shape>
     </item>
     <item android:id="@android:id/secondaryProgress" android:gravity="center_vertical">
@@ -12,7 +12,7 @@
             <shape android:shape="rectangle">
                 <corners android:radius="99dp" />
                 <size android:height="3dp" />
-                <solid android:color="#99FFFFFF" />
+                <solid android:color="@color/nova_seek_buffered" />
             </shape>
         </clip>
     </item>
@@ -21,11 +21,7 @@
             <shape android:shape="rectangle">
                 <corners android:radius="99dp" />
                 <size android:height="4dp" />
-                <gradient
-                    android:angle="0"
-                    android:startColor="#FF6B7A"
-                    android:centerColor="#63E6D5"
-                    android:endColor="#E16AE8" />
+                <solid android:color="@color/nova_gold" />
             </shape>
         </clip>
     </item>

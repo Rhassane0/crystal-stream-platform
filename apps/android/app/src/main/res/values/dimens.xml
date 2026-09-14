@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- +Nova player chrome corner-radius / stroke scale, matching the WebView
+         frontend's radius tokens (r sm / md / lg) instead of the previous
+         file's un-named per-call-site dp() integers. -->
+    <dimen name="player_radius_sm">10dp</dimen>
+    <dimen name="player_radius_md">14dp</dimen>
+    <dimen name="player_radius_lg">20dp</dimen>
+    <dimen name="player_stroke">1dp</dimen>
+</resources>

@@ -41,6 +41,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.PlaybackException
@@ -108,6 +109,11 @@ class MainActivity : ComponentActivity() {
   private lateinit var playerRetryButton: Button
   private lateinit var playerErrorRow: LinearLayout
   private lateinit var playerPlayPauseButton: ImageButton
+  private lateinit var playerPreviousButton: ImageButton
+  private lateinit var playerNextButton: ImageButton
+  private lateinit var playerRewindWrap: FrameLayout
+  private lateinit var playerForwardWrap: FrameLayout
+  private lateinit var playerLiveBadge: TextView
   private lateinit var playerSeekBar: SeekBar
   private lateinit var playerTimeView: TextView
   private lateinit var mediaPlayer: MediaPlayerEngine
@@ -319,15 +325,45 @@ class MainActivity : ComponentActivity() {
       setBackgroundColor(Color.BLACK)
       resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
+    val colorTextPrimary = ContextCompat.getColor(this, R.color.nova_text_primary)
+    val colorTextMuted = ContextCompat.getColor(this, R.color.nova_text_muted)
+    val colorGold = ContextCompat.getColor(this, R.color.nova_gold)
+    val colorGoldHi = ContextCompat.getColor(this, R.color.nova_gold_hi)
+    val colorGoldSoft = ContextCompat.getColor(this, R.color.nova_gold_soft)
+    val colorSignal = ContextCompat.getColor(this, R.color.nova_signal)
+    val colorSignalSoft = ContextCompat.getColor(this, R.color.nova_signal_soft)
+    val colorAlert = ContextCompat.getColor(this, R.color.nova_alert)
+    val colorPanel = ContextCompat.getColor(this, R.color.nova_panel_translucent)
+    val colorLineSoft = ContextCompat.getColor(this, R.color.nova_line_soft)
+    val colorInkStrong = ContextCompat.getColor(this, R.color.nova_ink_strong)
+    val colorInkSoft = ContextCompat.getColor(this, R.color.nova_ink_soft)
+    val radiusMd = resources.getDimensionPixelSize(R.dimen.player_radius_md)
+    val radiusLg = resources.getDimensionPixelSize(R.dimen.player_radius_lg)
+    val strokeW = resources.getDimensionPixelSize(R.dimen.player_stroke)
     playerTitleView = TextView(this).apply {
-      setTextColor(Color.WHITE)
+      setTextColor(colorTextPrimary)
       textSize = 18f
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
     }
+    playerLiveBadge = TextView(this).apply {
+      text = localized("مباشر", "LIVE")
+      textSize = 9.5f
+      letterSpacing = .1f
+      isAllCaps = true
+      visibility = View.GONE
+      setTextColor(colorSignal)
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      setPadding(dp(8), dp(3), dp(8), dp(3))
+      background = GradientDrawable().apply {
+        cornerRadius = dp(6).toFloat()
+        setColor(colorSignalSoft)
+        setStroke(strokeW, colorSignal)
+      }
+    }
     playerGuideView = TextView(this).apply {
-      setTextColor(Color.rgb(210, 215, 220))
+      setTextColor(colorTextMuted)
       textSize = 12f
       typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
       maxLines = 2
@@ -339,21 +375,26 @@ class MainActivity : ComponentActivity() {
       text = localized("جارٍ التحضير", "PREPARING")
       textSize = 10f
       letterSpacing = .12f
-      setTextColor(Color.rgb(232, 201, 122))
+      setTextColor(colorTextPrimary)
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       setPadding(dp(13), dp(7), dp(13), dp(7))
       background = GradientDrawable().apply {
         cornerRadius = dp(99).toFloat()
-        setColor(0xCC14243A.toInt())
-        setStroke(dp(1), 0x99C5A059.toInt())
+        setColor(colorPanel)
+        setStroke(strokeW, colorLineSoft)
       }
       setOnClickListener {
         if (playerErrorRow.visibility == View.VISIBLE) retryCurrentPlayback()
       }
     }
+    val playerLiveBadgeRow = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      addView(playerLiveBadge)
+    }
     val playerInfoColumn = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      addView(playerLiveBadgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
       addView(playerTitleView)
       addView(playerGuideView)
     }
@@ -365,9 +406,9 @@ class MainActivity : ComponentActivity() {
       letterSpacing = .08f
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
       gravity = Gravity.CENTER
-      setTextColor(Color.WHITE)
+      setTextColor(colorTextPrimary)
       setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_player_back, 0, 0, 0)
-      compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+      compoundDrawableTintList = ColorStateList.valueOf(colorTextPrimary)
       compoundDrawablePadding = dp(7)
       minWidth = dp(92)
       minHeight = dp(44)
@@ -375,9 +416,9 @@ class MainActivity : ComponentActivity() {
       backgroundTintList = null
       background = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(14).toFloat()
-        setColor(0xE6162538.toInt())
-        setStroke(dp(1), 0x99D8B962.toInt())
+        cornerRadius = radiusMd.toFloat()
+        setColor(colorPanel)
+        setStroke(strokeW, colorLineSoft)
       }
       elevation = dp(5).toFloat()
       layoutParams = LinearLayout.LayoutParams(dp(96), dp(44)).apply {
@@ -398,11 +439,11 @@ class MainActivity : ComponentActivity() {
       )
       addView(playerCloseButton)
     }
-    playerFavoriteButton = createPlayerActionButton("SAVE", R.drawable.ic_player_favorite_border) { toggleCurrentFavorite() }
-    playerAudioButton = createPlayerActionButton("AUDIO", R.drawable.ic_player_audio) { showTrackDialog(C.TRACK_TYPE_AUDIO) }
-    playerSubtitleButton = createPlayerActionButton("SUBTITLES", R.drawable.ic_player_subtitles) { showTrackDialog(C.TRACK_TYPE_TEXT) }
-    playerAspectButton = createPlayerActionButton("FIT", R.drawable.ic_player_aspect) { cycleResizeMode() }
-    playerRotateButton = createPlayerActionButton("ROTATE", R.drawable.ic_player_rotate) { togglePlayerOrientation() }
+    playerFavoriteButton = createPlayerActionButton("SAVE", R.drawable.ic_player_favorite_border, localized("حفظ إلى المفضلة", "Save to favorites")) { toggleCurrentFavorite() }
+    playerAudioButton = createPlayerActionButton("AUDIO", R.drawable.ic_player_audio, localized("مسار الصوت", "Audio track")) { showTrackDialog(C.TRACK_TYPE_AUDIO) }
+    playerSubtitleButton = createPlayerActionButton("SUBTITLES", R.drawable.ic_player_subtitles, localized("الترجمة", "Subtitles")) { showTrackDialog(C.TRACK_TYPE_TEXT) }
+    playerAspectButton = createPlayerActionButton("FIT", R.drawable.ic_player_aspect, localized("طريقة العرض", "Video fit")) { cycleResizeMode() }
+    playerRotateButton = createPlayerActionButton("ROTATE", R.drawable.ic_player_rotate, localized("تدوير الشاشة", "Rotate screen")) { togglePlayerOrientation() }
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
@@ -418,7 +459,7 @@ class MainActivity : ComponentActivity() {
       addView(playerAspectButton)
       addView(playerRotateButton)
     }
-    playerRetryButton = createPlayerActionButton("RETRY", R.drawable.ic_player_retry) { retryCurrentPlayback() }.apply {
+    playerRetryButton = createPlayerActionButton("RETRY", R.drawable.ic_player_retry, localized("إعادة المحاولة", "Retry playback")) { retryCurrentPlayback() }.apply {
       layoutParams = LinearLayout.LayoutParams(dp(74), dp(56)).apply {
         marginStart = dp(10)
       }
@@ -429,9 +470,9 @@ class MainActivity : ComponentActivity() {
       visibility = View.GONE
       setPadding(dp(12), dp(8), dp(8), dp(5))
       addView(TextView(this@MainActivity).apply {
-        text = "Stream unavailable"
+        text = localized("البث غير متاح", "Stream unavailable")
         textSize = 10f
-        setTextColor(Color.rgb(252, 165, 165))
+        setTextColor(colorAlert)
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
       })
       addView(playerRetryButton)
@@ -439,30 +480,30 @@ class MainActivity : ComponentActivity() {
     val playerTopCard = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(18), dp(13), dp(13), dp(13))
-      background = playerPanelBackground(0xD90A1728.toInt(), 0x665F7D9D)
+      background = playerPanelBackground(colorPanel, colorLineSoft)
       addView(playerHeader)
     }
     val playerFeatureDock = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(4), dp(4), dp(4), dp(4))
-      background = playerPanelBackground(0xD90A1728.toInt(), 0x665F7D9D)
+      background = playerPanelBackground(colorPanel, colorLineSoft)
       addView(playerFeatureBar)
     }
-    val previousButton = createPlayerTransportButton(android.R.drawable.ic_media_previous, "Previous") {
+    playerPreviousButton = createPlayerTransportButton(R.drawable.ic_player_previous, localized("السابق", "Previous")) {
       if (mediaPlayer.player.hasPreviousMediaItem()) mediaPlayer.player.seekToPreviousMediaItem()
       else mediaPlayer.player.seekTo(0L)
     }
-    val rewindButton = createPlayerSkipButton("↶\n10", "Rewind 10 seconds") {
+    playerRewindWrap = createPlayerSkipButton(R.drawable.ic_player_skip_back, localized("إرجاع 10 ثوانٍ", "Rewind 10 seconds")) {
       mediaPlayer.player.seekTo((mediaPlayer.player.currentPosition - 10_000L).coerceAtLeast(0L))
     }
-    playerPlayPauseButton = createPlayerTransportButton(android.R.drawable.ic_media_play, "Play or pause", 66) {
+    playerPlayPauseButton = createPlayerTransportButton(R.drawable.ic_player_play, localized("تشغيل أو إيقاف مؤقت", "Play or pause"), 66, accented = true) {
       if (mediaPlayer.player.isPlaying) mediaPlayer.player.pause() else mediaPlayer.player.play()
     }
-    val forwardButton = createPlayerSkipButton("↷\n10", "Forward 10 seconds") {
+    playerForwardWrap = createPlayerSkipButton(R.drawable.ic_player_skip_forward, localized("تقديم 10 ثوانٍ", "Forward 10 seconds")) {
       val duration = mediaPlayer.player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
       mediaPlayer.player.seekTo((mediaPlayer.player.currentPosition + 10_000L).coerceAtMost(duration))
     }
-    val nextButton = createPlayerTransportButton(android.R.drawable.ic_media_next, "Next") {
+    playerNextButton = createPlayerTransportButton(R.drawable.ic_player_next, localized("التالي", "Next")) {
       if (mediaPlayer.player.hasNextMediaItem()) mediaPlayer.player.seekToNextMediaItem()
       else {
         val duration = mediaPlayer.player.duration
@@ -473,18 +514,19 @@ class MainActivity : ComponentActivity() {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
       setPadding(dp(12), dp(9), dp(12), dp(9))
-      background = playerPanelBackground(0xD90A1728.toInt(), 0x667A96B2)
+      background = playerPanelBackground(colorPanel, colorLineSoft)
       translationY = dp(18).toFloat()
-      addView(previousButton)
-      addView(rewindButton)
+      addView(playerPreviousButton)
+      addView(playerRewindWrap)
       addView(playerPlayPauseButton)
-      addView(forwardButton)
-      addView(nextButton)
+      addView(playerForwardWrap)
+      addView(playerNextButton)
     }
     playerSeekBar = SeekBar(this).apply {
       max = 1_000
       progress = 0
       secondaryProgress = 0
+      contentDescription = localized("موضع التشغيل", "Playback position")
       progressDrawable = getDrawable(R.drawable.player_seekbar_progress)
       thumb = getDrawable(R.drawable.player_seekbar_thumb)
       setPadding(dp(8), 0, dp(8), 0)
@@ -510,10 +552,10 @@ class MainActivity : ComponentActivity() {
     playerTimeView = TextView(this).apply {
       text = "00:00 / 00:00"
       textSize = 12f
-      setTextColor(Color.rgb(225, 229, 233))
+      setTextColor(colorTextPrimary)
       typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
     }
-    val playerSettingsButton = createPlayerTransportButton(android.R.drawable.ic_menu_preferences, "Player settings", 48) {
+    val playerSettingsButton = createPlayerTransportButton(R.drawable.ic_player_settings, localized("إعدادات المشغل", "Player settings"), 48) {
       showPlayerSettingsDialog()
     }
     val playerTimelineMeta = LinearLayout(this).apply {
@@ -532,7 +574,7 @@ class MainActivity : ComponentActivity() {
     playerChrome = FrameLayout(this).apply {
       visibility = View.GONE
       background = GradientDrawable().apply {
-        colors = intArrayOf(0xB3000710.toInt(), 0x22000710, 0xB8000710.toInt())
+        colors = intArrayOf(colorInkStrong, colorInkSoft, colorInkStrong)
         orientation = GradientDrawable.Orientation.TOP_BOTTOM
       }
       addView(
@@ -1160,10 +1202,32 @@ class MainActivity : ComponentActivity() {
     playerCloseButton.contentDescription = localized("إغلاق المشغل", "Close player")
     playerCloseButton.text = localized("رجوع", "BACK")
     playerRetryButton.text = localized("إعادة المحاولة", "RETRY")
+    playerRetryButton.contentDescription = localized("إعادة المحاولة", "Retry playback")
     playerRotateButton.text = localized("تدوير", "ROTATE")
+    playerRotateButton.contentDescription = localized("تدوير الشاشة", "Rotate screen")
+    playerFavoriteButton.contentDescription = localized("حفظ إلى المفضلة", "Save to favorites")
+    playerAudioButton.contentDescription = localized("مسار الصوت", "Audio track")
+    playerSubtitleButton.contentDescription = localized("الترجمة", "Subtitles")
+    playerAspectButton.contentDescription = localized("طريقة العرض", "Video fit")
+    playerLiveBadge.text = localized("مباشر", "LIVE")
+    playerPreviousButton.contentDescription = localized("السابق", "Previous")
+    playerNextButton.contentDescription = localized("التالي", "Next")
+    playerSeekBar.contentDescription = localized("موضع التشغيل", "Playback position")
     updateFavoriteButton()
     updateTrackButtons(mediaPlayer.player.currentTracks)
     setPlayerResizeMode(playerResizeModeIndex)
+  }
+
+  /** Live channels have nothing meaningful to skip/rewind/queue, so those
+   * transport controls are hidden (not merely disabled) and an explicit LIVE
+   * badge replaces the old app's implicit "disabled seek bar" signal. */
+  private fun updateLiveModeGating(isLive: Boolean) {
+    val visibility = if (isLive) View.GONE else View.VISIBLE
+    playerPreviousButton.visibility = visibility
+    playerNextButton.visibility = visibility
+    playerRewindWrap.visibility = visibility
+    playerForwardWrap.visibility = visibility
+    playerLiveBadge.visibility = if (isLive) View.VISIBLE else View.GONE
   }
 
   private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
@@ -1175,17 +1239,18 @@ class MainActivity : ComponentActivity() {
       setStroke(dp(1), strokeColor)
     }
 
-  private fun createPlayerActionButton(label: String, iconRes: Int, onClick: () -> Unit): Button =
+  private fun createPlayerActionButton(label: String, iconRes: Int, description: String, onClick: () -> Unit): Button =
     Button(this).apply {
       text = label
+      contentDescription = description
       isAllCaps = false
       textSize = 9.5f
       letterSpacing = .08f
       gravity = Gravity.CENTER
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setTextColor(Color.rgb(238, 241, 243))
+      setTextColor(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
       setCompoundDrawablesRelativeWithIntrinsicBounds(0, iconRes, 0, 0)
-      compoundDrawableTintList = ColorStateList.valueOf(Color.WHITE)
+      compoundDrawableTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
       compoundDrawablePadding = dp(4)
       minWidth = 0
       minHeight = dp(38)
@@ -1204,18 +1269,24 @@ class MainActivity : ComponentActivity() {
     iconRes: Int,
     description: String,
     sizeDp: Int = 52,
+    accented: Boolean = false,
     onClick: () -> Unit,
   ): ImageButton = ImageButton(this).apply {
     setImageResource(iconRes)
     contentDescription = description
-    setColorFilter(Color.WHITE)
+    setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
     scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-    setPadding(dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13), dp(if (sizeDp > 56) 14 else 13))
+    val big = sizeDp > 56
+    setPadding(dp(if (big) 16 else 13), dp(if (big) 16 else 13), dp(if (big) 16 else 13), dp(if (big) 16 else 13))
     backgroundTintList = null
     background = GradientDrawable().apply {
       shape = GradientDrawable.OVAL
-      setColor(if (sizeDp > 56) 0x33FFFFFF else Color.TRANSPARENT)
-      if (sizeDp > 56) setStroke(dp(1), 0x55FFFFFF)
+      if (big) {
+        setColor(if (accented) ContextCompat.getColor(this@MainActivity, R.color.nova_gold_soft) else 0x33FFFFFF)
+        setStroke(dp(1), if (accented) ContextCompat.getColor(this@MainActivity, R.color.nova_gold) else 0x55FFFFFF)
+      } else {
+        setColor(Color.TRANSPARENT)
+      }
     }
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
       setMargins(dp(2), 0, dp(2), 0)
@@ -1223,28 +1294,52 @@ class MainActivity : ComponentActivity() {
     setOnClickListener { onClick() }
   }
 
+  /**
+   * A ±10s skip control: an icon button with a small "10" badge overlaid at
+   * the corner, replacing the old app's literal "↶10"/"↷10" text-glyph
+   * buttons with a real icon that matches the rest of the player's glyph
+   * language.
+   */
   private fun createPlayerSkipButton(
-    label: String,
+    iconRes: Int,
     description: String,
     onClick: () -> Unit,
-  ): Button = Button(this).apply {
-    text = label
-    contentDescription = description
-    isAllCaps = false
-    textSize = 14f
-    gravity = Gravity.CENTER
-    setLineSpacing(-dp(3).toFloat(), .85f)
-    setTextColor(Color.WHITE)
-    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-    minWidth = 0
-    minHeight = 0
-    setPadding(0, 0, 0, 0)
-    backgroundTintList = null
-    background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
-      setMargins(dp(2), 0, dp(2), 0)
+  ): FrameLayout {
+    val icon = ImageButton(this).apply {
+      setImageResource(iconRes)
+      setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
+      scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+      contentDescription = description
+      setPadding(dp(13), dp(13), dp(13), dp(13))
+      backgroundTintList = null
+      background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+      layoutParams = FrameLayout.LayoutParams(dp(52), dp(52))
+      setOnClickListener { onClick() }
     }
-    setOnClickListener { onClick() }
+    val badge = TextView(this).apply {
+      text = "10"
+      textSize = 8f
+      setTextColor(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      setPadding(dp(3), dp(1), dp(3), dp(1))
+      background = GradientDrawable().apply {
+        cornerRadius = dp(5).toFloat()
+        setColor(ContextCompat.getColor(this@MainActivity, R.color.nova_ink_strong))
+      }
+      isClickable = false
+      isFocusable = false
+    }
+    return FrameLayout(this).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+        setMargins(dp(2), 0, dp(2), 0)
+      }
+      addView(icon)
+      addView(badge, FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        Gravity.BOTTOM or Gravity.END,
+      ).apply { setMargins(0, 0, dp(2), dp(2)) })
+    }
   }
 
   private fun updatePlayerProgressUi() {
@@ -1267,7 +1362,7 @@ class MainActivity : ComponentActivity() {
     playerSeekBar.isEnabled = hasDuration
     playerSeekBar.alpha = if (hasDuration) 1f else .72f
     playerPlayPauseButton.setImageResource(
-      if (player.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+      if (player.isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play,
     )
   }
 
@@ -1339,7 +1434,7 @@ class MainActivity : ComponentActivity() {
     }
     if (accentEnd > 0) {
       styled.setSpan(
-        ForegroundColorSpan(Color.rgb(222, 190, 128)),
+        ForegroundColorSpan(ContextCompat.getColor(this, R.color.nova_gold_hi)),
         0,
         accentEnd,
         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -1382,6 +1477,7 @@ class MainActivity : ComponentActivity() {
     }
     updateFavoriteButton()
     updateTrackButtons(mediaPlayer.player.currentTracks)
+    updateLiveModeGating(item?.kind == "live")
     playerStatusView.text = localized("جارٍ التحضير", "PREPARING")
     playerErrorRow.visibility = View.GONE
     val resumePosition = resumePosition(itemId, currentPlaybackKind)

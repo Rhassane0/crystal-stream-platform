@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- +Nova design tokens shared by the native player chrome. Mirrors the
+         token names used in the WebView frontend (crystal_stream_mobile.css)
+         so the native player and the web UI read as one system instead of
+         the ~5 different ad hoc gold values the previous chrome hardcoded. -->
+    <color name="nova_ink">#0A0F1C</color>
+    <color name="nova_ink_strong">#CC0A0F1C</color>
+    <color name="nova_ink_soft">#330A0F1C</color>
+    <color name="nova_panel">#121B2C</color>
+    <color name="nova_panel_translucent">#D9121B2C</color>
+    <color name="nova_panel_2">#182541</color>
+    <color name="nova_line">#26314A</color>
+    <color name="nova_line_soft">#664C6485</color>
+
+    <color name="nova_gold">#D3A354</color>
+    <color name="nova_gold_hi">#E9C387</color>
+    <color name="nova_gold_soft">#66D3A354</color>
+    <color name="nova_gold_ink">#201304</color>
+
+    <color name="nova_signal">#5FA8D3</color>
+    <color name="nova_signal_soft">#265FA8D3</color>
+    <color name="nova_alert">#E2665B</color>
+
+    <color name="nova_text_primary">#F4F6FB</color>
+    <color name="nova_text_muted">#93A6C6</color>
+    <color name="nova_white">#FFFFFF</color>
+    <color name="nova_transparent">#00000000</color>
+
+    <!-- Seek bar -->
+    <color name="nova_seek_track">#66FFFFFF</color>
+    <color name="nova_seek_buffered">#99FFFFFF</color>
+</resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <size android:width="16dp" android:height="16dp" />
-    <solid android:color="#F3F5F6" />
-    <stroke android:width="3dp" android:color="#8A949C" />
+    <size android:width="14dp" android:height="14dp" />
+    <solid android:color="@color/nova_gold" />
+    <stroke android:width="2dp" android:color="@color/nova_gold_hi" />
 </shape>
