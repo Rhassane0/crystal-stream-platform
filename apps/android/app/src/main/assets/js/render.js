@@ -433,28 +433,17 @@ const View = (function () {
   function railIconFor(kind) { return kind === 'live' ? 'i-live' : kind === 'series' ? 'i-star' : 'i-film'; }
   function railEmojiFor(kind) { return kind === 'live' ? '📡' : kind === 'series' ? '⭐' : '🎬'; }
 
-  function renderFilteredGrid(section, kind) {
-    const items = Bridge.itemsFor(kind, filters[section]);
-    const grid = $('#' + section + '-grid');
-    grid.innerHTML = '';
-    if (!items.length) {
-      grid.innerHTML = Bridge.isCategoryLoading(kind, filters[section])
-        ? `<div class="empty">${I18N.t('جارٍ التحميل…', 'Loading…')}</div>`
-        : `<div class="empty">${I18N.t('لا توجد عناصر في هذه الفئة بعد.', 'Nothing in this category yet.')}</div>`;
-    } else {
-      items.forEach((item) => grid.appendChild(kind === 'live' ? channelCard(item) : posterCard(item)));
-    }
-  }
-
   // Default landing view for Live/Movies/Series: one horizontally-scrolling
   // rail per category (like the reference "index" layout), each with its own
   // "See all" that focuses the single filtered grid for that one category.
   function renderCategoryRails(section, kind) {
     const container = $('#' + section + '-rails');
     container.innerHTML = '';
-    const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : [])
-      .filter((c) => c.kind === kind && (c.itemCount == null || c.itemCount > 0))
-      .slice(0, 12);
+    const selectedId = filters[section];
+    const all = (Bridge.state.catalog ? Bridge.state.catalog.categories : [])
+      .filter((c) => c.kind === kind && (c.itemCount == null || c.itemCount > 0));
+    const selected = all.find((c) => c.id === selectedId);
+    const cats = (selected ? [selected] : []).concat(all.filter((c) => c !== selected)).slice(0, 12);
     if (!cats.length) {
       container.innerHTML = `<div class="empty">${I18N.t('لا توجد فئات بعد.', 'No categories yet.')}</div>`;
       return;
@@ -462,7 +451,7 @@ const View = (function () {
     cats.forEach((cat) => {
       if (Bridge.itemsFor(kind, cat.id).length === 0) Bridge.loadCatalogPage(kind, cat.id, 0);
       const rail = document.createElement('div');
-      rail.className = 'rail';
+      rail.className = 'rail' + (cat === selected ? ' rail-selected' : '');
       const head = document.createElement('div');
       head.className = 'rail-head';
       const title = document.createElement('div');
@@ -500,15 +489,9 @@ const View = (function () {
     const kind = CATALOG_KIND[section];
     renderChipbar($('#' + section + '-chipbar'), section);
     updateIndexStats(section, kind);
-    const railsEl = $('#' + section + '-rails');
-    const gridEl = $('#' + section + '-grid');
-    if (filters[section] == null) {
-      railsEl.hidden = false; gridEl.hidden = true;
-      renderCategoryRails(section, kind);
-    } else {
-      railsEl.hidden = true; gridEl.hidden = false;
-      renderFilteredGrid(section, kind);
-    }
+    $('#' + section + '-rails').hidden = false;
+    $('#' + section + '-grid').hidden = true;
+    renderCategoryRails(section, kind);
   }
 
   /* ---------------------------- package list screen ---------------------------- */
@@ -620,12 +603,7 @@ const View = (function () {
     more.textContent = I18N.t(`عرض ${remaining} حزمة تالية`, `Show next ${remaining} packages`);
   }
 
-  function maybeLoadMore(section) {
-    if (filters[section] == null) return; // rails mode paginates per-category lazily instead
-    const kind = CATALOG_KIND[section];
-    if (!Bridge.categoryHasMore(kind, filters[section])) return;
-    Bridge.loadCatalogPage(kind, filters[section], Bridge.itemsFor(kind, filters[section]).length);
-  }
+
 
   /* ---------------------------- per-section search ---------------------------- */
 
@@ -827,7 +805,6 @@ const View = (function () {
       const body = $('#app-body');
       if (body.scrollTop + body.clientHeight <= body.scrollHeight - 400) return;
       if (currentSection === 'browse') maybeLoadMoreBrowse();
-      else if (['live', 'movies', 'series'].includes(currentSection)) maybeLoadMore(currentSection);
     });
   }
 
