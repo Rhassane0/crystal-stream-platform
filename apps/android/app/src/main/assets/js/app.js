@@ -125,6 +125,12 @@
       document.documentElement.classList.remove('reduced-motion', 'high-contrast');
     });
     $('#logout-button').addEventListener('click', () => Bridge.signOut());
+    $('#clear-history').addEventListener('click', function () {
+      View.clearHistory();
+      Notify.clearAll();
+      this.textContent = I18N.t('تم المسح', 'Cleared');
+      setTimeout(() => { this.textContent = I18N.t('مسح سجل المشاهدة والإشعارات', 'Clear watch history & notifications'); }, 1500);
+    });
   }
 
   /* -------------------------- notifications -------------------------- */
@@ -157,7 +163,7 @@
       input.focus();
       View.renderGlobalSearch(input.value);
     });
-    $('#search-close').addEventListener('click', () => panel.classList.remove('open'));
+    $('#search-close').addEventListener('click', () => { panel.classList.remove('open'); input.value = ''; View.renderGlobalSearch(''); });
     input.addEventListener('input', () => {
       clearTimeout(debounce);
       debounce = setTimeout(() => View.renderGlobalSearch(input.value), 150);
@@ -194,7 +200,15 @@
       favoritesRefresh = setTimeout(() => { if (View.currentSection === 'home') View.renderHome(); }, 600);
     });
 
-    Bridge.on('searchResult', (result) => View.renderSearchResults(result));
+    Bridge.on('searchResult', (result) => View.onSearchResult(result));
+
+    // Autoplay next episode (Settings › Playback). Native tells us the stream
+    // ended; we start the next episode of the open series if the toggle is on.
+    Bridge.on('ended', ({ itemId, kind }) => {
+      if (kind !== 'episode') return;
+      if (localStorage.getItem('nova-pref-toggle-autoplay-next') !== '1') return;
+      setTimeout(() => View.playNextEpisode(itemId), 900);
+    });
 
     Bridge.on('progress', () => {
       if (View.currentSection === 'home') View.renderHome();

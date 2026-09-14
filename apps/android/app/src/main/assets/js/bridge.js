@@ -34,6 +34,7 @@ const Bridge = (function () {
     categoryError: [],
     searchResult: [],
     searchError: [],
+    ended: [],        // fires on onPlaybackEnded (native reached STATE_ENDED)
   };
 
   function on(channel, fn) { listeners[channel].push(fn); }
@@ -201,6 +202,12 @@ const Bridge = (function () {
   // WebView's favorite state in sync with taps that happen there.
   window.onNativeFavoriteChanged = function (key, selected) {
     applyFavoriteState(key, Boolean(selected));
+  };
+
+  // Native reached the end of the stream (distinct from the user closing the
+  // player near the end, which only clears the resume position).
+  window.onPlaybackEnded = function (itemId, kind) {
+    emit('ended', { itemId: String(itemId || ''), kind: kind || '' });
   };
 
   window.onPlaybackProgressUpdated = function (itemId, positionMs, durationMs) {

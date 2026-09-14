@@ -137,20 +137,31 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
-- Phone frontend redesign, pass 2 (2026-09-14, local branch
-  `redesign/nova-frontend`, not pushed): the WebView UI was restyled to follow
-  the original +Nova design (full-bleed section heroes under a floating header,
-  quick-access tiles, rails with icon + "See all", index card with stats,
-  search and a gold "open all N packages" CTA, a numbered package list with
-  provider/A–Z sort and 60-per-page paging, poster-style episode cards) and the
-  native ExoPlayer chrome was rebuilt as an edge-anchored layout with one gold
-  play button. `js/bridge.js` and every `CrystalPlayer` call are byte-identical;
-  render/app changes are presentation plus the package-list view. Verified: JS
-  parses (`node --check`), all screens reviewed in a desktop browser through
-  `apps/android/tools/web-preview` in AR and EN, and `:app:compileDebugKotlin`
-  passed with placeholder Supabase properties. Not verified: an APK was not
-  built or installed, so the native player layout has not been seen on a
-  device yet. `main` is untouched and remains the rollback.
+- Phone frontend redesign (2026-09-15, local branch `redesign/nova-frontend`,
+  not pushed): the WebView UI follows the original +Nova design (full-bleed
+  section heroes under a floating header, quick-access tiles, reference home
+  rails with emoji glyphs — Last watched, Continue watching, Most watched,
+  Best in 4K, Sports, Kids, Favorites, Recommended, Latest movies, Series,
+  Live channels, Recently added — a browse screen behind every "See all",
+  index card with stats/search and the gold "open all N packages" CTA, a
+  numbered package list with provider/A–Z sort and 60-per-page paging where
+  the chosen package leads the section rails, live tiles that show the
+  provider logo over a colour-matched blur, poster episode cards, cinematic
+  promo banner, and device-derived in-app notifications with an unread
+  badge) and the native ExoPlayer chrome is an edge-anchored layout with one
+  gold play button. Native contract: unchanged except one additive callback,
+  `window.onPlaybackEnded(itemId, kind)` posted on `Player.STATE_ENDED`,
+  which drives the Settings "autoplay next episode" toggle. Verified: JS
+  parses, every screen reviewed at 412×915 in headless Edge through
+  `apps/android/tools/web-preview` (AR and EN), `:app:assembleDebug` built
+  against staging Supabase/API, installed and launched on the
+  `NPlayer_Android15` emulator; login, splash and language switch confirmed
+  on device. Not verified: authenticated screens and the rebuilt player have
+  not been exercised on a device with a real account, autoplay-next has only
+  been exercised with a simulated end-of-stream callback. There is no
+  backend notification feed and no push transport; in-app notifications are
+  local (new titles diffed against `rails.latest`, resume reminders, session
+  summary, playlist errors). `main` is untouched and remains the rollback.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,
@@ -340,6 +351,9 @@ local change as deployed. Never infer hosted state from a successful local build
 - Final application IDs, release signing, approved self-hosted assets, legal and
   content-rights approval, and store distribution.
 - Native iOS/tvOS projects.
+- Push or server-sent notifications for the phone app (FCM transport plus an
+  API feed); the redesign branch ships device-derived in-app notifications
+  only.
 - Neo4K panel integration is in discovery; see
   `docs/neo4k-panel-integration.md`. Do not implement against guessed endpoints.
 

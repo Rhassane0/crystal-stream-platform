@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
         if (playbackState == Player.STATE_ENDED) {
           reportCurrentViewing(force = true, completed = true)
           clearCurrentProgress()
+          notifyPlaybackEnded()
         }
         if (playbackState == Player.STATE_READY && !playbackStartupReported && playbackRequestedAtElapsed > 0L) {
           playbackStartupReported = true
@@ -1829,6 +1830,19 @@ class MainActivity : ComponentActivity() {
           })
         }
       }
+  }
+
+  /** Tells the WebView the stream reached its natural end (used for autoplay-next). */
+  private fun notifyPlaybackEnded() {
+    val itemId = currentPlaybackId ?: return
+    val kind = currentPlaybackKind ?: return
+    if (!::webView.isInitialized) return
+    mainHandler.post {
+      webView.evaluateJavascript(
+        "window.onPlaybackEnded && window.onPlaybackEnded(${JSONObject.quote(itemId)},${JSONObject.quote(kind)})",
+        null,
+      )
+    }
   }
 
   private fun notifyPlaybackProgress(itemId: String, position: Long, duration: Long) {

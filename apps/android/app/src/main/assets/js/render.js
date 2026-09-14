@@ -101,22 +101,58 @@ const View = (function () {
   function readHistory() {
     try { const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
   }
+  function writeHistory(entries) {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(entries.slice(0, 40))); } catch (e) { /* storage full or disabled: history is best-effort */ }
+  }
+  function snapshotOf(item) {
+    return item ? { title: item.title, logoUrl: item.logoUrl || null, categoryId: item.categoryId || null, year: item.year || null, description: item.description || null } : null;
+  }
   function recordWatch(kind, id) {
     if (!kind || !id) return;
     const key = Bridge.itemKey(kind, id);
-    const next = [{ key, kind, id: String(id), at: Date.now() }].concat(readHistory().filter((h) => h.key !== key)).slice(0, 40);
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch (e) { /* storage full or disabled: history is best-effort */ }
+    const entry = { key, kind, id: String(id), at: Date.now(), snap: snapshotOf(Bridge.getItem(kind, id)) };
+    writeHistory([entry].concat(readHistory().filter((h) => h.key !== key)));
+  }
+  function clearHistory() { writeHistory([]); }
+  // First run on a device that already has resume positions (recorded by
+  // older builds): seed the history from them so the rail is not empty.
+  function seedHistoryFromProgress() {
+    const ids = Object.keys(Bridge.state.playbackProgress);
+    if (!ids.length) return [];
+    const now = Date.now();
+    const entries = ids.map((id, i) => {
+      const item = Bridge.allItems().find((it) => it.id === id);
+      return item ? { key: Bridge.itemKey(item.kind, item.id), kind: item.kind, id: String(item.id), at: now - i * 60000, snap: snapshotOf(item) } : null;
+    }).filter(Boolean);
+    if (entries.length) writeHistory(entries);
+    return entries;
   }
   function historyItems() {
-    return readHistory().map((h) => Bridge.getItem(h.kind, h.id)).filter(Boolean);
+    let entries = readHistory();
+    if (!entries.length) entries = seedHistoryFromProgress();
+    return entries.map((h) => Bridge.getItem(h.kind, h.id) || (h.snap ? Object.assign({ id: h.id, kind: h.kind }, h.snap) : null)).filter(Boolean);
   }
   function playItem(item) {
     recordWatch(item.kind, item.id);
     Bridge.play(item.id, item.kind);
   }
+  let lastEpisodeId = null;
   function playEpisode(seriesId, episode) {
     recordWatch('series', seriesId);
+    lastEpisodeId = episode.id;
     Bridge.play(episode.id, 'episode');
+  }
+  // Called when native reports that playback reached the end. Returns the
+  // episode it started, or null when there is nothing to continue with.
+  function playNextEpisode(endedItemId) {
+    const series = Bridge.state.currentSeries;
+    if (!series || !series.episodes || endedItemId !== lastEpisodeId) return null;
+    const ordered = series.episodes.slice().sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
+    const idx = ordered.findIndex((ep) => ep.id === endedItemId);
+    const next = idx >= 0 ? ordered[idx + 1] : null;
+    if (!next) return null;
+    playEpisode(series.seriesId, next);
+    return next;
   }
 
   function escapeHtml(value) {
@@ -789,18 +825,89 @@ const View = (function () {
   // round-trip, so it stays responsive while typing. The per-section index
   // screens (Live/Movies/Series) additionally offer a real server-side
   // search scoped to that one kind via Bridge.searchCatalog.
+  const globalSearch = { query: '', pendingKinds: [], serverItems: [], busy: false };
+  const SECTION_FOR_KIND = { live: 'live', vod: 'movies', series: 'series' };
+
+  function globalSearchActive() { return Boolean(globalSearch.query) && $('#search-panel').classList.contains('open'); }
+
+  function requestNextGlobalKind() {
+    const kind = globalSearch.pendingKinds.shift();
+    globalSearch.busy = Boolean(kind);
+    if (kind) Bridge.searchCatalog(kind, globalSearch.query);
+  }
+
+  function paintGlobalSearch() {
+    const grid = $('#search-results');
+    const q = globalSearch.query;
+    const needle = q.toLocaleLowerCase();
+    const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : [])
+      .filter((c) => (c.name || '').toLocaleLowerCase().includes(needle) || packageDisplayName(c.name).toLocaleLowerCase().includes(needle))
+      .slice(0, 12);
+    const local = Bridge.allItems().filter((it) => (it.title || '').toLocaleLowerCase().includes(needle)
+      || categoryRaw(it.kind, it.categoryId).toLocaleLowerCase().includes(needle));
+    const items = uniq(globalSearch.serverItems.concat(local)).slice(0, 90);
+
+    grid.innerHTML = '';
+    grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
+    const head = document.createElement('div');
+    head.className = 'search-head';
+    head.innerHTML = `<span class="search-head-title">${I18N.t('نتائج البحث عن', 'Results for')} «${escapeHtml(q)}»</span><span class="search-head-count">${items.length.toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}${globalSearch.busy ? ' · <i class="spinner"></i>' : ''}</span>`;
+    grid.appendChild(head);
+    if (cats.length) {
+      const row = document.createElement('div');
+      row.className = 'search-packages';
+      row.innerHTML = `<span class="search-packages-label">${I18N.t('حزم', 'Packages')}</span>`;
+      cats.forEach((cat) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip chip-pk';
+        chip.innerHTML = `<span>${railEmojiFor(cat.kind)}</span><span>${escapeHtml(packageDisplayName(cat.name))}</span>${cat.itemCount != null ? `<b>${cat.itemCount}</b>` : ''}`;
+        chip.addEventListener('click', () => {
+          $('#search-panel').classList.remove('open');
+          openBrowse({ ar: packageDisplayName(cat.name), en: packageDisplayName(cat.name), icon: railEmojiFor(cat.kind), kind: cat.kind, categoryId: cat.id, tab: SECTION_FOR_KIND[cat.kind] || 'home' });
+        });
+        row.appendChild(chip);
+      });
+      grid.appendChild(row);
+    }
+    if (!items.length && !globalSearch.busy) {
+      grid.insertAdjacentHTML('beforeend', `<div class="empty">${I18N.t('لا توجد نتائج مطابقة.', 'No matching results.')}</div>`);
+      return;
+    }
+    const card = cardFactory(items);
+    items.forEach((item) => grid.appendChild(card(item)));
+  }
+
   function renderGlobalSearch(query) {
     const grid = $('#search-results');
     const q = query.trim();
+    globalSearch.query = q;
+    globalSearch.serverItems = [];
     if (!q) {
+      globalSearch.pendingKinds = [];
+      globalSearch.busy = false;
+      Bridge.searchCatalog('live', ''); // cancels any pending provider search
       grid.innerHTML = `<div class="empty">${I18N.t('اكتب للبحث في أفلامك ومسلسلاتك وقنواتك.', 'Type to search your movies, series and channels.')}</div>`;
       return;
     }
-    const needle = q.toLowerCase();
-    const items = Bridge.allItems().filter((it) => (it.title || '').toLowerCase().includes(needle)).slice(0, 60);
-    grid.innerHTML = items.length ? '' : `<div class="empty">${I18N.t('لا توجد نتائج.', 'No results.')}</div>`;
-    const card = cardFactory(items);
-    items.forEach((item) => grid.appendChild(card(item)));
+    // Instant local answer, then the provider is asked for each kind in turn
+    // (the bridge runs one provider search at a time).
+    globalSearch.pendingKinds = ['live', 'vod', 'series'];
+    globalSearch.busy = true;
+    paintGlobalSearch();
+    requestNextGlobalKind();
+  }
+
+  // Single entry point for provider search results: routes to whichever
+  // search (header or section) is currently active.
+  function onSearchResult(result) {
+    if (globalSearchActive()) {
+      if (result && Array.isArray(result.items)) globalSearch.serverItems = globalSearch.serverItems.concat(result.items);
+      requestNextGlobalKind();
+      paintGlobalSearch();
+      return;
+    }
+    renderSearchResults(result);
   }
 
   /* ---------------------------- shortcut views ---------------------------- */
@@ -896,6 +1003,9 @@ const View = (function () {
     renderGlobalSearch,
     handleSectionSearch,
     renderSearchResults,
+    onSearchResult,
+    playNextEpisode,
+    clearHistory,
     openSeriesDetail,
     openPackages,
     openBrowse,

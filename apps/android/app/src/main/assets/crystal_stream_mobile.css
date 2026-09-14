@@ -128,7 +128,9 @@ html[dir="ltr"] .icon-flip-ltr{ transform:scaleX(-1); }
 .lang-toggle button.active{ background:var(--gold); color:var(--gold-ink); }
 .login-brand{ position:absolute; inset-inline-start:var(--gutter); bottom:var(--sp-5); z-index:2; display:flex; align-items:center; gap:var(--sp-3); }
 .login-brand .brand-mark{ width:52px; height:52px; border-radius:16px; box-shadow:none; border:1px solid var(--gold-line); }
-.login-brand-text h1{ margin:0; font-size:22px; font-weight:800; }
+.login-brand-text{ min-width:0; }
+.login-brand-text h1{ margin:0; font-size:22px; font-weight:800; text-align:start; }
+html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .login-brand-text p{ margin:0; font-size:12.5px; color:var(--mist); }
 
 .login-body{ flex:1; padding:var(--sp-4) var(--gutter) var(--sp-6); display:flex; flex-direction:column; }
@@ -382,6 +384,12 @@ html[dir="ltr"] .icon-flip-ltr{ transform:scaleX(-1); }
 .search-head-title{ font-size:14px; font-weight:800; }
 .search-head-count{ font-size:11.5px; color:var(--mist); display:inline-flex; align-items:center; gap:6px; }
 .search-head-count .spinner{ width:12px; height:12px; border-width:2px; }
+/* matching packages shown above global search results */
+.search-packages{ grid-column:1/-1; display:flex; align-items:center; gap:8px; overflow-x:auto; scrollbar-width:none; padding:2px 0 6px; }
+.search-packages::-webkit-scrollbar{ display:none; }
+.search-packages-label{ flex:none; font-size:11px; font-weight:800; color:var(--gold); }
+.chip-pk{ display:inline-flex; align-items:center; gap:6px; padding:7px 12px; color:var(--paper); border-color:var(--gold-line); background:var(--gold-soft); }
+.chip-pk b{ font-size:10.5px; color:var(--gold); font-weight:800; }
 .index-clear{ width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:var(--mist); background:rgba(255,255,255,.08); flex:none; }
 .index-clear .icon{ font-size:12px; }
 .index-clear[hidden]{ display:none; }
