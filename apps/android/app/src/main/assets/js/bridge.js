@@ -1,6 +1,6 @@
 /* +Nova — native bridge adapter.
  * This is the ONLY file that calls window.CrystalPlayer.* or defines the
- * window.on*/setX callbacks MainActivity.kt invokes via evaluateJavascript.
+ * window.onX / setX callbacks MainActivity.kt invokes via evaluateJavascript.
  * Every other file talks to `Bridge`, never to `window.CrystalPlayer` or a
  * native callback name directly — that keeps the native contract in one
  * place and makes it easy to verify nothing required is missing.
