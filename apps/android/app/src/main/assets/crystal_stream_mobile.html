@@ -129,13 +129,18 @@
     </div>
     <div class="app-brand"><div class="brand-mark"><img src="brand-logo.png" alt="+Nova"></div><span dir="ltr">+Nova</span></div>
     <div class="header-actions">
-      <button class="icon-btn" id="notif-btn" aria-label="notifications"><svg class="icon"><use href="#i-bell"/></svg></button>
+      <button class="icon-btn" id="notif-btn" aria-label="notifications"><svg class="icon"><use href="#i-bell"/></svg><span class="notif-badge" id="notif-badge" hidden>0</span></button>
     </div>
   </header>
 
   <div class="notif-panel" id="notif-panel">
     <div class="notif-head"><span data-ar="الإشعارات" data-en="Notifications">الإشعارات</span><button class="icon-btn" id="notif-close" style="width:30px;height:30px"><svg class="icon" style="font-size:13px"><use href="#i-close"/></svg></button></div>
-    <div class="notif-empty" data-ar="لا توجد إشعارات جديدة" data-en="No new notifications">لا توجد إشعارات جديدة</div>
+    <div class="notif-list" id="notif-list"></div>
+    <div class="notif-empty" id="notif-empty" data-ar="لا توجد إشعارات جديدة" data-en="No new notifications">لا توجد إشعارات جديدة</div>
+    <div class="notif-tools" id="notif-tools" hidden>
+      <button type="button" id="notif-read-all" data-ar="تحديد الكل كمقروء" data-en="Mark all as read">تحديد الكل كمقروء</button>
+      <button type="button" id="notif-clear" data-ar="مسح" data-en="Clear">مسح</button>
+    </div>
   </div>
 
   <div class="search-panel" id="search-panel">
@@ -274,7 +279,7 @@
           <div class="index-stat"><strong id="live-stat-total">0</strong><span data-ar="كل القنوات" data-en="all channels">كل القنوات</span></div>
           <div class="index-stat"><strong id="live-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="live-search" data-ar-ph="ابحث في القنوات والعناوين المحملة" data-en-ph="Search loaded channels and titles"></div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="live-search" data-ar-ph="ابحث في القنوات والعناوين المحملة" data-en-ph="Search loaded channels and titles"><button type="button" class="index-clear" data-clear="live-search" hidden aria-label="clear"><svg class="icon"><use href="#i-close"/></svg></button></div>
         <button class="index-open shine" data-open-packages="live"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="live-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="live-chipbar"></div>
@@ -306,7 +311,7 @@
           <div class="index-stat"><strong id="movies-stat-total">0</strong><span data-ar="كل الأفلام" data-en="all movies">كل الأفلام</span></div>
           <div class="index-stat"><strong id="movies-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="movies-search" data-ar-ph="ابحث في الأفلام والعناوين المحملة" data-en-ph="Search loaded movies and titles"></div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="movies-search" data-ar-ph="ابحث في الأفلام والعناوين المحملة" data-en-ph="Search loaded movies and titles"><button type="button" class="index-clear" data-clear="movies-search" hidden aria-label="clear"><svg class="icon"><use href="#i-close"/></svg></button></div>
         <button class="index-open shine" data-open-packages="movies"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="movies-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="movies-chipbar"></div>
@@ -338,7 +343,7 @@
           <div class="index-stat"><strong id="series-stat-total">0</strong><span data-ar="كل المسلسلات" data-en="all series">كل المسلسلات</span></div>
           <div class="index-stat"><strong id="series-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="series-search" data-ar-ph="ابحث في المسلسلات والعناوين المحملة" data-en-ph="Search loaded series and titles"></div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="series-search" data-ar-ph="ابحث في المسلسلات والعناوين المحملة" data-en-ph="Search loaded series and titles"><button type="button" class="index-clear" data-clear="series-search" hidden aria-label="clear"><svg class="icon"><use href="#i-close"/></svg></button></div>
         <button class="index-open shine" data-open-packages="series"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="series-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="series-chipbar"></div>
@@ -474,6 +479,7 @@
 <script src="js/i18n.js"></script>
 <script src="js/bridge.js"></script>
 <script src="js/render.js"></script>
+<script src="js/notify.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

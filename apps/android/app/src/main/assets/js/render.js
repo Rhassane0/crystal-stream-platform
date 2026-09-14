@@ -93,6 +93,32 @@ const View = (function () {
     return wrap;
   }
 
+  /* ---------------------------- watch history ---------------------------- */
+  // "Last watched" is a local, per-device list of what the user opened, newest
+  // first. Native only reports resume positions (and none for live), so this
+  // is the only record of *order* — kept in localStorage, capped at 40.
+  const HISTORY_KEY = 'nova-watch-history';
+  function readHistory() {
+    try { const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(raw) ? raw : []; } catch (e) { return []; }
+  }
+  function recordWatch(kind, id) {
+    if (!kind || !id) return;
+    const key = Bridge.itemKey(kind, id);
+    const next = [{ key, kind, id: String(id), at: Date.now() }].concat(readHistory().filter((h) => h.key !== key)).slice(0, 40);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch (e) { /* storage full or disabled: history is best-effort */ }
+  }
+  function historyItems() {
+    return readHistory().map((h) => Bridge.getItem(h.kind, h.id)).filter(Boolean);
+  }
+  function playItem(item) {
+    recordWatch(item.kind, item.id);
+    Bridge.play(item.id, item.kind);
+  }
+  function playEpisode(seriesId, episode) {
+    recordWatch('series', seriesId);
+    Bridge.play(episode.id, 'episode');
+  }
+
   function escapeHtml(value) {
     return String(value || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   }
@@ -145,7 +171,7 @@ const View = (function () {
     const art = el.querySelector('.art');
     art.prepend(item.kind === 'live' ? liveArtNode(item) : artNode(item));
     art.appendChild(favoriteButton(item));
-    const open = () => { if (item.kind === 'series') openSeriesDetail(item.id); else Bridge.play(item.id, item.kind); };
+    const open = () => { if (item.kind === 'series') openSeriesDetail(item.id); else playItem(item); };
     el.addEventListener('click', open);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
     return el;
@@ -168,7 +194,7 @@ const View = (function () {
     const art = el.querySelector('.art');
     art.prepend(liveArtNode(item));
     art.appendChild(favoriteButton(item));
-    const open = () => Bridge.play(item.id, item.kind);
+    const open = () => playItem(item);
     el.addEventListener('click', open);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
     return el;
@@ -221,7 +247,7 @@ const View = (function () {
     heroArt.className = 'hero-art art-' + tintFor(item.id);
     heroArt.innerHTML = '';
     heroArt.appendChild(artNode(item));
-    $('#home-hero-play').onclick = () => { if (item.kind === 'series') openSeriesDetail(item.id); else Bridge.play(item.id, item.kind); };
+    $('#home-hero-play').onclick = () => { if (item.kind === 'series') openSeriesDetail(item.id); else playItem(item); };
     $('#home-hero-title').onclick = () => { if (item.kind === 'series') openSeriesDetail(item.id); };
     const addBtn = $('#home-hero-add');
     const key = Bridge.itemKey(item.kind, item.id);
@@ -332,6 +358,7 @@ const View = (function () {
     const recent = all.slice(-12).reverse();
 
     const specs = [
+      { ar: 'آخر ما شاهدت', en: 'Last watched', icon: '🕘', items: historyItems() },
       { ar: 'أكمل المشاهدة', en: 'Continue watching', icon: '⏯️', items: continueItems, seeAll: false },
       { ar: 'الأكثر مشاهدة', en: 'Most watched', icon: '👑', items: trending },
       { ar: 'أفضل جودة 4K', en: 'Best in 4K', icon: { badge: '4K' }, items: fourK },
@@ -365,7 +392,13 @@ const View = (function () {
   // already-computed item list.
   const browse = { ar: '', en: '', icon: '', items: [], kind: null, categoryId: null, tab: 'home' };
 
+  // Where the user was in a section before leaving for the browse / package
+  // screens; goSection() puts them back there on return.
+  const savedScroll = {};
+  function rememberScroll() { savedScroll[currentSection] = $('#app-body').scrollTop; }
+
   function openBrowse(spec) {
+    rememberScroll();
     Object.assign(browse, { items: [], kind: null, categoryId: null, tab: 'home' }, spec);
     if (browse.categoryId && Bridge.itemsFor(browse.kind, browse.categoryId).length === 0) {
       Bridge.loadCatalogPage(browse.kind, browse.categoryId, 0);
@@ -489,6 +522,9 @@ const View = (function () {
     const kind = CATALOG_KIND[section];
     renderChipbar($('#' + section + '-chipbar'), section);
     updateIndexStats(section, kind);
+    // A search is in progress on this section: keep its results on screen
+    // (catalog page events re-render the section while the user is typing).
+    if (activeSearchSection === section) { $('#' + section + '-rails').hidden = true; $('#' + section + '-grid').hidden = false; return; }
     $('#' + section + '-rails').hidden = false;
     $('#' + section + '-grid').hidden = true;
     renderCategoryRails(section, kind);
@@ -527,11 +563,17 @@ const View = (function () {
   }
 
   function openPackages(section) {
+    rememberScroll();
+    if (packages.section !== section) {
+      // A different section: fresh list. Same section: keep the query, page
+      // size and position so the user lands on the package they last chose.
+      packages.query = '';
+      packages.limit = 60;
+      const input = $('#packages-search');
+      if (input) input.value = '';
+    }
     packages.section = section;
-    packages.query = '';
-    packages.limit = 60;
-    const input = $('#packages-search');
-    if (input) input.value = '';
+    packages.revealSelected = true;
     goSection('packages');
   }
 
@@ -567,6 +609,9 @@ const View = (function () {
       ? packageCollator.compare(packageDisplayName(a.category.name), packageDisplayName(b.category.name))
       : providerPackageOrder(a.category, a.index) - providerPackageOrder(b.category, b.index));
 
+    // Make sure the chosen package is within the rendered page so it can be revealed.
+    const selectedIndex = filtered.findIndex(({ category }) => category.id === filters[section]);
+    if (packages.revealSelected && selectedIndex >= packages.limit) packages.limit = Math.ceil((selectedIndex + 1) / 60) * 60;
     const list = $('#packages-list');
     list.innerHTML = '';
     const visible = filtered.slice(0, packages.limit);
@@ -594,6 +639,11 @@ const View = (function () {
       list.appendChild(row);
     });
     if (!visible.length) list.innerHTML = `<div class="empty">${I18N.t('لا توجد حزمة مطابقة لهذا البحث.', 'No package matches this search.')}</div>`;
+    if (packages.revealSelected) {
+      packages.revealSelected = false;
+      const row = list.querySelector('.pk-row.selected');
+      if (row) requestAnimationFrame(() => row.scrollIntoView({ block: 'center' }));
+    }
 
     $('#packages-total').textContent = source.length.toLocaleString('en-US');
     $('#packages-summary').textContent = I18N.t(`عرض ${visible.length} من ${filtered.length} حزمة`, `${visible.length} of ${filtered.length} packages`);
@@ -608,29 +658,55 @@ const View = (function () {
   /* ---------------------------- per-section search ---------------------------- */
 
   let activeSearchSection = null;
+  let activeSearchQuery = '';
+
+  function localMatches(kind, query) {
+    const q = query.trim().toLocaleLowerCase();
+    return Bridge.itemsFor(kind).filter((it) => (it.title || '').toLocaleLowerCase().includes(q)
+      || categoryRaw(kind, it.categoryId).toLocaleLowerCase().includes(q));
+  }
+
+  function paintSearchGrid(section, items, pending) {
+    const grid = $('#' + section + '-grid');
+    grid.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'search-head';
+    head.innerHTML = `<span class="search-head-title">${I18N.t('نتائج البحث عن', 'Results for')} «${escapeHtml(activeSearchQuery)}»</span><span class="search-head-count">${items.length.toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}${pending ? ' · <i class="spinner"></i>' : ''}</span>`;
+    grid.appendChild(head);
+    grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
+    if (!items.length && !pending) {
+      grid.insertAdjacentHTML('beforeend', `<div class="empty">${I18N.t('لا توجد نتائج مطابقة.', 'No matching results.')}</div>`);
+      return;
+    }
+    const card = cardFactory(items);
+    items.forEach((item) => grid.appendChild(card(item)));
+  }
 
   function handleSectionSearch(section, query) {
     const kind = CATALOG_KIND[section];
     if (!query.trim()) {
       activeSearchSection = null;
+      activeSearchQuery = '';
+      Bridge.searchCatalog(kind, '');
       renderSection(section);
       return;
     }
     activeSearchSection = section;
+    activeSearchQuery = query.trim();
     $('#' + section + '-rails').hidden = true;
     $('#' + section + '-grid').hidden = false;
-    $('#' + section + '-grid').innerHTML = `<div class="empty">${I18N.t('جارٍ البحث…', 'Searching…')}</div>`;
+    // Instant answer from what is already loaded; the provider search then
+    // replaces it with the complete result set.
+    paintSearchGrid(section, localMatches(kind, query), true);
     Bridge.searchCatalog(kind, query);
   }
 
   function renderSearchResults(result) {
-    if (!activeSearchSection) return;
+    if (!activeSearchSection || !result) return;
     const kind = CATALOG_KIND[activeSearchSection];
-    const grid = $('#' + activeSearchSection + '-grid');
-    grid.innerHTML = '';
-    const items = result ? result.items : [];
-    if (!items.length) { grid.innerHTML = `<div class="empty">${I18N.t('لا توجد نتائج.', 'No results.')}</div>`; return; }
-    items.forEach((item) => grid.appendChild(kind === 'live' ? channelCard(item) : posterCard(item)));
+    const local = localMatches(kind, activeSearchQuery);
+    const merged = uniq((result.items || []).concat(local));
+    paintSearchGrid(activeSearchSection, merged, false);
   }
 
   /* ---------------------------- series detail ---------------------------- */
@@ -685,7 +761,7 @@ const View = (function () {
     const episodes = bySeason.get(seasons[activeSeason]) || [];
     const epList = $('#ep-list');
     epList.innerHTML = '';
-    $('#detail-play').onclick = () => { if (episodes[0]) Bridge.play(episodes[0].id, 'episode'); };
+    $('#detail-play').onclick = () => { if (episodes[0]) playEpisode(seriesData.seriesId, episodes[0]); };
     episodes.forEach((ep) => {
       const progressEntry = Bridge.state.playbackProgress[ep.id];
       const progress = progressEntry && progressEntry.durationMs > 0 ? progressEntry.positionMs / progressEntry.durationMs : 0;
@@ -702,7 +778,7 @@ const View = (function () {
           ${ep.description ? `<div class="ep-meta">${escapeHtml(ep.description)}</div>` : ''}
         </div>`;
       if (ep.logoUrl) row.querySelector('.ep-thumb').prepend(artNode(ep));
-      row.addEventListener('click', () => Bridge.play(ep.id, 'episode'));
+      row.addEventListener('click', () => playEpisode(seriesData.seriesId, ep));
       epList.appendChild(row);
     });
   }
@@ -785,6 +861,7 @@ const View = (function () {
     if (name === 'settings') renderSettings();
     if (name === 'favorites') renderFavorites();
     if (name === 'recent') renderRecent();
+    if (savedScroll[name] != null) { $('#app-body').scrollTop = savedScroll[name]; delete savedScroll[name]; }
   }
 
   // Re-paint whatever is on screen with the current language (static strings
@@ -822,6 +899,8 @@ const View = (function () {
     openSeriesDetail,
     openPackages,
     openBrowse,
+    playItem,
+    historyItems,
     renderBrowse,
     get browseTab() { return browse.tab; },
     renderPackages,

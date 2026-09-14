@@ -55,7 +55,7 @@
       }
     });
 
-    $$('.lang-toggle button').forEach((b) => b.addEventListener('click', () => { I18N.set(b.dataset.lang); View.rerender(); }));
+    $$('.lang-toggle button').forEach((b) => b.addEventListener('click', () => { I18N.set(b.dataset.lang); View.rerender(); Notify.render(); }));
   }
 
   /* -------------------------- nav -------------------------- */
@@ -84,11 +84,15 @@
     ['live', 'movies', 'series'].forEach((section) => {
       const input = $('#' + section + '-search');
       if (!input) return;
+      const clear = $('[data-clear="' + section + '-search"]');
       let debounce = null;
+      const sync = () => { if (clear) clear.hidden = !input.value; };
       input.addEventListener('input', () => {
+        sync();
         clearTimeout(debounce);
-        debounce = setTimeout(() => View.handleSectionSearch(section, input.value), 300);
+        debounce = setTimeout(() => View.handleSectionSearch(section, input.value), 150);
       });
+      if (clear) clear.addEventListener('click', () => { input.value = ''; sync(); clearTimeout(debounce); View.handleSectionSearch(section, ''); input.blur(); });
     });
   }
 
@@ -126,8 +130,16 @@
   /* -------------------------- notifications -------------------------- */
 
   function wireNotifications() {
-    $('#notif-btn').addEventListener('click', (e) => { e.stopPropagation(); $('#notif-panel').classList.toggle('open'); });
+    Notify.render();
+    $('#notif-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = $('#notif-panel');
+      panel.classList.toggle('open');
+      if (panel.classList.contains('open')) Notify.render();
+    });
     $('#notif-close').addEventListener('click', () => $('#notif-panel').classList.remove('open'));
+    $('#notif-read-all').addEventListener('click', () => Notify.markAllRead());
+    $('#notif-clear').addEventListener('click', () => Notify.clearAll());
     document.addEventListener('click', (e) => {
       const panel = $('#notif-panel');
       if (panel.classList.contains('open') && !panel.contains(e.target) && e.target.id !== 'notif-btn') panel.classList.remove('open');
@@ -157,8 +169,9 @@
   function wireBridge() {
     Bridge.on('auth', (state) => { if (state === 'signed_out') backToLogin(); });
 
-    Bridge.on('catalog', () => {
+    Bridge.on('catalog', (info) => {
       clearTimeout(splashTimer);
+      if (info && info.reason === 'loaded') Notify.onCatalogLoaded();
       if (!$('#screen-app').classList.contains('active')) enterApp();
       else {
         View.renderHome();
@@ -195,6 +208,7 @@
         submit.disabled = true;
         errorEl.classList.remove('show');
       } else if (payload.state === 'error') {
+        if (payload.message !== 'missing-fields' && $('#screen-app').classList.contains('active')) Notify.onPlaylistError(payload.message);
         submit.disabled = false;
         errorEl.querySelector('span').textContent = payload.message === 'missing-fields'
           ? I18N.t('يرجى إدخال جميع الحقول المطلوبة.', 'Please fill in all required fields.')

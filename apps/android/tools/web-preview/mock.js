@@ -66,5 +66,13 @@
     window.setNativeCapabilities(true);
     if (location.hash === '#login') { setTimeout(() => window.onSignedOut(), 200); return; }
     setTimeout(loadCatalog, 300);
+    // #notif seeds the 'seen latest' memory with half the latest rail so the other half reads as new
+    if (location.hash === '#notif') { const latest = allItems.filter((i) => i.kind === 'vod').slice(0, 10); localStorage.setItem('nova-seen-latest', JSON.stringify(latest.slice(5).map((i) => i.kind + ':' + i.id))); localStorage.setItem('nova-watch-history', JSON.stringify([{ key: 'vod:m1', kind: 'vod', id: 'm1', at: Date.now() - 3600e3 }, { key: 'live:l1', kind: 'live', id: 'l1', at: Date.now() - 7200e3 }])); setTimeout(() => document.getElementById('notif-btn').click(), 1600); }
+    // #live-search=mbc opens Live and types into the index-card search
+    const ls = location.hash.match(/^#live-search=(.*)$/);
+    if (ls) setTimeout(() => { eval("View.goSection('live')"); const i = document.getElementById('live-search'); i.value = decodeURIComponent(ls[1]); i.dispatchEvent(new Event('input')); setTimeout(() => { document.getElementById('app-body').scrollTop = 560; }, 900); }, 1200);
+    // #search=abc opens the header search with a query (for screenshots)
+    const m = location.hash.match(/^#search=(.*)$/);
+    if (m) setTimeout(() => { document.getElementById('header-search-btn').click(); const i = document.getElementById('header-search-input'); i.value = decodeURIComponent(m[1]); i.dispatchEvent(new Event('input')); }, 900);
   });
 })();

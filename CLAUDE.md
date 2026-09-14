@@ -21,6 +21,7 @@ Android phone app's UI.
 | `js/i18n.js` | AR/EN swap via `data-ar`/`data-en` (+ `data-ar-ph`/`data-en-ph` for placeholders) | logic — leave |
 | `js/bridge.js` | **the only file** that calls `CrystalPlayer.*` or defines `window.on*` callbacks | **do not touch** — native contract |
 | `js/render.js` | builds cards, rails, index stats, package list, episodes, navigation | markup strings are fair game; keep the `Bridge.*` calls and `filters[section]` semantics |
+| `js/notify.js` | in-app notifications derived on-device (new titles via `rails.latest`, resume reminders, session, playlist errors); localStorage-backed | logic — extend via `Notify.push` |
 | `js/app.js` | boot + event wiring | keep listener names |
 
 Design tokens (CSS `:root`): navy ground `--ink #0B1526`, panels `--panel /
@@ -41,13 +42,16 @@ Layout facts that renderers rely on:
   `"12 - "` prefix and `|` separators) everywhere they are shown.
 - Home rails are generated in `renderHome()` from the catalog (rails + title/category keyword matching for Sports/Kids/4K); `buildRail()` owns the markup. Every "See all" opens the browse screen (`data-section="browse"`, `openBrowse()`), which pages provider categories through `Bridge.loadCatalogPage`.
 - A rail/grid uses one card shape: all-live lists get the landscape channel card, mixed lists get poster cards (live items as `.card-poster-live`).
+- "Last watched" is a local watch history (`nova-watch-history` in localStorage) written by `playItem()` / `playEpisode()` in render.js — route every play through those, never `Bridge.play` directly from UI code.
+- `goSection()` restores a remembered scroll position (`rememberScroll()` is called by `openBrowse`/`openPackages`); the package list re-reveals the selected row.
+- Grids need `grid-auto-rows:max-content`: a grid inside the scrolling flex panel otherwise divides its height across rows (this was the clipped header-search bug).
 - The package list screen (`data-section="packages"`) is a different view over
   `Bridge.state.catalog.categories`; picking a row sets the same
   `filters[section]` the chip bar uses, then `goSection(section)`.
 
 Review in a browser without building the APK:
 `node apps/android/tools/web-preview/server.js` → http://localhost:8765/mock/phone.html
-(fake `CrystalPlayer` + fake catalog; see that folder's README).
+(fake `CrystalPlayer` + fake catalog; see that folder's README). Headless screenshots/measurements without the Chrome extension: `node apps/android/tools/web-preview/cdp.js <url> out.png [js-expr]`.
 
 ## Native player chrome (`MainActivity.kt`)
 
