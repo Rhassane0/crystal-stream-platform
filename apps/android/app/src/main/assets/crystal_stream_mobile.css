@@ -69,6 +69,8 @@ html.high-contrast{ --mist:#C3D0E2; --mist-2:#98A9C8; --line:#3C4E6E; --line-sof
 
 .icon{ width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .icon.filled{ fill:currentColor; stroke:none; }
+/* Titles follow their own script direction (Latin names read LTR, truncate at the end, and sit left in an RTL card, as in the reference). */
+.rail-head h2,.card-title,.card-meta,.pk-name,.browse-head h1,.ep-title,.detail-head h1,#home-hero-title{ unicode-bidi:plaintext; }
 html[dir="rtl"] .icon-flip-rtl{ transform:scaleX(-1); }
 html[dir="ltr"] .icon-flip-ltr{ transform:scaleX(-1); }
 
@@ -328,13 +330,17 @@ html[dir="ltr"] .icon-flip-ltr{ transform:scaleX(-1); }
 .art img{ width:100%; height:100%; object-fit:cover; }
 /* poster: gentle darkening at the base so badges/years stay legible */
 .card-poster .art::after{ content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(7,14,27,.18) 0%, transparent 28%, transparent 62%, rgba(7,14,27,.55) 100%); pointer-events:none; z-index:1; }
-/* channel: tinted stage with a soft glow behind a centred logo */
-.card-channel .art::before{ content:''; position:absolute; inset:0; background:radial-gradient(60% 70% at 50% 45%, rgba(255,255,255,.16), transparent 70%); z-index:1; pointer-events:none; }
-.card-channel .art::after{ content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(7,14,27,.1), transparent 30%, transparent 55%, rgba(7,14,27,.6)); pointer-events:none; z-index:1; }
-.card-channel .art img{ object-fit:contain; padding:16px 26px; position:relative; z-index:2; filter:drop-shadow(0 6px 14px rgba(0,0,0,.55)); }
-/* a live channel shown in a poster-shaped rail: same stage treatment, portrait */
-.card-poster-live .art::before{ content:''; position:absolute; inset:0; background:radial-gradient(55% 45% at 50% 42%, rgba(255,255,255,.16), transparent 70%); z-index:1; pointer-events:none; }
-.card-poster-live .art img{ object-fit:contain; padding:26px 20px 44px; position:relative; z-index:2; filter:drop-shadow(0 6px 14px rgba(0,0,0,.55)); }
+/* channel tile: the logo is the hero. A blurred, enlarged copy of the logo
+   fills the tile behind it so each card carries the channel's own colours. */
+.art-cover{ position:absolute; inset:0; }
+.art-cover .art-blur{ position:absolute; inset:-14%; width:128%; height:128%; max-width:none; object-fit:cover; filter:blur(18px) saturate(1.5) brightness(.6); opacity:.95; z-index:0; }
+.art-cover .art-logo{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:2; filter:drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+.card-channel .art::before{ content:''; position:absolute; inset:0; background:radial-gradient(70% 80% at 50% 50%, rgba(255,255,255,.10), transparent 72%); z-index:1; pointer-events:none; }
+.card-channel .art::after{ content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(7,14,27,.22), transparent 32%, transparent 68%, rgba(7,14,27,.42)); pointer-events:none; z-index:1; }
+.card-channel .art .art-logo{ padding:14px 22px; }
+/* a live channel inside a poster-shaped rail: same tile, portrait proportions */
+.card-poster-live .art::after{ background:linear-gradient(180deg, rgba(7,14,27,.22), transparent 26%, transparent 70%, rgba(7,14,27,.5)); }
+.card-poster-live .art .art-logo{ padding:34px 18px 40px; }
 .art-fill{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
 .art-mono{ font-size:32px; font-weight:900; opacity:.55; }
 .art-fill .icon{ font-size:16px; opacity:.5; }

@@ -69,6 +69,30 @@ const View = (function () {
     return img;
   }
 
+  // Live channel cover: the logo, crisp and large, over a blurred enlargement
+  // of itself so the tile takes on the channel's own colours. Falls back to
+  // the monogram when there is no logo or it fails to load.
+  function liveArtNode(item) {
+    if (!item.logoUrl) return fallbackArtNode(item);
+    const wrap = document.createElement('div');
+    wrap.className = 'art-cover';
+    const blur = document.createElement('img');
+    blur.className = 'art-blur';
+    blur.loading = 'lazy';
+    blur.alt = '';
+    blur.src = item.logoUrl;
+    blur.addEventListener('error', () => blur.remove(), { once: true });
+    const logo = document.createElement('img');
+    logo.className = 'art-logo';
+    logo.loading = 'lazy';
+    logo.alt = '';
+    logo.src = item.logoUrl;
+    logo.addEventListener('error', () => wrap.replaceWith(fallbackArtNode(item)), { once: true });
+    wrap.appendChild(blur);
+    wrap.appendChild(logo);
+    return wrap;
+  }
+
   function escapeHtml(value) {
     return String(value || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   }
@@ -119,7 +143,7 @@ const View = (function () {
         <div class="card-meta">${escapeHtml(opts.meta || categoryName(item.kind, item.categoryId) || item.year || '')}</div>
       </div>`;
     const art = el.querySelector('.art');
-    art.prepend(artNode(item));
+    art.prepend(item.kind === 'live' ? liveArtNode(item) : artNode(item));
     art.appendChild(favoriteButton(item));
     const open = () => { if (item.kind === 'series') openSeriesDetail(item.id); else Bridge.play(item.id, item.kind); };
     el.addEventListener('click', open);
@@ -142,7 +166,7 @@ const View = (function () {
         <div class="card-meta">${escapeHtml(categoryName('live', item.categoryId))}</div>
       </div>`;
     const art = el.querySelector('.art');
-    art.prepend(artNode(item));
+    art.prepend(liveArtNode(item));
     art.appendChild(favoriteButton(item));
     const open = () => Bridge.play(item.id, item.kind);
     el.addEventListener('click', open);

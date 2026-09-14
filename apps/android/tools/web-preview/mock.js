@@ -16,6 +16,9 @@
   };
 
   const img = (seed, w, h) => `https://picsum.photos/seed/${seed}/${w}/${h}`;
+  // Channel logos: transparent-background wordmarks in a brand colour, like real provider logos.
+  const logoColors = ['#7B2CBF','#E63946','#1D9BF0','#F4A261','#2A9D8F','#FFD166','#EF476F','#06D6A0'];
+  const logo = (title, i) => { const color = logoColors[i % logoColors.length]; const word = title.split(' ')[0]; const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='160'><text x='160' y='92' font-family='Arial Black,Arial' font-weight='900' font-size='${word.length > 5 ? 48 : 64}' fill='${color}' text-anchor='middle'>${word}</text><text x='160' y='128' font-family='Arial' font-size='20' fill='white' text-anchor='middle' opacity='.85'>${title.split(' ').slice(1).join(' ')}</text></svg>`; return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); };
   const liveNames = ['1 - AR | BEIN SPORT ULTRA UHD', '2 - AR | SOLO SPORT', '3 - AR | SOLO ENTERTAINMENT', '4 - FR | PRIME RAW 60fps', '5 - FR | FRANCE VIP RAW', '6 - FR | FRANCE SPORT VIP', '7 - FR | FRANCE HEVC VIP', '8 - ★ AR | Relax RAW', '9 - UK | SKY SPORTS', '10 - US | NEWS'];
   const vodNames = ['1 - TOP MOVIES BLURAY (MULTI-SUBS)', '2 - AR | Arabic Movies', '3 - EN | Action', '4 - EN | Kids Cartoon', '5 - EN | Horror', '6 - FR | Comédie'];
   const seriesNames = ['1 - AR | Ramadan 2024', '2 - EN | Netflix', '3 - EN | HBO', '4 - TR | Turkish Dubbed'];
@@ -32,13 +35,13 @@
     const titles = cat.kind === 'live' ? liveTitles : cat.kind === 'vod' ? movieTitles : seriesTitles;
     titles.forEach((t, i) => {
       const id = (cat.kind === 'live' ? 'l' : cat.kind === 'vod' ? 'm' : 's') + (ci * 20 + i + 1);
-      allItems.push({ id, title: t, kind: cat.kind, categoryId: cat.id, logoUrl: (i % 4 === 3) ? null : img(id, cat.kind === 'live' ? 320 : 400, cat.kind === 'live' ? 180 : 600), description: cat.kind !== 'live' ? 'رحلة ملحمية.. تاريخ يصنع من جديد' : null, year: cat.kind === 'vod' ? 2024 - (i % 3) : null });
+      allItems.push({ id, title: t, kind: cat.kind, categoryId: cat.id, logoUrl: (i % 4 === 3) ? null : (cat.kind === 'live' ? logo(t, i) : img(id, 400, 600)), description: cat.kind !== 'live' ? 'رحلة ملحمية.. تاريخ يصنع من جديد' : null, year: cat.kind === 'vod' ? 2024 - (i % 3) : null });
     });
   });
   // fixed ids used by progress/favorites above
   allItems.push({ id: 'm1', title: 'Dune: Part Two', kind: 'vod', categoryId: 'vc0', logoUrl: img('m1', 400, 600), year: 2024 });
   allItems.push({ id: 'm2', title: 'Deadpool & Wolverine 4K', kind: 'vod', categoryId: 'vc0', logoUrl: img('m2', 400, 600), year: 2024 });
-  allItems.push({ id: 'l1', title: 'beIN SPORTS 1 UHD', kind: 'live', categoryId: 'lc0', logoUrl: img('l1', 320, 180) });
+  allItems.push({ id: 'l1', title: 'beIN SPORTS 1 UHD', kind: 'live', categoryId: 'lc0', logoUrl: logo('beIN SPORTS 1 UHD', 0) });
   allItems.push({ id: '101', title: 'المؤسس عثمان', kind: 'series', categoryId: 'sc0', logoUrl: img('s101', 400, 600), year: 2023, description: 'رحلة ملحمية.. تاريخ يصنع من جديد' });
 
   function page(kind, categoryId, offset) {
