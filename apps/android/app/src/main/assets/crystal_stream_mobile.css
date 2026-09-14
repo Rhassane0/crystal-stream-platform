@@ -254,7 +254,7 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .hero-copy .hero-meta{ margin:var(--sp-2) 0 0; font-size:13px; color:var(--mist); line-height:1.5; }
 .hero-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:var(--sp-3); }
 .hero-tags:empty{ display:none; }
-.hero-tag{ padding:3px 9px; border-radius:7px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); font-size:10.5px; font-weight:800; color:var(--paper); backdrop-filter:blur(6px); }
+.hero-tag{ padding:3px 9px; border-radius:7px; background:rgba(11,21,38,.55); border:1px solid rgba(255,255,255,.18); font-size:10.5px; font-weight:800; color:var(--paper); }
 .hero-tag.gold{ background:var(--gold); border-color:var(--gold); color:var(--gold-ink); }
 .hero-actions{ display:flex; align-items:center; gap:var(--sp-3); margin-top:var(--sp-4); }
 .btn-hero-play{
@@ -339,7 +339,7 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 /* channel tile: the logo is the hero. A blurred, enlarged copy of the logo
    fills the tile behind it so each card carries the channel's own colours. */
 .art-cover{ position:absolute; inset:0; }
-.art-cover .art-blur{ position:absolute; inset:-14%; width:128%; height:128%; max-width:none; object-fit:cover; filter:blur(18px) saturate(1.5) brightness(.6); opacity:.95; z-index:0; }
+.art-cover .art-blur{ position:absolute; inset:25%; width:50%; height:50%; max-width:none; object-fit:cover; transform:scale(2.7); transform-origin:center; filter:blur(7px) saturate(1.5) brightness(.6); opacity:.95; z-index:0; will-change:transform; }
 .art-cover .art-logo{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; z-index:2; filter:drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
 .card-channel .art::before{ content:''; position:absolute; inset:0; background:radial-gradient(70% 80% at 50% 50%, rgba(255,255,255,.10), transparent 72%); z-index:1; pointer-events:none; }
 .card-channel .art::after{ content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(7,14,27,.22), transparent 32%, transparent 68%, rgba(7,14,27,.42)); pointer-events:none; z-index:1; }
@@ -352,16 +352,15 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .art-fill .icon{ font-size:16px; opacity:.5; }
 .card-favorite{
   position:absolute; top:9px; right:9px; z-index:4; width:32px; height:32px;
-  display:grid; place-items:center; border-radius:50%; background:rgba(7,14,27,.55); border:1px solid rgba(255,255,255,.22);
-  color:var(--paper); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); transition:transform .12s, color .12s;
+  display:grid; place-items:center; border-radius:50%; background:rgba(7,14,27,.66); border:1px solid rgba(255,255,255,.22);
+  color:var(--paper); transition:transform .12s, color .12s;
 }
 .card-favorite:active{ transform:scale(.88); }
 .card-favorite.active{ color:var(--gold); border-color:var(--gold); box-shadow:0 0 14px rgba(242,193,78,.45); }
 .card-favorite .icon{ font-size:14px; }
 .badge-quality{
   position:absolute; top:9px; left:9px; z-index:3; padding:3px 8px; border-radius:7px;
-  background:rgba(7,14,27,.72); border:1px solid rgba(255,255,255,.14); font-size:9.5px; font-weight:800; color:var(--paper); letter-spacing:.02em;
-  backdrop-filter:blur(6px);
+  background:rgba(7,14,27,.78); border:1px solid rgba(255,255,255,.14); font-size:9.5px; font-weight:800; color:var(--paper); letter-spacing:.02em;
 }
 .badge-quality.q-4k{ background:var(--gold); border-color:var(--gold); color:var(--gold-ink); box-shadow:0 4px 12px rgba(242,193,78,.35); }
 .art-live-pill{
@@ -393,7 +392,8 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .index-clear{ width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:var(--mist); background:rgba(255,255,255,.08); flex:none; }
 .index-clear .icon{ font-size:12px; }
 .index-clear[hidden]{ display:none; }
-.grid .card{ width:100%; }
+.grid .card{ width:100%; content-visibility:auto; contain-intrinsic-size:120px 230px; }
+.grid.grid-wide .card{ contain-intrinsic-size:180px 176px; }
 .grid .card-poster .art{ height:168px; }
 .grid.grid-wide{ grid-template-columns:repeat(2,1fr); }
 .grid.grid-wide .card-channel{ width:100%; }
@@ -543,7 +543,7 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .ep-thumb{ position:relative; flex:none; width:92px; height:124px; border-radius:var(--r-md); overflow:hidden; background:var(--panel-2); }
 .ep-thumb img{ width:100%; height:100%; object-fit:cover; }
 .ep-thumb .play-dot{ position:absolute; inset:0; display:grid; place-items:center; color:#fff; }
-.ep-thumb .play-dot .icon{ width:34px !important; height:34px !important; padding:9px; border-radius:50%; background:rgba(7,14,27,.55); border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(4px); }
+.ep-thumb .play-dot .icon{ width:34px !important; height:34px !important; padding:9px; border-radius:50%; background:rgba(7,14,27,.62); border:1px solid rgba(255,255,255,.22); }
 .ep-thumb .card-progress{ height:3px; }
 .ep-copy{ flex:1; min-width:0; }
 .ep-num{ font-size:11px; font-weight:800; color:var(--gold); }

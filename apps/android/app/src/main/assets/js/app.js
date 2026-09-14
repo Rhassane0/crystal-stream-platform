@@ -166,7 +166,7 @@
     $('#search-close').addEventListener('click', () => { panel.classList.remove('open'); input.value = ''; View.renderGlobalSearch(''); });
     input.addEventListener('input', () => {
       clearTimeout(debounce);
-      debounce = setTimeout(() => View.renderGlobalSearch(input.value), 150);
+      debounce = setTimeout(() => View.renderGlobalSearch(input.value), 260);
     });
   }
 
@@ -178,6 +178,7 @@
     Bridge.on('catalog', (info) => {
       clearTimeout(splashTimer);
       if (info && info.reason === 'loaded') Notify.onCatalogLoaded();
+      View.flushPendingPlay();
       if (!$('#screen-app').classList.contains('active')) enterApp();
       else {
         View.renderHome();

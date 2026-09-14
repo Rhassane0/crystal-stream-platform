@@ -132,9 +132,27 @@ const View = (function () {
     if (!entries.length) entries = seedHistoryFromProgress();
     return entries.map((h) => Bridge.getItem(h.kind, h.id) || (h.snap ? Object.assign({ id: h.id, kind: h.kind }, h.snap) : null)).filter(Boolean);
   }
+  // An item shown from a history snapshot may not be in this session's
+  // catalog yet (native resolves play() against what it has loaded). Pull its
+  // package page first and play as soon as the page lands.
+  let pendingPlay = null;
   function playItem(item) {
     recordWatch(item.kind, item.id);
+    if (!Bridge.getItem(item.kind, item.id) && item.categoryId && item.kind !== 'episode') {
+      pendingPlay = { kind: item.kind, id: item.id, until: Date.now() + 15000 };
+      Bridge.loadCatalogPage(item.kind, item.categoryId, 0);
+      return;
+    }
     Bridge.play(item.id, item.kind);
+  }
+  function flushPendingPlay() {
+    if (!pendingPlay) return;
+    if (Date.now() > pendingPlay.until) { pendingPlay = null; return; }
+    if (Bridge.getItem(pendingPlay.kind, pendingPlay.id)) {
+      const { kind, id } = pendingPlay;
+      pendingPlay = null;
+      Bridge.play(id, kind);
+    }
   }
   let lastEpisodeId = null;
   function playEpisode(seriesId, episode) {
@@ -407,18 +425,23 @@ const View = (function () {
       { ar: 'القنوات المباشرة', en: 'Live channels', icon: '📡', items: live },
       { ar: 'أضيف حديثاً', en: 'Recently added', icon: '🆕', items: recent },
     ];
-    // Rebuilding the rails must not reset where the user had scrolled each one.
+    // Rebuild off-DOM and swap in one step: clearing the container and
+    // re-appending rail by rail forced layouts on a nearly empty page, which
+    // clamped #app-body's scroll to the top (visible when tapping a heart).
     const container = $('#home-rails');
+    const body = $('#app-body');
+    const pageScroll = body.scrollTop;
     const scrollMemo = new Map();
-    $$('.rail', container).forEach((r) => scrollMemo.set(r.querySelector('h2').textContent, r.querySelector('.rail-track').scrollLeft));
-    container.innerHTML = '';
-    specs.forEach((spec) => {
-      const rail = buildRail(spec);
-      if (!rail) return;
-      container.appendChild(rail);
+    $$('.rail', container).forEach((old) => scrollMemo.set(old.querySelector('h2').textContent, old.querySelector('.rail-track').scrollLeft));
+    const fragment = document.createDocumentFragment();
+    const built = [];
+    specs.forEach((spec) => { const rail = buildRail(spec); if (rail) { fragment.appendChild(rail); built.push(rail); } });
+    container.replaceChildren(fragment);
+    built.forEach((rail) => {
       const prev = scrollMemo.get(rail.querySelector('h2').textContent);
       if (prev) rail.querySelector('.rail-track').scrollLeft = prev;
     });
+    if (body.scrollTop !== pageScroll) body.scrollTop = pageScroll;
   }
 
   /* ---------------------------- browse ("see all") screen ---------------------------- */
@@ -845,7 +868,7 @@ const View = (function () {
       .slice(0, 12);
     const local = Bridge.allItems().filter((it) => (it.title || '').toLocaleLowerCase().includes(needle)
       || categoryRaw(it.kind, it.categoryId).toLocaleLowerCase().includes(needle));
-    const items = uniq(globalSearch.serverItems.concat(local)).slice(0, 90);
+    const items = uniq(globalSearch.serverItems.concat(local)).slice(0, 60);
 
     grid.innerHTML = '';
     grid.classList.toggle('grid-wide', items.length > 0 && items.every((i) => i.kind === 'live'));
@@ -1010,6 +1033,7 @@ const View = (function () {
     openPackages,
     openBrowse,
     playItem,
+    flushPendingPlay,
     historyItems,
     renderBrowse,
     get browseTab() { return browse.tab; },

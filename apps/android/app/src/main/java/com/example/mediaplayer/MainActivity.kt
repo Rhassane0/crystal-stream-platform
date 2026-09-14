@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   private val catalogPageCache = mutableMapOf<String, CatalogSnapshot>()
   private var catalogPageCacheScope: String? = null
+  private var catalogItemsScope: String? = null
   @Volatile private var episodeStreams: Map<String, String> = emptyMap()
   @Volatile private var episodeItems: Map<String, CatalogEpisode> = emptyMap()
   @Volatile private var currentLibraryScope: String = "default"
@@ -907,7 +908,13 @@ class MainActivity : ComponentActivity() {
       }
     }
     val railItems = catalog.rails?.let { it.trending + it.latest + it.recommended }.orEmpty()
-    catalogItems = (catalog.items + railItems).associateBy(::catalogItemKey)
+    // A session may paint a cached snapshot first and a fresh one right after
+    // (personal playlists: compact cache, then a one-package-per-kind preview).
+    // The WebView keeps the union of everything it was sent, so the lookup map
+    // play() resolves against must keep it too — within one library scope.
+    val previous = if (catalogItemsScope == currentLibraryScope) catalogItems.values else emptyList()
+    catalogItemsScope = currentLibraryScope
+    catalogItems = (previous + catalog.items + railItems).associateBy(::catalogItemKey)
     showCatalogStatusPayload(catalog, "onCatalogLoaded")
   }
 
