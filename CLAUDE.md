@@ -1,0 +1,74 @@
+# +Nova — agent notes
+
+Read `PROGRESS.md` first (handoff rules, hosted staging, verification boundary).
+This file only covers the things that are easy to break when touching the
+Android phone app's UI.
+
+## Branches
+
+- `main` — the shipped design (single-file `crystal_stream_mobile.html`),
+  committed and pushed. Do not modify it for redesign work.
+- `redesign/nova-frontend` — **local only, never pushed**. Holds the
+  redesigned phone frontend + native player chrome. Keep it local until the
+  owner decides; if they dislike it, `main` is the rollback.
+
+## Phone app frontend (`apps/android/app/src/main/assets/`)
+
+| File | Role | Safe to restyle? |
+|---|---|---|
+| `crystal_stream_mobile.html` | markup + inline SVG icon sprite | yes — but keep every `id`, `data-section`, `data-goto`, `data-tab`, `data-panel`, `data-lang`, `data-open-packages`, `data-pk-sort` |
+| `crystal_stream_mobile.css` | the whole visual system (tokens at the top) | yes, presentation only |
+| `js/i18n.js` | AR/EN swap via `data-ar`/`data-en` (+ `data-ar-ph`/`data-en-ph` for placeholders) | logic — leave |
+| `js/bridge.js` | **the only file** that calls `CrystalPlayer.*` or defines `window.on*` callbacks | **do not touch** — native contract |
+| `js/render.js` | builds cards, rails, index stats, package list, episodes, navigation | markup strings are fair game; keep the `Bridge.*` calls and `filters[section]` semantics |
+| `js/app.js` | boot + event wiring | keep listener names |
+
+Design tokens (CSS `:root`): navy ground `--ink #0B1526`, panels `--panel /
+--panel-2`, gold `--gold #F2C14E` (+ `--gold-hi`, `--gold-deep`, `--gold-ink`
+for text on gold), `--alert` red reserved for LIVE. One typeface: Cairo.
+
+Layout facts that renderers rely on:
+
+- `#app-body` is the single scroll container (infinite scroll listens on it).
+  The header is `position:absolute` over it; sections without a hero use
+  `.section-plain` for the top padding, sections with a hero start at 0.
+- Card corners are physical, not logical: quality badge top-left, heart
+  top-right, LIVE pill bottom-left, year bottom-right (matches the original
+  +Nova design in both AR and EN).
+- Forward arrows/chevrons use `.icon-flip-ltr` (asset points left = forward in
+  RTL); back arrows use `.icon-flip-rtl`.
+- Package names come through `packageDisplayName()` (strips the provider's
+  `"12 - "` prefix and `|` separators) everywhere they are shown.
+- The package list screen (`data-section="packages"`) is a different view over
+  `Bridge.state.catalog.categories`; picking a row sets the same
+  `filters[section]` the chip bar uses, then `goSection(section)`.
+
+Review in a browser without building the APK:
+`node apps/android/tools/web-preview/server.js` → http://localhost:8765/mock/phone.html
+(fake `CrystalPlayer` + fake catalog; see that folder's README).
+
+## Native player chrome (`MainActivity.kt`)
+
+There is no XML controller. The chrome is built in `onCreate` (from
+`// Native player chrome.` down to `playerView.setOnClickListener`) plus three
+builders: `createPlayerActionButton`, `createPlayerTransportButton`,
+`createPlayerSkipButton`. Playback logic only ever touches the `lateinit`
+fields, so a visual rebuild must keep these names **and types**:
+
+`playerView: PlayerView`, `playerChrome: FrameLayout`, `playerCloseButton: Button`,
+`playerTitleView/ playerGuideView/ playerStatusView/ playerTimeView/ playerLiveBadge: TextView`,
+`playerFavoriteButton/ playerAudioButton/ playerSubtitleButton/ playerAspectButton/
+playerRotateButton/ playerRetryButton: Button`, `playerErrorRow: LinearLayout`,
+`playerPlayPauseButton/ playerPreviousButton/ playerNextButton: ImageButton`,
+`playerRewindWrap/ playerForwardWrap: FrameLayout`, `playerSeekBar: SeekBar` (max 1000).
+
+Also keep: favorite icon set via top compound drawable
+(`ic_player_favorite[_border]`), play/pause via `setImageResource(ic_player_play|pause)`,
+`updateLiveModeGating()` visibility contract, every `R.color.nova_*` and
+`R.dimen.player_*` name, and `crystal_player_view.xml` rooted at `PlayerView`
+with `use_controller="false"` / `surface_type="texture_view"`.
+
+Compile check without keys:
+`./gradlew :app:compileDebugKotlin --offline -q -PCRYSTAL_SUPABASE_URL=https://placeholder.supabase.co -PCRYSTAL_SUPABASE_PUBLISHABLE_KEY=placeholder`
+(`JAVA_HOME` = Android Studio's `jbr`). A real APK needs the values in
+`docs/staging-deployment.md` §7.

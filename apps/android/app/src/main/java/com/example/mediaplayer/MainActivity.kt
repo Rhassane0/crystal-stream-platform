@@ -325,27 +325,44 @@ class MainActivity : ComponentActivity() {
       setBackgroundColor(Color.BLACK)
       resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
+    // ---------------------------------------------------------------------
+    // Native player chrome. Edge-anchored layout (no stacked panels): a top
+    // bar with back + title/guide, a centered transport cluster with one
+    // gold play/pause button, and a bottom column with the timeline and the
+    // tool row. Scrims fade the video at the top and bottom only, so the
+    // picture stays visible while the controls are up.
+    // ---------------------------------------------------------------------
     val colorTextPrimary = ContextCompat.getColor(this, R.color.nova_text_primary)
     val colorTextMuted = ContextCompat.getColor(this, R.color.nova_text_muted)
     val colorGold = ContextCompat.getColor(this, R.color.nova_gold)
     val colorGoldHi = ContextCompat.getColor(this, R.color.nova_gold_hi)
     val colorGoldSoft = ContextCompat.getColor(this, R.color.nova_gold_soft)
-    val colorSignal = ContextCompat.getColor(this, R.color.nova_signal)
-    val colorSignalSoft = ContextCompat.getColor(this, R.color.nova_signal_soft)
+    val colorGoldInk = ContextCompat.getColor(this, R.color.nova_gold_ink)
     val colorAlert = ContextCompat.getColor(this, R.color.nova_alert)
-    val colorPanel = ContextCompat.getColor(this, R.color.nova_panel_translucent)
-    val colorLineSoft = ContextCompat.getColor(this, R.color.nova_line_soft)
-    val colorInkStrong = ContextCompat.getColor(this, R.color.nova_ink_strong)
-    val colorInkSoft = ContextCompat.getColor(this, R.color.nova_ink_soft)
-    val radiusMd = resources.getDimensionPixelSize(R.dimen.player_radius_md)
-    val radiusLg = resources.getDimensionPixelSize(R.dimen.player_radius_lg)
+    val colorAlertSoft = ContextCompat.getColor(this, R.color.nova_alert_soft)
+    val colorGlass = ContextCompat.getColor(this, R.color.nova_glass)
+    val colorGlassLine = ContextCompat.getColor(this, R.color.nova_glass_line)
+    val colorScrim = ContextCompat.getColor(this, R.color.nova_scrim)
+    val colorScrimStrong = ContextCompat.getColor(this, R.color.nova_scrim_strong)
     val strokeW = resources.getDimensionPixelSize(R.dimen.player_stroke)
+    val fontBold = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+    val fontRegular = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+
+    fun glassPill(radius: Int, fill: Int = colorGlass, stroke: Int = colorGlassLine): GradientDrawable =
+      GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = radius.toFloat()
+        setColor(fill)
+        setStroke(strokeW, stroke)
+      }
+
     playerTitleView = TextView(this).apply {
       setTextColor(colorTextPrimary)
-      textSize = 18f
-      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      textSize = 17f
+      typeface = fontBold
       maxLines = 1
       ellipsize = TextUtils.TruncateAt.END
+      setShadowLayer(dp(6).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
     }
     playerLiveBadge = TextView(this).apply {
       text = localized("مباشر", "LIVE")
@@ -353,35 +370,35 @@ class MainActivity : ComponentActivity() {
       letterSpacing = .1f
       isAllCaps = true
       visibility = View.GONE
-      setTextColor(colorSignal)
-      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setPadding(dp(8), dp(3), dp(8), dp(3))
+      setTextColor(Color.WHITE)
+      typeface = fontBold
+      setPadding(dp(8), dp(2), dp(8), dp(2))
       background = GradientDrawable().apply {
         cornerRadius = dp(6).toFloat()
-        setColor(colorSignalSoft)
-        setStroke(strokeW, colorSignal)
+        setColor(colorAlert)
       }
     }
     playerGuideView = TextView(this).apply {
       setTextColor(colorTextMuted)
-      textSize = 12f
-      typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+      textSize = 11.5f
+      typeface = fontRegular
       maxLines = 2
       ellipsize = TextUtils.TruncateAt.END
-      setLineSpacing(0f, 1.08f)
-      setPadding(0, dp(4), 0, 0)
+      setLineSpacing(0f, 1.1f)
+      setPadding(0, dp(2), 0, 0)
+      setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0x99000000.toInt())
     }
     playerStatusView = TextView(this).apply {
       text = localized("جارٍ التحضير", "PREPARING")
-      textSize = 10f
-      letterSpacing = .12f
-      setTextColor(colorTextPrimary)
-      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setPadding(dp(13), dp(7), dp(13), dp(7))
+      textSize = 9.5f
+      letterSpacing = .1f
+      setTextColor(colorGoldHi)
+      typeface = fontBold
+      setPadding(dp(9), dp(2), dp(9), dp(2))
       background = GradientDrawable().apply {
-        cornerRadius = dp(99).toFloat()
-        setColor(colorPanel)
-        setStroke(strokeW, colorLineSoft)
+        cornerRadius = dp(6).toFloat()
+        setColor(colorGlass)
+        setStroke(strokeW, colorGoldSoft)
       }
       setOnClickListener {
         if (playerErrorRow.visibility == View.VISIBLE) retryCurrentPlayback()
@@ -389,11 +406,13 @@ class MainActivity : ComponentActivity() {
     }
     val playerLiveBadgeRow = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
-      addView(playerLiveBadge)
+      gravity = Gravity.CENTER_VERTICAL
+      addView(playerLiveBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+      addView(playerStatusView)
     }
     val playerInfoColumn = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) }
       addView(playerLiveBadgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
       addView(playerTitleView)
       addView(playerGuideView)
@@ -402,93 +421,83 @@ class MainActivity : ComponentActivity() {
       text = localized("رجوع", "BACK")
       contentDescription = localized("إغلاق المشغل", "Close player")
       isAllCaps = false
-      textSize = 11f
-      letterSpacing = .08f
-      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+      textSize = 12f
+      typeface = fontBold
       gravity = Gravity.CENTER
       setTextColor(colorTextPrimary)
       setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_player_back, 0, 0, 0)
       compoundDrawableTintList = ColorStateList.valueOf(colorTextPrimary)
-      compoundDrawablePadding = dp(7)
-      minWidth = dp(92)
-      minHeight = dp(44)
-      setPadding(dp(13), 0, dp(15), 0)
+      compoundDrawablePadding = dp(6)
+      minWidth = 0
+      minHeight = 0
+      setPadding(dp(12), 0, dp(16), 0)
       backgroundTintList = null
-      background = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = radiusMd.toFloat()
-        setColor(colorPanel)
-        setStroke(strokeW, colorLineSoft)
-      }
-      elevation = dp(5).toFloat()
-      layoutParams = LinearLayout.LayoutParams(dp(96), dp(44)).apply {
-        marginStart = dp(14)
-      }
+      stateListAnimator = null
+      background = glassPill(dp(99))
+      layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42))
       setOnClickListener { closeNativePlayer() }
     }
-    val playerHeader = LinearLayout(this).apply {
+    val playerTopBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      addView(playerInfoColumn)
-      addView(
-        playerStatusView,
-        LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginStart = dp(14) },
-      )
       addView(playerCloseButton)
+      addView(playerInfoColumn)
     }
+
     playerFavoriteButton = createPlayerActionButton("SAVE", R.drawable.ic_player_favorite_border, localized("حفظ إلى المفضلة", "Save to favorites")) { toggleCurrentFavorite() }
     playerAudioButton = createPlayerActionButton("AUDIO", R.drawable.ic_player_audio, localized("مسار الصوت", "Audio track")) { showTrackDialog(C.TRACK_TYPE_AUDIO) }
     playerSubtitleButton = createPlayerActionButton("SUBTITLES", R.drawable.ic_player_subtitles, localized("الترجمة", "Subtitles")) { showTrackDialog(C.TRACK_TYPE_TEXT) }
     playerAspectButton = createPlayerActionButton("FIT", R.drawable.ic_player_aspect, localized("طريقة العرض", "Video fit")) { cycleResizeMode() }
     playerRotateButton = createPlayerActionButton("ROTATE", R.drawable.ic_player_rotate, localized("تدوير الشاشة", "Rotate screen")) { togglePlayerOrientation() }
+    val playerSettingsButton = createPlayerActionButton(localized("إعدادات", "SETTINGS"), R.drawable.ic_player_settings, localized("إعدادات المشغل", "Player settings")) {
+      showPlayerSettingsDialog()
+    }
     val playerFeatureBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
-      setPadding(dp(8), dp(7), dp(8), dp(7))
-      listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton, playerRotateButton).forEach { button ->
-        button.layoutParams = LinearLayout.LayoutParams(dp(62), dp(52)).apply {
-          setMargins(dp(2), 0, dp(2), 0)
-        }
+      listOf(playerFavoriteButton, playerAudioButton, playerSubtitleButton, playerAspectButton, playerRotateButton, playerSettingsButton).forEach { button ->
+        button.layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f)
+        addView(button)
       }
-      addView(playerFavoriteButton)
-      addView(playerAudioButton)
-      addView(playerSubtitleButton)
-      addView(playerAspectButton)
-      addView(playerRotateButton)
     }
-    playerRetryButton = createPlayerActionButton("RETRY", R.drawable.ic_player_retry, localized("إعادة المحاولة", "Retry playback")) { retryCurrentPlayback() }.apply {
-      layoutParams = LinearLayout.LayoutParams(dp(74), dp(56)).apply {
-        marginStart = dp(10)
+
+    playerRetryButton = Button(this).apply {
+      text = localized("إعادة المحاولة", "RETRY")
+      contentDescription = localized("إعادة المحاولة", "Retry playback")
+      isAllCaps = false
+      textSize = 11.5f
+      typeface = fontBold
+      setTextColor(colorGoldInk)
+      minWidth = 0
+      minHeight = 0
+      setPadding(dp(14), 0, dp(14), 0)
+      backgroundTintList = null
+      stateListAnimator = null
+      background = GradientDrawable().apply {
+        cornerRadius = dp(99).toFloat()
+        setColor(colorGold)
       }
+      setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_player_retry, 0, 0, 0)
+      compoundDrawableTintList = ColorStateList.valueOf(colorGoldInk)
+      compoundDrawablePadding = dp(6)
+      layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginStart = dp(12) }
+      setOnClickListener { retryCurrentPlayback() }
     }
     playerErrorRow = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
       visibility = View.GONE
-      setPadding(dp(12), dp(8), dp(8), dp(5))
+      setPadding(dp(14), dp(8), dp(8), dp(8))
+      background = glassPill(dp(99), colorAlertSoft, colorAlert)
       addView(TextView(this@MainActivity).apply {
         text = localized("البث غير متاح", "Stream unavailable")
-        textSize = 10f
-        setTextColor(colorAlert)
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        textSize = 12f
+        typeface = fontBold
+        setTextColor(colorTextPrimary)
       })
       addView(playerRetryButton)
     }
-    val playerTopCard = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(dp(18), dp(13), dp(13), dp(13))
-      background = playerPanelBackground(colorPanel, colorLineSoft)
-      addView(playerHeader)
-    }
-    val playerFeatureDock = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(dp(4), dp(4), dp(4), dp(4))
-      background = playerPanelBackground(colorPanel, colorLineSoft)
-      addView(playerFeatureBar)
-    }
+
     playerPreviousButton = createPlayerTransportButton(R.drawable.ic_player_previous, localized("السابق", "Previous")) {
       if (mediaPlayer.player.hasPreviousMediaItem()) mediaPlayer.player.seekToPreviousMediaItem()
       else mediaPlayer.player.seekTo(0L)
@@ -496,7 +505,7 @@ class MainActivity : ComponentActivity() {
     playerRewindWrap = createPlayerSkipButton(R.drawable.ic_player_skip_back, localized("إرجاع 10 ثوانٍ", "Rewind 10 seconds")) {
       mediaPlayer.player.seekTo((mediaPlayer.player.currentPosition - 10_000L).coerceAtLeast(0L))
     }
-    playerPlayPauseButton = createPlayerTransportButton(R.drawable.ic_player_play, localized("تشغيل أو إيقاف مؤقت", "Play or pause"), 66, accented = true) {
+    playerPlayPauseButton = createPlayerTransportButton(R.drawable.ic_player_play, localized("تشغيل أو إيقاف مؤقت", "Play or pause"), 78, accented = true) {
       if (mediaPlayer.player.isPlaying) mediaPlayer.player.pause() else mediaPlayer.player.play()
     }
     playerForwardWrap = createPlayerSkipButton(R.drawable.ic_player_skip_forward, localized("تقديم 10 ثوانٍ", "Forward 10 seconds")) {
@@ -513,15 +522,13 @@ class MainActivity : ComponentActivity() {
     val playerTransportDock = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
-      setPadding(dp(12), dp(9), dp(12), dp(9))
-      background = playerPanelBackground(colorPanel, colorLineSoft)
-      translationY = dp(18).toFloat()
       addView(playerPreviousButton)
       addView(playerRewindWrap)
       addView(playerPlayPauseButton)
       addView(playerForwardWrap)
       addView(playerNextButton)
     }
+
     playerSeekBar = SeekBar(this).apply {
       max = 1_000
       progress = 0
@@ -529,7 +536,8 @@ class MainActivity : ComponentActivity() {
       contentDescription = localized("موضع التشغيل", "Playback position")
       progressDrawable = getDrawable(R.drawable.player_seekbar_progress)
       thumb = getDrawable(R.drawable.player_seekbar_thumb)
-      setPadding(dp(8), 0, dp(8), 0)
+      splitTrack = false
+      setPadding(dp(10), 0, dp(10), 0)
       setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
         override fun onStartTrackingTouch(seekBar: SeekBar) {
           playerSeekInProgress = true
@@ -552,62 +560,53 @@ class MainActivity : ComponentActivity() {
     playerTimeView = TextView(this).apply {
       text = "00:00 / 00:00"
       textSize = 12f
+      typeface = fontBold
       setTextColor(colorTextPrimary)
-      typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-    }
-    val playerSettingsButton = createPlayerTransportButton(R.drawable.ic_player_settings, localized("إعدادات المشغل", "Player settings"), 48) {
-      showPlayerSettingsDialog()
+      letterSpacing = .02f
+      textDirection = View.TEXT_DIRECTION_LTR
     }
     val playerTimelineMeta = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(4), 0, dp(4), 0)
       addView(playerTimeView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      addView(playerSettingsButton)
     }
-    val playerTimelineDock = LinearLayout(this).apply {
+    val playerBottomColumn = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(16), dp(10), dp(12), dp(8))
-      background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-      addView(playerSeekBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)))
-      addView(playerTimelineMeta)
+      addView(playerSeekBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)))
+      addView(playerTimelineMeta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+      addView(playerFeatureBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
+    val topScrim = View(this).apply {
+      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(colorScrimStrong, colorScrim, Color.TRANSPARENT))
+    }
+    val bottomScrim = View(this).apply {
+      background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(colorScrimStrong, colorScrim, Color.TRANSPARENT))
     }
     playerChrome = FrameLayout(this).apply {
       visibility = View.GONE
-      background = GradientDrawable().apply {
-        colors = intArrayOf(colorInkStrong, colorInkSoft, colorInkStrong)
-        orientation = GradientDrawable.Orientation.TOP_BOTTOM
-      }
+      setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.nova_scrim_center))
+      addView(topScrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170), Gravity.TOP))
+      addView(bottomScrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260), Gravity.BOTTOM))
       addView(
-        playerTopCard,
-        FrameLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          Gravity.TOP or Gravity.START,
-        ).apply { setMargins(dp(14), dp(14), dp(14), 0) },
+        playerTopBar,
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+          .apply { setMargins(dp(16), dp(16), dp(16), 0) },
       )
       addView(
-        playerFeatureDock,
-        FrameLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-        ).apply { topMargin = dp(100) },
+        playerErrorRow,
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+          .apply { topMargin = dp(96) },
       )
       addView(
         playerTransportDock,
-        FrameLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          Gravity.CENTER,
-        ),
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
       )
       addView(
-        playerTimelineDock,
-        FrameLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          Gravity.BOTTOM,
-        ).apply { setMargins(dp(16), 0, dp(16), dp(24)) },
+        playerBottomColumn,
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+          .apply { setMargins(dp(12), 0, dp(12), dp(14)) },
       )
     }
     playerView.setOnClickListener {
@@ -1233,73 +1232,79 @@ class MainActivity : ComponentActivity() {
   private fun playerPanelBackground(fillColor: Int, strokeColor: Int): GradientDrawable =
     GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
-      cornerRadius = dp(20).toFloat()
-      colors = intArrayOf(fillColor, 0xE607111F.toInt())
-      orientation = GradientDrawable.Orientation.TL_BR
-      setStroke(dp(1), strokeColor)
+      cornerRadius = resources.getDimensionPixelSize(R.dimen.player_radius_lg).toFloat()
+      setColor(fillColor)
+      setStroke(resources.getDimensionPixelSize(R.dimen.player_stroke), strokeColor)
     }
 
+  /** Bottom tool-row item: a glyph with a small caption under it, no box. */
   private fun createPlayerActionButton(label: String, iconRes: Int, description: String, onClick: () -> Unit): Button =
     Button(this).apply {
       text = label
       contentDescription = description
       isAllCaps = false
       textSize = 9.5f
-      letterSpacing = .08f
       gravity = Gravity.CENTER
-      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setTextColor(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
+      maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+      typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+      setTextColor(ContextCompat.getColor(this@MainActivity, R.color.nova_text_muted))
       setCompoundDrawablesRelativeWithIntrinsicBounds(0, iconRes, 0, 0)
       compoundDrawableTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
-      compoundDrawablePadding = dp(4)
+      compoundDrawablePadding = dp(3)
       minWidth = 0
-      minHeight = dp(38)
-      setPadding(dp(5), dp(7), dp(5), dp(6))
+      minHeight = 0
+      setPadding(dp(2), dp(6), dp(2), dp(4))
       backgroundTintList = null
       stateListAnimator = null
       background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-      layoutParams = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-        dp(38),
-      ).apply { setMargins(dp(3), 0, dp(3), 0) }
       setOnClickListener { onClick() }
     }
 
+  /**
+   * Transport glyph. Secondary buttons are borderless; the accented one (play /
+   * pause) is a solid gold disc with a dark glyph — the single loudest element
+   * of the player, so it is the only filled control on screen.
+   */
   private fun createPlayerTransportButton(
     iconRes: Int,
     description: String,
-    sizeDp: Int = 52,
+    sizeDp: Int = 54,
     accented: Boolean = false,
     onClick: () -> Unit,
   ): ImageButton = ImageButton(this).apply {
     setImageResource(iconRes)
     contentDescription = description
-    setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
     scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-    val big = sizeDp > 56
-    setPadding(dp(if (big) 16 else 13), dp(if (big) 16 else 13), dp(if (big) 16 else 13), dp(if (big) 16 else 13))
+    val pad = if (accented) sizeDp / 4 else 14
+    setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
     backgroundTintList = null
-    background = GradientDrawable().apply {
-      shape = GradientDrawable.OVAL
-      if (big) {
-        setColor(if (accented) ContextCompat.getColor(this@MainActivity, R.color.nova_gold_soft) else 0x33FFFFFF)
-        setStroke(dp(1), if (accented) ContextCompat.getColor(this@MainActivity, R.color.nova_gold) else 0x55FFFFFF)
-      } else {
+    stateListAnimator = null
+    if (accented) {
+      setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_gold_ink))
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        colors = intArrayOf(
+          ContextCompat.getColor(this@MainActivity, R.color.nova_gold_hi),
+          ContextCompat.getColor(this@MainActivity, R.color.nova_gold),
+        )
+        orientation = GradientDrawable.Orientation.TL_BR
+      }
+      elevation = dp(10).toFloat()
+    } else {
+      setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
         setColor(Color.TRANSPARENT)
       }
     }
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
-      setMargins(dp(2), 0, dp(2), 0)
+      setMargins(dp(if (accented) 14 else 2), 0, dp(if (accented) 14 else 2), 0)
     }
     setOnClickListener { onClick() }
   }
 
-  /**
-   * A ±10s skip control: an icon button with a small "10" badge overlaid at
-   * the corner, replacing the old app's literal "↶10"/"↷10" text-glyph
-   * buttons with a real icon that matches the rest of the player's glyph
-   * language.
-   */
+  /** A ±10 s skip control: the arc glyph with a small "10" set inside it. */
   private fun createPlayerSkipButton(
     iconRes: Int,
     description: String,
@@ -1310,35 +1315,31 @@ class MainActivity : ComponentActivity() {
       setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
       scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
       contentDescription = description
-      setPadding(dp(13), dp(13), dp(13), dp(13))
+      setPadding(dp(12), dp(12), dp(12), dp(12))
       backgroundTintList = null
+      stateListAnimator = null
       background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-      layoutParams = FrameLayout.LayoutParams(dp(52), dp(52))
+      layoutParams = FrameLayout.LayoutParams(dp(54), dp(54))
       setOnClickListener { onClick() }
     }
     val badge = TextView(this).apply {
       text = "10"
-      textSize = 8f
+      textSize = 8.5f
       setTextColor(ContextCompat.getColor(this@MainActivity, R.color.nova_text_primary))
       typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-      setPadding(dp(3), dp(1), dp(3), dp(1))
-      background = GradientDrawable().apply {
-        cornerRadius = dp(5).toFloat()
-        setColor(ContextCompat.getColor(this@MainActivity, R.color.nova_ink_strong))
-      }
       isClickable = false
       isFocusable = false
     }
     return FrameLayout(this).apply {
-      layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+      layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
         setMargins(dp(2), 0, dp(2), 0)
       }
       addView(icon)
       addView(badge, FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
-        Gravity.BOTTOM or Gravity.END,
-      ).apply { setMargins(0, 0, dp(2), dp(2)) })
+        Gravity.CENTER,
+      ).apply { topMargin = dp(3) })
     }
   }
 

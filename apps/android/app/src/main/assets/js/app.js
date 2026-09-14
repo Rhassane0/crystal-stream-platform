@@ -13,6 +13,7 @@
   function enterApp() {
     showScreen('app');
     View.goSection('home');
+    View.renderHome();
   }
 
   function backToLogin() {
@@ -54,7 +55,7 @@
       }
     });
 
-    $$('.lang-toggle button').forEach((b) => b.addEventListener('click', () => I18N.set(b.dataset.lang)));
+    $$('.lang-toggle button').forEach((b) => b.addEventListener('click', () => { I18N.set(b.dataset.lang); View.rerender(); }));
   }
 
   /* -------------------------- nav -------------------------- */
@@ -62,6 +63,20 @@
   function wireNav() {
     $$('[data-goto]').forEach((el) => el.addEventListener('click', () => View.goSection(el.dataset.goto)));
     $('#detail-back').addEventListener('click', () => View.goSection('series'));
+  }
+
+  /* -------------------------- package list -------------------------- */
+
+  function wirePackages() {
+    $$('[data-open-packages]').forEach((btn) => btn.addEventListener('click', () => View.openPackages(btn.dataset.openPackages)));
+    $('#packages-back').addEventListener('click', () => View.goSection(View.packagesSection));
+    $$('[data-pk-sort]').forEach((btn) => btn.addEventListener('click', () => View.setPackageSort(btn.dataset.pkSort)));
+    $('#packages-more').addEventListener('click', () => View.showMorePackages());
+    let debounce = null;
+    $('#packages-search').addEventListener('input', function () {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => View.setPackageQuery(this.value), 200);
+    });
   }
 
   function wireSectionSearch() {
@@ -147,6 +162,7 @@
       else {
         View.renderHome();
         if (['live', 'movies', 'series'].includes(View.currentSection)) View.renderSection(View.currentSection);
+        if (View.currentSection === 'packages') View.renderPackages();
       }
     });
 
@@ -191,12 +207,16 @@
     I18N.apply();
     wireLogin();
     wireNav();
+    wirePackages();
     wireSectionSearch();
     wireSettings();
     wireNotifications();
     wireHeaderSearch();
     wireBridge();
     View.wireScrollPaging();
+    // Floating header turns solid once content scrolls underneath it.
+    const header = $('.app-header');
+    $('#app-body').addEventListener('scroll', function () { header.classList.toggle('scrolled', this.scrollTop > 24); }, { passive: true });
 
     splashTimer = setTimeout(() => {
       if (!$('#screen-app').classList.contains('active')) showScreen('login');

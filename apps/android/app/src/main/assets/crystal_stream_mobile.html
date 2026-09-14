@@ -24,6 +24,7 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M20 12H4"/><path d="m10 6-6 6 6 6"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.6A10.6 10.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a15.7 15.7 0 0 1-3.2 4"/><path d="M6.5 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9.9 9.9 0 0 0 3.3-.6"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
@@ -36,6 +37,11 @@
   <symbol id="i-popcorn" viewBox="0 0 24 24"><path d="M6 9h12l-1.3 11.2a2 2 0 0 1-2 1.8H9.3a2 2 0 0 1-2-1.8L6 9Z"/><path d="M7.5 9c-.7-2.2.4-4.3 2.2-4.6M12 9c0-2.6 1.1-4.7 2.7-4.9M16.5 9c.7-2 0-4-1.7-4.6"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 18h16l1.2-9-5.2 3.5L12 6l-4 6.5L2.8 9 4 18Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8L12 3.5Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="m11 11 9-9M17 5l3 3M14 8l2.5 2.5"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2.5 2.5M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 3.5V9H9"/><path d="M12 8v4l3 2"/></symbol>
 </svg>
 
 <!-- ===== SPLASH ===== -->
@@ -118,24 +124,24 @@
 <div class="top-screen" id="screen-app">
   <header class="app-header">
     <div class="header-actions">
-      <button class="icon-btn" data-goto="settings"><svg class="icon"><use href="#i-menu"/></svg></button>
-      <button class="icon-btn" id="header-search-btn"><svg class="icon"><use href="#i-search"/></svg></button>
+      <button class="icon-btn" data-goto="settings" aria-label="menu"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <button class="icon-btn" id="header-search-btn" aria-label="search"><svg class="icon"><use href="#i-search"/></svg></button>
     </div>
     <div class="app-brand"><div class="brand-mark"><img src="brand-logo.png" alt="+Nova"></div><span dir="ltr">+Nova</span></div>
     <div class="header-actions">
-      <button class="icon-btn" id="notif-btn"><svg class="icon"><use href="#i-bell"/></svg></button>
+      <button class="icon-btn" id="notif-btn" aria-label="notifications"><svg class="icon"><use href="#i-bell"/></svg></button>
     </div>
   </header>
 
   <div class="notif-panel" id="notif-panel">
-    <div class="notif-head"><span data-ar="الإشعارات" data-en="Notifications">الإشعارات</span><button class="icon-btn" id="notif-close" style="width:28px;height:28px"><svg class="icon" style="font-size:13px"><use href="#i-close"/></svg></button></div>
+    <div class="notif-head"><span data-ar="الإشعارات" data-en="Notifications">الإشعارات</span><button class="icon-btn" id="notif-close" style="width:30px;height:30px"><svg class="icon" style="font-size:13px"><use href="#i-close"/></svg></button></div>
     <div class="notif-empty" data-ar="لا توجد إشعارات جديدة" data-en="No new notifications">لا توجد إشعارات جديدة</div>
   </div>
 
   <div class="search-panel" id="search-panel">
     <div class="search-panel-head">
-      <div class="field-control"><svg class="icon"><use href="#i-search"/></svg><input id="header-search-input" placeholder="ابحث عن أفلام، مسلسلات..."></div>
-      <button class="icon-btn" id="search-close" style="width:36px;height:36px"><svg class="icon" style="font-size:14px"><use href="#i-close"/></svg></button>
+      <div class="field-control"><svg class="icon"><use href="#i-search"/></svg><input id="header-search-input" data-ar-ph="ابحث عن أفلام، مسلسلات، قنوات..." data-en-ph="Search movies, series, channels..." placeholder="ابحث عن أفلام، مسلسلات، قنوات..."></div>
+      <button class="icon-btn" id="search-close" style="width:38px;height:38px"><svg class="icon" style="font-size:14px"><use href="#i-close"/></svg></button>
     </div>
     <div class="search-panel-body grid" id="search-results"></div>
   </div>
@@ -147,36 +153,49 @@
       <div class="hero hero-home" id="home-hero" hidden>
         <div class="hero-art art-3" id="home-hero-art"></div>
         <div class="hero-shade"></div>
-        <div class="hero-dots" id="home-hero-dots"></div>
         <div class="hero-copy">
           <span class="hero-eyebrow" id="home-hero-kicker"></span>
           <h1 id="home-hero-title"></h1>
           <p class="hero-meta" id="home-hero-meta"></p>
+          <div class="hero-tags" id="home-hero-tags"></div>
           <div class="hero-actions">
-            <button class="btn-hero-ghost" id="home-hero-add" aria-label="add"><svg class="icon"><use href="#i-plus"/></svg></button>
             <button class="btn-hero-play btn-glow" id="home-hero-play"><svg class="icon filled"><use href="#i-play"/></svg><span data-ar="تشغيل" data-en="Play">تشغيل</span></button>
+            <button class="btn-hero-ghost" id="home-hero-add" aria-label="add to favorites"><svg class="icon"><use href="#i-heart"/></svg></button>
           </div>
         </div>
+        <div class="hero-dots" id="home-hero-dots"></div>
       </div>
 
       <div class="shortcuts">
         <button class="shortcut" data-goto="live"><span class="icon-wrap"><svg class="icon"><use href="#i-live"/></svg></span><span data-ar="مباشر" data-en="Live">مباشر</span></button>
         <button class="shortcut" data-goto="movies"><span class="icon-wrap"><svg class="icon"><use href="#i-film"/></svg></span><span data-ar="أفلام" data-en="Movies">أفلام</span></button>
         <button class="shortcut" data-goto="series"><span class="icon-wrap"><svg class="icon"><use href="#i-layers"/></svg></span><span data-ar="مسلسلات" data-en="Series">مسلسلات</span></button>
-        <button class="shortcut" data-goto="favorites"><span class="icon-wrap"><svg class="icon"><use href="#i-heart"/></svg></span><span data-ar="المفضلة" data-en="Favorites">المفضلة</span></button>
-        <button class="shortcut" data-goto="recent"><span class="icon-wrap"><svg class="icon"><use href="#i-clock"/></svg></span><span data-ar="أضيف حديثاً" data-en="Recently added">أضيف حديثاً</span></button>
+        <button class="shortcut" data-goto="favorites"><span class="icon-wrap"><svg class="icon"><use href="#i-star"/></svg></span><span data-ar="المفضلة" data-en="Favorites">المفضلة</span></button>
+        <button class="shortcut" data-goto="recent"><span class="icon-wrap"><svg class="icon"><use href="#i-clock"/></svg></span><span data-ar="آخر الإضافات" data-en="Recent">آخر الإضافات</span></button>
       </div>
 
-      <div class="rail" id="rail-continue-wrap"><div class="rail-head"><h2></h2></div><div class="rail-track" id="rail-continue"></div></div>
-      <div class="rail" id="rail-live-wrap"><div class="rail-head"><h2></h2><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div><div class="rail-track" id="rail-live"></div></div>
-      <div class="rail" id="rail-movies-wrap"><div class="rail-head"><h2></h2><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div><div class="rail-track" id="rail-movies"></div></div>
-      <div class="rail" id="rail-series-wrap"><div class="rail-head"><h2></h2><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div><div class="rail-track" id="rail-series"></div></div>
+      <div class="rail" id="rail-continue-wrap">
+        <div class="rail-head"><div class="rail-title"><span class="rail-icon"><svg class="icon"><use href="#i-history"/></svg></span><h2></h2></div></div>
+        <div class="rail-track" id="rail-continue"></div>
+      </div>
+      <div class="rail" id="rail-live-wrap">
+        <div class="rail-head"><div class="rail-title"><span class="rail-icon"><svg class="icon"><use href="#i-crown"/></svg></span><h2></h2></div><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div>
+        <div class="rail-track" id="rail-live"></div>
+      </div>
+      <div class="rail" id="rail-movies-wrap">
+        <div class="rail-head"><div class="rail-title"><span class="rail-icon"><svg class="icon"><use href="#i-key"/></svg></span><h2></h2></div><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div>
+        <div class="rail-track" id="rail-movies"></div>
+      </div>
+      <div class="rail" id="rail-series-wrap">
+        <div class="rail-head"><div class="rail-title"><span class="rail-icon"><svg class="icon"><use href="#i-star"/></svg></span><h2></h2></div><button class="see-all"><span data-ar="عرض الكل" data-en="See all">عرض الكل</span></button></div>
+        <div class="rail-track" id="rail-series"></div>
+      </div>
 
       <div class="promo-banner">
         <div class="promo-icon"><svg class="icon"><use href="#i-popcorn"/></svg></div>
         <div class="promo-copy">
-          <strong data-ar="استمتع بمشاهدة غير محدودة" data-en="Enjoy unlimited viewing">استمتع بمشاهدة غير محدودة</strong>
-          <p data-ar="أفلام · مسلسلات · قنوات مباشرة · جودة عالية" data-en="Movies · series · live channels · high quality">أفلام · مسلسلات · قنوات مباشرة · جودة عالية</p>
+          <strong data-ar="استمتع بمشاهدة بلا حدود" data-en="Enjoy unlimited viewing">استمتع بمشاهدة بلا حدود</strong>
+          <p data-ar="أفلام، مسلسلات، قنوات مباشرة بجودة عالية" data-en="Movies, series and live channels in high quality">أفلام، مسلسلات، قنوات مباشرة بجودة عالية</p>
         </div>
         <div class="promo-crown"><svg class="icon"><use href="#i-crown"/></svg></div>
       </div>
@@ -186,20 +205,28 @@
     <section class="section" data-section="live">
       <div class="hero hero-section"><div class="hero-art"><img src="section-heroes/live.png" alt=""></div><div class="hero-shade"></div>
         <div class="hero-copy">
-          <span class="hero-eyebrow" data-ar="مباشر" data-en="Live">مباشر</span>
+          <span class="hero-eyebrow" dir="ltr">NOVA+</span>
           <h1 data-ar="القنوات المباشرة" data-en="Live channels">القنوات المباشرة</h1>
-          <p class="hero-meta" data-ar="بث مباشر منظم حسب الفئة والجودة" data-en="Live streams organized by category and quality">بث مباشر منظم حسب الفئة والجودة</p>
+          <p class="hero-meta" data-ar="بث مباشر منظم حسب البلد والتصنيف" data-en="Live streams organized by country and category">بث مباشر منظم حسب البلد والتصنيف</p>
+          <p class="hero-stats"><strong id="live-hero-items">0</strong> <span data-ar="عنصر جاهز" data-en="items ready">عنصر جاهز</span><span class="sep">•</span><strong id="live-hero-packages">0</strong> <span data-ar="حزمة متاحة" data-en="packages">حزمة متاحة</span></p>
         </div>
       </div>
       <div class="index-card">
-        <span class="index-eyebrow" data-ar="فهرس القنوات" data-en="LIVE TV INDEX">فهرس القنوات</span>
-        <h3 data-ar="كل فئات القنوات" data-en="All channel categories">كل فئات القنوات</h3>
-        <div class="index-stats">
-          <div class="index-stat"><strong id="live-stat-total">0</strong><span data-ar="قناة" data-en="channels">قناة</span></div>
-          <div class="index-stat"><strong id="live-stat-categories">0</strong><span data-ar="فئة" data-en="categories">فئة</span></div>
-          <div class="index-stat"><strong id="live-stat-loaded">0</strong><span data-ar="معروضة" data-en="showing">معروضة</span></div>
+        <div class="index-top">
+          <div>
+            <span class="index-eyebrow" dir="ltr">LIVE TV INDEX</span>
+            <h3 data-ar="كل حزم القائمة" data-en="All list packages">كل حزم القائمة</h3>
+            <p class="index-sub" data-ar="مجموعات القنوات المتاحة حسب المزوّد" data-en="Channel packages available from your provider">مجموعات القنوات المتاحة حسب المزوّد</p>
+          </div>
+          <span class="index-glyph"><svg class="icon"><use href="#i-list"/></svg></span>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="live-search" data-ar-ph="ابحث في القنوات..." data-en-ph="Search channels..."></div>
+        <div class="index-stats">
+          <div class="index-stat"><strong id="live-stat-categories">0</strong><span data-ar="حزمة" data-en="packages">حزمة</span></div>
+          <div class="index-stat"><strong id="live-stat-total">0</strong><span data-ar="كل القنوات" data-en="all channels">كل القنوات</span></div>
+          <div class="index-stat"><strong id="live-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
+        </div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="live-search" data-ar-ph="ابحث في القنوات والعناوين المحملة" data-en-ph="Search loaded channels and titles"></div>
+        <button class="index-open" data-open-packages="live"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="live-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="live-chipbar"></div>
       <div id="live-rails"></div>
@@ -210,20 +237,28 @@
     <section class="section" data-section="movies">
       <div class="hero hero-section"><div class="hero-art"><img src="section-heroes/movies.png" alt=""></div><div class="hero-shade"></div>
         <div class="hero-copy">
-          <span class="hero-eyebrow" data-ar="أفلام" data-en="Movies">أفلام</span>
-          <h1 data-ar="مكتبة الأفلام" data-en="Movie library">مكتبة الأفلام</h1>
-          <p class="hero-meta" data-ar="اكتشف أحدث الأفلام وأفضلها حسب التصنيف" data-en="Discover the newest and best movies by genre">اكتشف أحدث الأفلام وأفضلها حسب التصنيف</p>
+          <span class="hero-eyebrow" dir="ltr">NOVA+</span>
+          <h1 data-ar="الأفلام" data-en="Movies">الأفلام</h1>
+          <p class="hero-meta" data-ar="مكتبة أفلام عربية وعالمية بجودة عالية" data-en="Arabic and international movies in high quality">مكتبة أفلام عربية وعالمية بجودة عالية</p>
+          <p class="hero-stats"><strong id="movies-hero-items">0</strong> <span data-ar="عنصر جاهز" data-en="items ready">عنصر جاهز</span><span class="sep">•</span><strong id="movies-hero-packages">0</strong> <span data-ar="حزمة متاحة" data-en="packages">حزمة متاحة</span></p>
         </div>
       </div>
       <div class="index-card">
-        <span class="index-eyebrow" data-ar="فهرس الأفلام" data-en="MOVIE INDEX">فهرس الأفلام</span>
-        <h3 data-ar="كل تصنيفات الأفلام" data-en="All movie genres">كل تصنيفات الأفلام</h3>
-        <div class="index-stats">
-          <div class="index-stat"><strong id="movies-stat-total">0</strong><span data-ar="فيلم" data-en="titles">فيلم</span></div>
-          <div class="index-stat"><strong id="movies-stat-categories">0</strong><span data-ar="تصنيف" data-en="genres">تصنيف</span></div>
-          <div class="index-stat"><strong id="movies-stat-loaded">0</strong><span data-ar="معروض" data-en="showing">معروض</span></div>
+        <div class="index-top">
+          <div>
+            <span class="index-eyebrow" dir="ltr">MOVIE INDEX</span>
+            <h3 data-ar="كل حزم القائمة" data-en="All list packages">كل حزم القائمة</h3>
+            <p class="index-sub" data-ar="مجموعات الأفلام المتاحة حسب المزوّد" data-en="Movie packages available from your provider">مجموعات الأفلام المتاحة حسب المزوّد</p>
+          </div>
+          <span class="index-glyph"><svg class="icon"><use href="#i-list"/></svg></span>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="movies-search" data-ar-ph="ابحث عن فيلم..." data-en-ph="Search movies..."></div>
+        <div class="index-stats">
+          <div class="index-stat"><strong id="movies-stat-categories">0</strong><span data-ar="حزمة" data-en="packages">حزمة</span></div>
+          <div class="index-stat"><strong id="movies-stat-total">0</strong><span data-ar="كل الأفلام" data-en="all movies">كل الأفلام</span></div>
+          <div class="index-stat"><strong id="movies-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
+        </div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="movies-search" data-ar-ph="ابحث في الأفلام والعناوين المحملة" data-en-ph="Search loaded movies and titles"></div>
+        <button class="index-open" data-open-packages="movies"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="movies-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="movies-chipbar"></div>
       <div id="movies-rails"></div>
@@ -234,30 +269,64 @@
     <section class="section" data-section="series">
       <div class="hero hero-section"><div class="hero-art"><img src="section-heroes/series.png" alt=""></div><div class="hero-shade"></div>
         <div class="hero-copy">
-          <span class="hero-eyebrow" data-ar="مسلسلات" data-en="Series">مسلسلات</span>
-          <h1 data-ar="مكتبة المسلسلات" data-en="Series library">مكتبة المسلسلات</h1>
-          <p class="hero-meta" data-ar="مواسم وحلقات كاملة حسب التصنيف" data-en="Full seasons and episodes by genre">مواسم وحلقات كاملة حسب التصنيف</p>
+          <span class="hero-eyebrow" dir="ltr">NOVA+</span>
+          <h1 data-ar="المسلسلات" data-en="Series">المسلسلات</h1>
+          <p class="hero-meta" data-ar="المواسم والحلقات مرتبة وسهلة المتابعة" data-en="Seasons and episodes, organized and easy to follow">المواسم والحلقات مرتبة وسهلة المتابعة</p>
+          <p class="hero-stats"><strong id="series-hero-items">0</strong> <span data-ar="عنصر جاهز" data-en="items ready">عنصر جاهز</span><span class="sep">•</span><strong id="series-hero-packages">0</strong> <span data-ar="حزمة متاحة" data-en="packages">حزمة متاحة</span></p>
         </div>
       </div>
       <div class="index-card">
-        <span class="index-eyebrow" data-ar="فهرس المسلسلات" data-en="SERIES INDEX">فهرس المسلسلات</span>
-        <h3 data-ar="كل تصنيفات المسلسلات" data-en="All series genres">كل تصنيفات المسلسلات</h3>
-        <div class="index-stats">
-          <div class="index-stat"><strong id="series-stat-total">0</strong><span data-ar="مسلسل" data-en="shows">مسلسل</span></div>
-          <div class="index-stat"><strong id="series-stat-categories">0</strong><span data-ar="تصنيف" data-en="genres">تصنيف</span></div>
-          <div class="index-stat"><strong id="series-stat-loaded">0</strong><span data-ar="معروض" data-en="showing">معروض</span></div>
+        <div class="index-top">
+          <div>
+            <span class="index-eyebrow" dir="ltr">SERIES INDEX</span>
+            <h3 data-ar="كل حزم القائمة" data-en="All list packages">كل حزم القائمة</h3>
+            <p class="index-sub" data-ar="مجموعات المسلسلات المتاحة حسب المزوّد" data-en="Series packages available from your provider">مجموعات المسلسلات المتاحة حسب المزوّد</p>
+          </div>
+          <span class="index-glyph"><svg class="icon"><use href="#i-list"/></svg></span>
         </div>
-        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="series-search" data-ar-ph="ابحث عن مسلسل..." data-en-ph="Search series..."></div>
+        <div class="index-stats">
+          <div class="index-stat"><strong id="series-stat-categories">0</strong><span data-ar="حزمة" data-en="packages">حزمة</span></div>
+          <div class="index-stat"><strong id="series-stat-total">0</strong><span data-ar="كل المسلسلات" data-en="all series">كل المسلسلات</span></div>
+          <div class="index-stat"><strong id="series-stat-loaded">0</strong><span data-ar="جاهزة" data-en="ready">جاهزة</span></div>
+        </div>
+        <div class="field-control index-search"><svg class="icon"><use href="#i-search"/></svg><input id="series-search" data-ar-ph="ابحث في المسلسلات والعناوين المحملة" data-en-ph="Search loaded series and titles"></div>
+        <button class="index-open" data-open-packages="series"><span><span data-ar="افتح كل الحزم وعددها" data-en="Open all packages">افتح كل الحزم وعددها</span> <b id="series-open-count">0</b></span><svg class="icon icon-flip-ltr"><use href="#i-arrow-left"/></svg></button>
       </div>
       <div class="chipbar" id="series-chipbar"></div>
       <div id="series-rails"></div>
       <div class="grid" id="series-grid" hidden></div>
     </section>
 
+    <!-- PACKAGE LIST (opened from an index card) -->
+    <section class="section section-plain" data-section="packages">
+      <div class="pk-head">
+        <div class="pk-head-copy">
+          <button class="icon-btn" id="packages-back" aria-label="back" style="background:var(--panel);backdrop-filter:none"><svg class="icon icon-flip-rtl"><use href="#i-arrow-left"/></svg></button>
+          <div>
+            <span class="pk-eyebrow" dir="ltr">NOVA INDEX+</span>
+            <h1 id="packages-title"></h1>
+          </div>
+        </div>
+        <span class="pk-total" id="packages-total">0</span>
+      </div>
+      <div class="pk-tools">
+        <div class="field-control"><svg class="icon"><use href="#i-search"/></svg><input id="packages-search" data-ar-ph="ابحث عن بلد أو لغة أو حزمة" data-en-ph="Search by country, language or package"></div>
+      </div>
+      <div class="pk-bar">
+        <div class="pk-sort">
+          <button type="button" data-pk-sort="provider" class="active" data-ar="ترتيب المزوّد" data-en="Provider order">ترتيب المزوّد</button>
+          <button type="button" data-pk-sort="name">A–Z</button>
+        </div>
+        <span class="pk-summary" id="packages-summary"></span>
+      </div>
+      <div class="pk-list" id="packages-list"></div>
+      <button class="pk-more" id="packages-more" hidden></button>
+    </section>
+
     <!-- SERIES DETAIL -->
-    <section class="section" data-section="series-detail">
-      <button class="detail-back" id="detail-back"><svg class="icon icon-flip-rtl"><use href="#i-chevron-left"/></svg><span data-ar="كل المسلسلات" data-en="All series">كل المسلسلات</span></button>
-      <div class="hero hero-section" style="margin-top:12px"><div class="hero-art" id="detail-art"></div><div class="hero-shade"></div></div>
+    <section class="section section-plain" data-section="series-detail">
+      <div class="hero hero-section hero-detail"><div class="hero-art" id="detail-art"></div><div class="hero-shade"></div></div>
+      <button class="detail-back" id="detail-back"><svg class="icon icon-flip-rtl"><use href="#i-chevron-left"/></svg><span data-ar="العودة إلى كل المسلسلات" data-en="Back to all series">العودة إلى كل المسلسلات</span></button>
       <div class="detail-head">
         <h1 id="detail-title"></h1>
         <div class="detail-tags" id="detail-tags"></div>
@@ -269,21 +338,21 @@
     </section>
 
     <!-- FAVORITES -->
-    <section class="section" data-section="favorites">
+    <section class="section section-plain" data-section="favorites">
       <button class="detail-back" data-goto="home"><svg class="icon icon-flip-rtl"><use href="#i-chevron-left"/></svg><span data-ar="الرئيسية" data-en="Home">الرئيسية</span></button>
-      <div class="detail-head"><h1 data-ar="المفضلة" data-en="Favorites">المفضلة</h1></div>
+      <div class="plain-title"><span class="rail-icon"><svg class="icon"><use href="#i-star"/></svg></span><h1 data-ar="المفضلة" data-en="Favorites">المفضلة</h1></div>
       <div class="grid" id="favorites-grid"></div>
     </section>
 
     <!-- RECENTLY ADDED -->
-    <section class="section" data-section="recent">
+    <section class="section section-plain" data-section="recent">
       <button class="detail-back" data-goto="home"><svg class="icon icon-flip-rtl"><use href="#i-chevron-left"/></svg><span data-ar="الرئيسية" data-en="Home">الرئيسية</span></button>
-      <div class="detail-head"><h1 data-ar="أضيف حديثاً" data-en="Recently added">أضيف حديثاً</h1></div>
+      <div class="plain-title"><span class="rail-icon"><svg class="icon"><use href="#i-clock"/></svg></span><h1 data-ar="آخر الإضافات" data-en="Recently added">آخر الإضافات</h1></div>
       <div class="grid" id="recent-grid"></div>
     </section>
 
     <!-- SETTINGS -->
-    <section class="section" data-section="settings">
+    <section class="section section-plain" data-section="settings">
       <div class="settings-wrap">
         <div class="settings-id">
           <div class="settings-avatar"><img src="brand-logo.png" alt="+Nova"></div>

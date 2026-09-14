@@ -137,6 +137,20 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
+- Phone frontend redesign, pass 2 (2026-09-14, local branch
+  `redesign/nova-frontend`, not pushed): the WebView UI was restyled to follow
+  the original +Nova design (full-bleed section heroes under a floating header,
+  quick-access tiles, rails with icon + "See all", index card with stats,
+  search and a gold "open all N packages" CTA, a numbered package list with
+  provider/A–Z sort and 60-per-page paging, poster-style episode cards) and the
+  native ExoPlayer chrome was rebuilt as an edge-anchored layout with one gold
+  play button. `js/bridge.js` and every `CrystalPlayer` call are byte-identical;
+  render/app changes are presentation plus the package-list view. Verified: JS
+  parses (`node --check`), all screens reviewed in a desktop browser through
+  `apps/android/tools/web-preview` in AR and EN, and `:app:compileDebugKotlin`
+  passed with placeholder Supabase properties. Not verified: an APK was not
+  built or installed, so the native player layout has not been seen on a
+  device yet. `main` is untouched and remains the rollback.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,

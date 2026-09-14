@@ -35,7 +35,7 @@ const View = (function () {
   function categoryName(kind, categoryId) {
     if (!Bridge.state.catalog || !categoryId) return '';
     const cat = Bridge.state.catalog.categories.find((c) => c.id === categoryId && c.kind === kind);
-    return cat ? cat.name : '';
+    return cat ? packageDisplayName(cat.name) : '';
   }
 
   function monogram(title) {
@@ -110,11 +110,12 @@ const View = (function () {
     el.innerHTML = `
       <div class="art art-${tintFor(item.id)}">
         <span class="badge-quality ${quality === '4K' ? 'q-4k' : ''}">${quality}</span>
+        ${item.year ? `<span class="art-year">${escapeHtml(item.year)}</span>` : ''}
         ${progress ? `<div class="card-progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : ''}
       </div>
       <div class="card-body">
         <div class="card-title">${escapeHtml(item.title)}</div>
-        <div class="card-meta">${escapeHtml(opts.meta || item.year || categoryName(item.kind, item.categoryId) || '')}</div>
+        <div class="card-meta">${escapeHtml(opts.meta || categoryName(item.kind, item.categoryId) || item.year || '')}</div>
       </div>`;
     const art = el.querySelector('.art');
     art.prepend(artNode(item));
@@ -162,7 +163,7 @@ const View = (function () {
     categories.forEach((cat) => {
       const chip = document.createElement('button');
       chip.className = 'chip' + (filters[section] === cat.id ? ' active' : '');
-      chip.textContent = cat.itemCount != null ? `${cat.name} · ${cat.itemCount}` : cat.name;
+      chip.textContent = cat.itemCount != null ? `${packageDisplayName(cat.name)} · ${cat.itemCount}` : packageDisplayName(cat.name);
       chip.addEventListener('click', () => {
         filters[section] = cat.id;
         if (Bridge.itemsFor(kind, cat.id).length === 0) Bridge.loadCatalogPage(kind, cat.id, 0);
@@ -170,6 +171,8 @@ const View = (function () {
       });
       container.appendChild(chip);
     });
+    const active = container.querySelector('.chip.active');
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   /* ---------------------------- sections ---------------------------- */
@@ -180,9 +183,15 @@ const View = (function () {
 
   function paintHero(item) {
     $('#home-hero-title').textContent = item.title;
-    $('#home-hero-meta').textContent = [item.year, categoryName(item.kind, item.categoryId)].filter(Boolean).join(' · ');
+    $('#home-hero-meta').textContent = [categoryName(item.kind, item.categoryId), item.description].filter(Boolean).join(' · ').slice(0, 90);
     const quality = qualityFor(item.title);
-    $('#home-hero-kicker').textContent = quality === '4K' ? `4K · ${I18N.t('مختارات لك', 'Picked for you')}` : I18N.t('مختارات لك', 'Picked for you');
+    $('#home-hero-kicker').textContent = item.kind === 'series' ? I18N.t('موسم جديد', 'New season') : I18N.t('مختارات لك', 'Picked for you');
+    const kindLabel = item.kind === 'series' ? I18N.t('مسلسل', 'Series') : item.kind === 'live' ? I18N.t('مباشر', 'Live') : I18N.t('فيلم', 'Movie');
+    $('#home-hero-tags').innerHTML = [
+      `<span class="hero-tag ${quality === '4K' ? 'gold' : ''}">${quality}</span>`,
+      item.year ? `<span class="hero-tag">${escapeHtml(item.year)}</span>` : '',
+      `<span class="hero-tag">${kindLabel}</span>`,
+    ].join('');
     const heroArt = $('#home-hero-art');
     heroArt.className = 'hero-art art-' + tintFor(item.id);
     heroArt.innerHTML = '';
@@ -207,7 +216,8 @@ const View = (function () {
     const rails = Bridge.state.catalog.rails;
     const featuredPool = rails ? [].concat(rails.trending || [], rails.latest || [], rails.recommended || [])
       : Bridge.itemsFor('vod').concat(Bridge.itemsFor('series'));
-    heroPool = featuredPool.filter((it) => it.logoUrl).slice(0, 5);
+    heroPool = featuredPool.filter((it) => it.logoUrl && it.kind !== 'live').slice(0, 5);
+    if (!heroPool.length) heroPool = featuredPool.filter((it) => it.logoUrl).slice(0, 5);
     if (!heroPool.length) heroPool = featuredPool.slice(0, 1);
 
     if (heroPool.length) {
@@ -229,14 +239,17 @@ const View = (function () {
       .filter(Boolean);
     renderRail('rail-continue', continueItems, 'أكمل المشاهدة', 'Continue watching', null);
 
+    // De-duplicate rail items by key so a channel that is both trending and in
+    // the first live page is not shown twice in the same rail.
+    const uniq = (items) => { const seen = new Set(); return items.filter((it) => { const k = Bridge.itemKey(it.kind, it.id); if (seen.has(k)) return false; seen.add(k); return true; }); };
     if (rails) {
-      renderRail('rail-live', (rails.trending || []).filter((i) => i.kind === 'live').concat(Bridge.itemsFor('live').slice(0, 8)), 'مباشر الآن', 'Live now', 'live');
+      renderRail('rail-live', uniq((rails.trending || []).filter((i) => i.kind === 'live').concat(Bridge.itemsFor('live').slice(0, 10))), 'القنوات الأكثر مشاهدة', 'Most watched channels', 'live');
       renderRail('rail-movies', (rails.latest || []).length ? rails.latest : Bridge.itemsFor('vod').slice(0, 12), 'أحدث الأفلام', 'Latest movies', 'movies');
-      renderRail('rail-series', (rails.recommended || []).length ? rails.recommended : Bridge.itemsFor('series').slice(0, 12), 'مسلسلات نوفا', 'Nova series', 'series');
+      renderRail('rail-series', (rails.recommended || []).length ? rails.recommended : Bridge.itemsFor('series').slice(0, 12), 'المسلسلات', 'Series', 'series');
     } else {
-      renderRail('rail-live', Bridge.itemsFor('live').slice(0, 8), 'مباشر الآن', 'Live now', 'live');
+      renderRail('rail-live', Bridge.itemsFor('live').slice(0, 10), 'القنوات الأكثر مشاهدة', 'Most watched channels', 'live');
       renderRail('rail-movies', Bridge.itemsFor('vod').slice(0, 12), 'أحدث الأفلام', 'Latest movies', 'movies');
-      renderRail('rail-series', Bridge.itemsFor('series').slice(0, 12), 'مسلسلات نوفا', 'Nova series', 'series');
+      renderRail('rail-series', Bridge.itemsFor('series').slice(0, 12), 'المسلسلات', 'Series', 'series');
     }
   }
 
@@ -257,10 +270,16 @@ const View = (function () {
     const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : []).filter((c) => c.kind === kind);
     const loaded = Bridge.itemsFor(kind).length;
     const total = cats.reduce((sum, c) => sum + (c.itemCount || 0), 0) || loaded;
-    const totalEl = $('#' + section + '-stat-total'); if (totalEl) totalEl.textContent = total;
-    const catEl = $('#' + section + '-stat-categories'); if (catEl) catEl.textContent = cats.length;
-    const loadedEl = $('#' + section + '-stat-loaded'); if (loadedEl) loadedEl.textContent = loaded;
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+    const totalEl = $('#' + section + '-stat-total'); if (totalEl) totalEl.textContent = fmt(total);
+    const catEl = $('#' + section + '-stat-categories'); if (catEl) catEl.textContent = fmt(cats.length);
+    const loadedEl = $('#' + section + '-stat-loaded'); if (loadedEl) loadedEl.textContent = fmt(loaded);
+    const heroItems = $('#' + section + '-hero-items'); if (heroItems) heroItems.textContent = fmt(loaded);
+    const heroPk = $('#' + section + '-hero-packages'); if (heroPk) heroPk.textContent = fmt(cats.length);
+    const openCount = $('#' + section + '-open-count'); if (openCount) openCount.textContent = fmt(cats.length);
   }
+
+  function railIconFor(kind) { return kind === 'live' ? 'i-live' : kind === 'series' ? 'i-star' : 'i-film'; }
 
   function renderFilteredGrid(section, kind) {
     const items = Bridge.itemsFor(kind, filters[section]);
@@ -294,13 +313,24 @@ const View = (function () {
       rail.className = 'rail';
       const head = document.createElement('div');
       head.className = 'rail-head';
+      const title = document.createElement('div');
+      title.className = 'rail-title';
+      title.innerHTML = `<span class="rail-icon"><svg class="icon"><use href="#${railIconFor(kind)}"/></svg></span>`;
+      const copy = document.createElement('div');
+      copy.className = 'rail-title-copy';
       const h2 = document.createElement('h2');
-      h2.textContent = cat.itemCount != null ? `${cat.name} · ${cat.itemCount}` : cat.name;
+      h2.textContent = packageDisplayName(cat.name);
+      const count = cat.itemCount != null ? cat.itemCount : Bridge.itemsFor(kind, cat.id).length;
+      const countEl = document.createElement('span');
+      countEl.className = 'rail-count';
+      countEl.textContent = `${count.toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}`;
+      copy.appendChild(h2); copy.appendChild(countEl);
+      title.appendChild(copy);
       const seeAll = document.createElement('button');
       seeAll.className = 'see-all';
-      seeAll.textContent = I18N.t('عرض الكل', 'See all');
+      seeAll.innerHTML = `<span>${I18N.t('عرض الكل', 'See all')}</span><svg class="icon icon-flip-ltr"><use href="#i-chevron-left"/></svg>`;
       seeAll.addEventListener('click', () => { filters[section] = cat.id; renderSection(section); });
-      head.appendChild(h2); head.appendChild(seeAll);
+      head.appendChild(title); head.appendChild(seeAll);
       const track = document.createElement('div');
       track.className = 'rail-track';
       const items = Bridge.itemsFor(kind, cat.id).slice(0, 10);
@@ -327,6 +357,115 @@ const View = (function () {
       railsEl.hidden = true; gridEl.hidden = false;
       renderFilteredGrid(section, kind);
     }
+  }
+
+  /* ---------------------------- package list screen ---------------------------- */
+  // The numbered "all packages" index opened from a section's index card.
+  // Purely a different view over Bridge.state.catalog.categories: picking a
+  // row sets the same per-section filter the chip bar uses.
+
+  const packages = { section: 'live', sort: 'provider', query: '', limit: 60 };
+  const packageCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+  function packageDisplayName(value) {
+    const original = String(value || '').trim();
+    const cleaned = original
+      .replace(/^\s*\d+\s*[-–—]\s*/, '')
+      .replace(/[✪★☆◆◇]+/g, ' ')
+      .replace(/\s*\|\s*/g, ' · ')
+      .replace(/^[·\s]+|[·\s]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned || original || I18N.t('حزمة بدون اسم', 'Unnamed package');
+  }
+
+  function packageFamily(category) {
+    const original = String((category && category.name) || '').replace(/^\s*\d+\s*[-–—]\s*/, '').trim();
+    const parts = original.split('|').map((p) => p.replace(/[✪★☆◆◇]/g, '').trim()).filter(Boolean);
+    if (parts.length > 1 && parts[0].length <= 20) return parts[0];
+    return category.kind === 'live' ? 'LIVE' : category.kind === 'vod' ? 'VOD' : 'SERIES';
+  }
+
+  function providerPackageOrder(category, index) {
+    const match = String(category.name || '').match(/^\s*(\d+)\s*[-–—]/);
+    return match ? Number(match[1]) : index + 100000;
+  }
+
+  function openPackages(section) {
+    packages.section = section;
+    packages.query = '';
+    packages.limit = 60;
+    const input = $('#packages-search');
+    if (input) input.value = '';
+    goSection('packages');
+  }
+
+  function setPackageSort(value) {
+    packages.sort = value === 'name' ? 'name' : 'provider';
+    packages.limit = 60;
+    renderPackages();
+  }
+
+  function setPackageQuery(value) {
+    packages.query = String(value || '').trim().toLocaleLowerCase();
+    packages.limit = 60;
+    renderPackages();
+  }
+
+  function showMorePackages() {
+    packages.limit += 60;
+    renderPackages();
+  }
+
+  function renderPackages() {
+    const section = packages.section;
+    const kind = CATALOG_KIND[section];
+    const titles = { live: ['القنوات المباشرة', 'Live channels'], movies: ['الأفلام', 'Movies'], series: ['المسلسلات', 'Series'] };
+    $('#packages-title').textContent = I18N.t(titles[section][0], titles[section][1]);
+    $$('[data-pk-sort]').forEach((b) => b.classList.toggle('active', b.dataset.pkSort === packages.sort));
+
+    const source = (Bridge.state.catalog ? Bridge.state.catalog.categories : []).filter((c) => c.kind === kind);
+    const indexed = source.map((category, index) => ({ category, index }));
+    const filtered = indexed.filter(({ category }) => !packages.query
+      || `${category.name} ${packageDisplayName(category.name)} ${packageFamily(category)}`.toLocaleLowerCase().includes(packages.query));
+    filtered.sort((a, b) => packages.sort === 'name'
+      ? packageCollator.compare(packageDisplayName(a.category.name), packageDisplayName(b.category.name))
+      : providerPackageOrder(a.category, a.index) - providerPackageOrder(b.category, b.index));
+
+    const list = $('#packages-list');
+    list.innerHTML = '';
+    const visible = filtered.slice(0, packages.limit);
+    visible.forEach(({ category, index }) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'pk-row' + (filters[section] === category.id ? ' selected' : '');
+      const explicit = String(category.name || '').match(/^\s*(\d+)\s*[-–—]/);
+      const loaded = Bridge.itemsFor(kind, category.id).length;
+      const hasTotal = category.itemCount != null && Number.isFinite(Number(category.itemCount));
+      const countText = hasTotal
+        ? `${Number(category.itemCount).toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}`
+        : loaded ? I18N.t(`تم تحميل +${loaded}`, `${loaded}+ loaded`) : I18N.t('تحميل', 'Load');
+      row.innerHTML = `
+        <span class="pk-num">${explicit ? explicit[1] : index + 1}</span>
+        <span class="pk-copy"><span class="pk-name">${escapeHtml(packageDisplayName(category.name))}</span><span class="pk-family">${escapeHtml(packageFamily(category))}</span></span>
+        <span class="pk-count">${countText}</span>`;
+      row.addEventListener('click', () => {
+        filters[section] = category.id;
+        if (Bridge.itemsFor(kind, category.id).length === 0) Bridge.loadCatalogPage(kind, category.id, 0);
+        goSection(section);
+        const chipbar = $('#' + section + '-chipbar');
+        $('#app-body').scrollTop = Math.max(0, chipbar.offsetTop - 80);
+      });
+      list.appendChild(row);
+    });
+    if (!visible.length) list.innerHTML = `<div class="empty">${I18N.t('لا توجد حزمة مطابقة لهذا البحث.', 'No package matches this search.')}</div>`;
+
+    $('#packages-total').textContent = source.length.toLocaleString('en-US');
+    $('#packages-summary').textContent = I18N.t(`عرض ${visible.length} من ${filtered.length} حزمة`, `${visible.length} of ${filtered.length} packages`);
+    const more = $('#packages-more');
+    const remaining = Math.min(60, filtered.length - visible.length);
+    more.hidden = remaining <= 0;
+    more.textContent = I18N.t(`عرض ${remaining} حزمة تالية`, `Show next ${remaining} packages`);
   }
 
   function maybeLoadMore(section) {
@@ -424,11 +563,11 @@ const View = (function () {
       row.className = 'ep-row';
       row.innerHTML = `
         <div class="ep-thumb art-${tintFor(seriesData.seriesId)}">
-          <div class="play-dot"><svg class="icon filled" style="width:16px;height:16px"><use href="#i-play"/></svg></div>
+          <div class="play-dot"><svg class="icon filled"><use href="#i-play"/></svg></div>
           ${progress > 0 ? `<div class="card-progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : ''}
         </div>
         <div class="ep-copy">
-          <div class="ep-num">${I18N.t('م', 'S')}${ep.season} · ${I18N.t('ح', 'E')}${ep.episode}</div>
+          <div class="ep-num">${I18N.t('الموسم', 'Season')} ${ep.season} · ${I18N.t('الحلقة', 'Episode')} ${ep.episode}</div>
           <div class="ep-title">${escapeHtml(ep.title)}</div>
           ${ep.description ? `<div class="ep-meta">${escapeHtml(ep.description)}</div>` : ''}
         </div>`;
@@ -487,15 +626,40 @@ const View = (function () {
 
   /* ---------------------------- navigation ---------------------------- */
 
+  // Which bottom-nav tab a section "belongs" to (the package list belongs to
+  // the section it was opened from, series detail to Series, the home
+  // shortcuts' screens to Home).
+  function navTabFor(name) {
+    if (name === 'packages') return packages.section;
+    if (name === 'series-detail') return 'series';
+    if (name === 'favorites' || name === 'recent') return 'home';
+    return name;
+  }
+
   function goSection(name) {
     currentSection = name;
+    const tab = navTabFor(name);
     $$('.section').forEach((s) => s.classList.toggle('active', s.dataset.section === name));
-    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.goto === name));
+    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.goto === tab));
     $('#app-body').scrollTop = 0;
+    $('#notif-panel').classList.remove('open');
     if (name === 'live' || name === 'movies' || name === 'series') renderSection(name);
+    if (name === 'packages') renderPackages();
     if (name === 'settings') renderSettings();
     if (name === 'favorites') renderFavorites();
     if (name === 'recent') renderRecent();
+  }
+
+  // Re-paint whatever is on screen with the current language (static strings
+  // are swapped by I18N.apply; this covers the JS-generated ones).
+  function rerender() {
+    if (!Bridge.state.catalog) return;
+    renderHome();
+    if (['live', 'movies', 'series'].includes(currentSection)) renderSection(currentSection);
+    else if (currentSection === 'packages') renderPackages();
+    else if (currentSection === 'favorites') renderFavorites();
+    else if (currentSection === 'recent') renderRecent();
+    else if (currentSection === 'series-detail' && Bridge.state.currentSeries) renderSeriesDetail(Bridge.state.currentSeries);
   }
 
   function wireScrollPaging() {
@@ -518,7 +682,14 @@ const View = (function () {
     handleSectionSearch,
     renderSearchResults,
     openSeriesDetail,
+    openPackages,
+    renderPackages,
+    setPackageSort,
+    setPackageQuery,
+    showMorePackages,
+    rerender,
     wireScrollPaging,
     get currentSection() { return currentSection; },
+    get packagesSection() { return packages.section; },
   };
 })();
