@@ -8,9 +8,9 @@ Android phone app's UI.
 
 - `main` — the shipped design (single-file `crystal_stream_mobile.html`),
   committed and pushed. Do not modify it for redesign work.
-- `redesign/nova-frontend` — **local only, never pushed**. Holds the
-  redesigned phone frontend + native player chrome. Keep it local until the
-  owner decides; if they dislike it, `main` is the rollback.
+- `new-mobile-design` (pushed to origin; was `redesign/nova-frontend`). Holds the
+  redesigned phone frontend + native player chrome. Not merged into `main`;
+  the old mobile front is `main` (tagged `mobile-design-v1`).
 
 ## Phone app frontend (`apps/android/app/src/main/assets/`)
 
