@@ -768,6 +768,7 @@ private fun ConnectScreen(
   val listState = rememberLazyListState()
   val refreshFocusRequester = remember { FocusRequester() }
   val providerConnectFocusRequester = remember { FocusRequester() }
+  var providerAttempted by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
     refreshFocusRequester.requestFocus()
     delay(150)
@@ -821,11 +822,26 @@ private fun ConnectScreen(
           TvInput(if (arabic) "رابط M3U مباشر" else "Direct M3U URL", m3uUrl, onM3uUrlChange, Modifier.padding(top = 14.dp))
         }
         Button(
-          onClick = onLoadPreview,
+          onClick = {
+            providerAttempted = true
+            onLoadPreview()
+          },
           enabled = !loading,
           modifier = Modifier.padding(top = 14.dp).focusRequester(providerConnectFocusRequester),
         ) {
-          Text(if (previewMode == "xtream") (if (arabic) "اتصال Xtream" else "Connect Xtream") else (if (arabic) "تحميل قائمة M3U" else "Load M3U playlist"))
+          if (loading) {
+            CircularProgressIndicator(modifier = Modifier.width(20.dp).height(20.dp), color = Navy)
+          } else {
+            Text(if (previewMode == "xtream") (if (arabic) "اتصال Xtream" else "Connect Xtream") else (if (arabic) "تحميل قائمة M3U" else "Load M3U playlist"))
+          }
+        }
+        if (providerAttempted) {
+          Text(
+            status,
+            color = if (status.contains("failed", true) || status.contains("offline", true) || status.contains("error", true)) Color(0xFFFFA7A7) else Muted,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 12.dp),
+          )
         }
       }
     }
@@ -913,7 +929,6 @@ private fun LibraryScreen(
       recentItems = recentItems,
       artworkEnabled = artworkEnabled,
       arabic = arabic,
-      onLanguageChange = onLanguageChange,
       onNavigate = onNavigate,
       onPlay = onPlay,
       onToggleFavorite = onToggleFavorite,
@@ -921,14 +936,9 @@ private fun LibraryScreen(
     )
     return
   }
-  Row(
-    modifier = Modifier.fillMaxSize().background(
-      Brush.horizontalGradient(listOf(Navy, Color(0xFF0D1830), Navy)),
-    ),
-  ) {
-    TvNavigationRail(screen, arabic, reducedVisuals, onNavigate, onDisconnect)
-    Column(modifier = Modifier.weight(1f).fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp)) {
-      TvHeader(status, arabic, onLanguageChange)
+  Column(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    StreamingTopNavigation(arabic, screen, onNavigate)
+    Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 54.dp, vertical = 18.dp)) {
       if (screen == TvScreen.SETTINGS) {
         SettingsScreen(
           status, arabic, reducedVisuals, lowRamDevice, onLanguageChange,
@@ -993,9 +1003,9 @@ private fun LibraryScreen(
         items.isEmpty() -> TvPanel { Text(if (arabic) "لم تُرجع هذه الحزمة أي عناصر قابلة للتشغيل." else "This package did not return any playable items.", color = Muted, fontSize = 18.sp) }
         currentKind == "live" -> LiveChannelList(items, favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
         else -> PosterGrid(items, favoriteIds, artworkEnabled, arabic, onPlay, onToggleFavorite)
-      }
     }
   }
+}
 }
 
 @Composable
@@ -1055,7 +1065,7 @@ private fun NovaBrandLockup(
 }
 
 @Composable
-private fun TvHeader(status: String, arabic: Boolean, onLanguageChange: () -> Unit) {
+private fun TvHeader(status: String, arabic: Boolean) {
   var now by remember { mutableStateOf(LocalDateTime.now()) }
   LaunchedEffect(Unit) {
     while (true) {
@@ -1067,8 +1077,6 @@ private fun TvHeader(status: String, arabic: Boolean, onLanguageChange: () -> Un
     Text(if (arabic) "المكتبة" else "LIBRARY", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     Text("  •  ${status.take(76)}", color = Muted, fontSize = 13.sp, maxLines = 1)
     Spacer(Modifier.weight(1f))
-    LanguageToggle(arabic, onLanguageChange)
-    Spacer(Modifier.width(18.dp))
     Column(horizontalAlignment = Alignment.End) {
       Text(now.format(DateTimeFormatter.ofPattern("h:mm a")), color = Color.White, fontSize = 18.sp)
       Text(if (arabic) "تلفاز أندرويد" else "ANDROID TV", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1664,7 +1672,6 @@ private fun CinematicLibraryHome(
   recentItems: List<CatalogItem>,
   artworkEnabled: Boolean,
   arabic: Boolean,
-  onLanguageChange: () -> Unit,
   onNavigate: (TvScreen) -> Unit,
   onPlay: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
@@ -1731,7 +1738,7 @@ private fun CinematicLibraryHome(
           } ?: Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black, Navy, Color.Black)))) {
             Text(if (arabic) "اختر حزمة أفلام أو مسلسلات مرة واحدة لعرض محتواها هنا." else "Open one Movies or Series package once to feature its content here.", color = Color.White, fontSize = 24.sp, modifier = Modifier.align(Alignment.Center).padding(60.dp))
           }
-          StreamingTopNavigation(arabic, onLanguageChange, onNavigate, Modifier.align(Alignment.TopCenter))
+          StreamingTopNavigation(arabic, TvScreen.HOME, onNavigate, Modifier.align(Alignment.TopCenter))
         }
       }
       if (rails.isEmpty()) {
@@ -1762,7 +1769,7 @@ private fun CinematicLibraryHome(
 @Composable
 private fun StreamingTopNavigation(
   arabic: Boolean,
-  onLanguageChange: () -> Unit,
+  selectedScreen: TvScreen,
   onNavigate: (TvScreen) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -1772,14 +1779,13 @@ private fun StreamingTopNavigation(
     horizontalArrangement = Arrangement.spacedBy(18.dp),
   ) {
     NovaBrandLockup(logoSize = 42.dp, nameSize = 22.sp)
-    StreamingNavText(if (arabic) "الرئيسية" else "HOME", true) {}
-    StreamingNavText(if (arabic) "مباشر" else "LIVE TV", false) { onNavigate(TvScreen.LIVE) }
-    StreamingNavText(if (arabic) "أفلام" else "MOVIES", false) { onNavigate(TvScreen.MOVIES) }
-    StreamingNavText(if (arabic) "مسلسلات" else "SERIES", false) { onNavigate(TvScreen.SERIES) }
-    StreamingNavText(if (arabic) "قائمتي" else "MY LIST", false) { onNavigate(TvScreen.FAVORITES) }
+    StreamingNavText(if (arabic) "الرئيسية" else "HOME", selectedScreen == TvScreen.HOME) { onNavigate(TvScreen.HOME) }
+    StreamingNavText(if (arabic) "مباشر" else "LIVE TV", selectedScreen == TvScreen.LIVE) { onNavigate(TvScreen.LIVE) }
+    StreamingNavText(if (arabic) "أفلام" else "MOVIES", selectedScreen == TvScreen.MOVIES) { onNavigate(TvScreen.MOVIES) }
+    StreamingNavText(if (arabic) "مسلسلات" else "SERIES", selectedScreen == TvScreen.SERIES) { onNavigate(TvScreen.SERIES) }
+    StreamingNavText(if (arabic) "قائمتي" else "MY LIST", selectedScreen == TvScreen.FAVORITES) { onNavigate(TvScreen.FAVORITES) }
     Spacer(Modifier.weight(1f))
-    LanguageToggle(arabic, onLanguageChange)
-    StreamingNavText(if (arabic) "الإعدادات" else "SETTINGS", false) { onNavigate(TvScreen.SETTINGS) }
+    StreamingNavText(if (arabic) "الإعدادات" else "SETTINGS", selectedScreen == TvScreen.SETTINGS) { onNavigate(TvScreen.SETTINGS) }
   }
 }
 

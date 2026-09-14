@@ -15,8 +15,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -201,21 +199,18 @@ class PersonalIptvClient(
       throw IOException("Xtream credential is inactive")
     }
 
-    val categoryExecutor = Executors.newFixedThreadPool(SUPPORTED_KINDS.size)
-    val categories = try {
-      categoryExecutor.invokeAll(SUPPORTED_KINDS.map { kind ->
-        Callable {
-          requestXtreamArray(request, categoryActionForKind(kind), null).mapNotNull { element ->
-            val value = element.jsonObject
-            val id = value.string("category_id") ?: return@mapNotNull null
-            val name = value.string("category_name")?.trim()?.takeIf(String::isNotEmpty)
-              ?: return@mapNotNull null
-            CatalogCategory(id, name, kind)
-          }
-        }
-      }).flatMap { it.get() }
-    } finally {
-      categoryExecutor.shutdownNow()
+    // A number of Xtream panels count simultaneous API calls as separate
+    // connections and answer with non-standard 5xx responses (commonly 512).
+    // Keep the lightweight category index requests sequential so connecting the
+    // account consumes only one provider connection at a time.
+    val categories = SUPPORTED_KINDS.flatMap { kind ->
+      requestXtreamArray(request, categoryActionForKind(kind), null).mapNotNull { element ->
+        val value = element.jsonObject
+        val id = value.string("category_id") ?: return@mapNotNull null
+        val name = value.string("category_name")?.trim()?.takeIf(String::isNotEmpty)
+          ?: return@mapNotNull null
+        CatalogCategory(id, name, kind)
+      }
     }
     return CatalogSnapshot(
       provider = "personal-xtream",
