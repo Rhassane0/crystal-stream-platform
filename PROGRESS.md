@@ -1,8 +1,9 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-13
+Last reviewed: 2026-09-15
 
-Branch: `main`
+Branch: `main` (this checkpoint's phone/TV redesign work lives on
+`new-android-design`, pushed, not merged into `main`)
 
 Status: hosted staging prototype; not production-ready or store-published.
 
@@ -137,8 +138,8 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
-- Phone frontend redesign (2026-09-15, local branch `redesign/nova-frontend`,
-  not pushed): the WebView UI follows the original +Nova design (full-bleed
+- Phone frontend redesign (2026-09-15, branch `new-android-design`, pushed;
+  built as local branch `redesign/nova-frontend`): the WebView UI follows the original +Nova design (full-bleed
   section heroes under a floating header, quick-access tiles, reference home
   rails with emoji glyphs — Last watched, Continue watching, Most watched,
   Best in 4K, Sports, Kids, Favorites, Recommended, Latest movies, Series,
@@ -162,6 +163,65 @@ local change as deployed. Never infer hosted state from a successful local build
   backend notification feed and no push transport; in-app notifications are
   local (new titles diffed against `rails.latest`, resume reminders, session
   summary, playlist errors). `main` is untouched and remains the rollback.
+- Android TV redesign (2026-09-15, branch `new-android-design`, pushed; built
+  as local branch `new-android-tv-design`): the Compose TV app is rebuilt in the Netflix/OSN+ TV
+  idiom on the +Nova navy/gold palette — an icon sidebar that expands to
+  labels only while focused (Search, Home, Live, Movies, Series, My List,
+  Settings), a cinematic Home hero with a blurred backdrop, crisp poster and
+  Play/My list actions that follows the focused card and, while the hero
+  itself has focus, rotates through up to four spotlight titles every seven
+  seconds with indicator dots; Live/Movies/Series package walls (4-column
+  landscape tiles over a recent-packages row); package content grids; the
+  34/66 Live split browser; a series page with season pills and numbered
+  episode cards; a full-screen player with a gold play/pause transport and
+  track pills; the right-side mini-player; a provider search screen (local
+  hits first, then Xtream/M3U results per kind); a two-column Settings page;
+  and a split connect screen. Package tiles get real covers through a bounded
+  probe (two concurrent provider requests; whole category fetched once, cached
+  to Room, only 12 items kept in memory, up to three candidate poster URLs
+  persisted per package in `crystal-tv-covers` so later launches cost nothing);
+  Home additionally asks for the cached item slice so its hero/rails are never
+  empty after a relaunch. BACK walks package → section → Home → exit; the
+  search field hands D-pad focus to the sidebar instead of trapping it. RTL
+  gradients use logical start/end helpers so Arabic and English mirror
+  correctly. Debug builds accept an `--es debug_m3u_url` launch extra so the
+  emulator can be driven without the TV keyboard. Player, Live split
+  telemetry, auth, provider parsing, caching, and saved-session code are
+  unchanged. Verified on the API 36 Android TV AVD with the Eagle M3U test
+  playlist, in Arabic and English: connect, Home hero rotation and rails,
+  Live/Movies/Series walls fully covered (including rows primed on scroll),
+  Live preview → full screen → BACK → mini-player, series detail, MENU-key
+  save to My List, search results with package covers, Settings, sidebar
+  expand/collapse, and the BACK chain. `:tv:assembleDebug` built against
+  hosted staging: 19,009,876 bytes, SHA-256
+  `36fe7071861a3b2c7c33f5cc78ae40323794843184631abfaed411b97fbeff9a`, not
+  uploaded. Not verified: physical TV remotes, low-RAM Reduced Visuals mode,
+  the +Nova account path (only direct M3U/Xtream was exercised), Xtream
+  category-count edge cases, and long-session memory. `main` is untouched and
+  remains the rollback.
+- TV follow-up (2026-09-15, same branch): three fixes from the first
+  real-TV session. Covers: "Reduced visuals" is no longer switched on by
+  default for devices that report `isLowRamDevice` (most retail Android TV
+  sets do), which had blanked every tile; low-RAM sets now keep covers with a
+  smaller Coil memory cache, and package covers are also primed for +Nova
+  account sessions through the catalog API. Playback: the shared Media3
+  engine gains `recoverFromDecoderError` — when a hardware decoder accepts a
+  stream and then rejects its data (`ERROR_CODE_DECODING_FAILED`, the "decoder
+  rejected the stream data" message seen on the TV), it excludes that decoder
+  and re-prepares on the next one, or drops an audio track no decoder can
+  handle so video continues; both TV player listeners use it and show a
+  codec-named notice. Sessions: a saved Xtream/M3U or +Nova session now opens
+  the cached library on Home at once, a failed refresh only leaves a status
+  line (with quiet bounded retries when nothing is cached yet), and the
+  session is dropped only when the provider reports the credential
+  inactive/401/403 or the +Nova API answers 401/403 — never for a timeout or
+  missing network. Verified on the API 36 AVD with the new Eagle test sub:
+  connect, relaunch → Home directly, relaunch with Wi-Fi off → Home from
+  cache, five VOD titles played (emulator decoders are software, so the
+  decoder fallback itself is not exercised here), `:app:compileDebugKotlin`
+  still passes. Not verified: decoder fallback and audio-drop on a real TV,
+  a genuinely expired credential (the panel still reports the older test sub
+  Active), account-session restore against hosted staging.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,

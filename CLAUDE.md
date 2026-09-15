@@ -2,15 +2,17 @@
 
 Read `PROGRESS.md` first (handoff rules, hosted staging, verification boundary).
 This file only covers the things that are easy to break when touching the
-Android phone app's UI.
+Android phone or TV app UI.
 
 ## Branches
 
 - `main` — the shipped design (single-file `crystal_stream_mobile.html`),
   committed and pushed. Do not modify it for redesign work.
-- `new-mobile-design` (pushed to origin; was `redesign/nova-frontend`). Holds the
-  redesigned phone frontend + native player chrome. Not merged into `main`;
-  the old mobile front is `main` (tagged `mobile-design-v1`).
+- `new-android-design` (pushed to origin; was `new-mobile-design`, before that
+  `redesign/nova-frontend`; the TV redesign from `new-android-tv-design` is
+  merged in here too). Holds the redesigned phone frontend + native player
+  chrome, and the redesigned Compose TV app. Not merged into `main`; the old
+  mobile front is `main` (tagged `mobile-design-v1`).
 
 ## Phone app frontend (`apps/android/app/src/main/assets/`)
 
@@ -78,3 +80,59 @@ Compile check without keys:
 `./gradlew :app:compileDebugKotlin --offline -q -PCRYSTAL_SUPABASE_URL=https://placeholder.supabase.co -PCRYSTAL_SUPABASE_PUBLISHABLE_KEY=placeholder`
 (`JAVA_HOME` = Android Studio's `jbr`). A real APK needs the values in
 `docs/staging-deployment.md` §7.
+
+## TV app (`apps/android/tv/src/main/java/com/example/mediaplayer/tv/`)
+
+Jetpack Compose + `androidx.tv:tv-material`; Arabic (RTL) is the default. The
+1080p TV canvas is 960×540 dp, so everything is sized for that.
+
+| File | Role | Safe to restyle? |
+|---|---|---|
+| `TvActivity.kt` | all state, provider/auth/cache calls, player ownership, `primePackageCover`, the `TvScreen` enum | logic — leave; it only composes the screens below |
+| `TvDesign.kt` | `NovaTv` tokens (Ink/Panel/Gold/…, sidebar + card sizes), `Artwork`, `FocusSurface`, buttons, chips, `GlassPanel`, `NovaInput`, `startFade`/`startToEnd`, `novaGround()` | yes |
+| `TvShell.kt` | sidebar + section switch, the BACK chain (package → section → Home → exit), `coverMap` | keep the callbacks |
+| `TvSidebar.kt` | `NovaSidebar` (68 dp icons, expands to 212 dp while focused) | yes |
+| `TvHome.kt` | hero (focus-follows + spotlight rotation while the hero has focus), rails, recent packages | yes |
+| `TvBrowse.kt` | package walls, package content grids, `LiveSplitScreen`, Favorites, Search | keep the `LivePreview` listener/telemetry block as is |
+| `TvCards.kt` | `PosterCard`, `ChannelTile`, `PackageTile` (walks `a|b|c` cover candidates on error), `ChannelRow`, `ItemRail` | yes |
+| `TvSeries.kt`, `TvPlayer.kt`, `TvConnect.kt`, `TvSettings.kt` | one screen each; `TvPlayer` also holds `MiniPlayer` | yes — but see the player note |
+
+Things that bite:
+
+- Compose brushes are not mirrored in RTL. Use `startFade`/`startToEnd` from
+  `TvDesign.kt` for any gradient that must sit on the "text side".
+- Media3's `PlayerView` uses a SurfaceView that punches a hole through the
+  Compose tree: overlays/scrims must be *parents* of the control rows, not
+  sibling Boxes under them, or they render as nothing.
+- Package covers: `primePackageCover(category, withItems)` is bounded
+  (Semaphore(2), one whole-category fetch cached to Room, 12 items kept in
+  memory, up to three poster URLs persisted in the `crystal-tv-covers` prefs).
+  Walls call it cover-only from `onFocus`/visible-key priming; Home calls it
+  with `withItems = true` for its first six vod/series packages — that is what
+  keeps the hero populated after a relaunch, so don't short-circuit it.
+- Sidebar expansion is focus-driven: every screen must give something focus on
+  entry (first tile, first card, the search field, the empty note) or the
+  sidebar stays expanded over the header.
+- `FocusSurface` maps long-press / MENU / BOOKMARK to `onLongClick` (My List).
+- Reduced visuals is opt-in on every device. Many real Android TVs report
+  `isLowRamDevice`; that only trims Coil's memory cache (set in
+  `TvActivity.onCreate`), it must never switch covers off by itself.
+- Staying connected: `loadPreview(restore = true)` / `loadManaged()` at startup
+  open the cached library on Home immediately, retry quietly (bounded backoff)
+  when there is nothing cached yet, and only drop the session on
+  `ProviderCredentialInactiveException`, HTTP 401/403 from the playlist, or
+  401/403 from the +Nova API. Every other failure is a status line, never the
+  connect screen.
+- Decoder failures: both player listeners call
+  `engine.recoverFromDecoderError(error)` first. The shared engine
+  (`core/player/MediaPlayerEngine.kt`) excludes the decoder that rejected the
+  data and re-prepares on the next candidate (usually software), or disables an
+  audio track no decoder on the device can handle; the UI shows a notice with
+  `codecLabel(mime)`. The emulator cannot reproduce hardware refusals — verify
+  on a real TV.
+- Debug builds accept `--es debug_m3u_url <url>` so the emulator can be driven
+  with `adb shell input keyevent` without the TV keyboard.
+
+Build (`JAVA_HOME` = Android Studio's `jbr`):
+`./gradlew :tv:assembleDebug --offline -q -PCRYSTAL_API_URL=… -PCRYSTAL_SUPABASE_URL=… -PCRYSTAL_SUPABASE_PUBLISHABLE_KEY=…`
+(values in `docs/staging-deployment.md` §7). AVD: `Crystal_TV_API36`.

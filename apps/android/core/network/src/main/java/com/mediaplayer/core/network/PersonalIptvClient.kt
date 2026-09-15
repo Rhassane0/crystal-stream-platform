@@ -196,7 +196,7 @@ class PersonalIptvClient(
     val userInfo = auth["user_info"] as? JsonObject
     val status = userInfo?.string("status")?.lowercase()
     if (userInfo?.string("auth") == "0" || status in INACTIVE_STATUSES) {
-      throw IOException("Xtream credential is inactive")
+      throw ProviderCredentialInactiveException()
     }
 
     // A number of Xtream panels count simultaneous API calls as separate
@@ -657,6 +657,9 @@ class PersonalIptvClient(
   }
 
 }
+
+/** The panel answered but reports the credential as expired, disabled or banned. */
+class ProviderCredentialInactiveException : IOException("Xtream credential is inactive")
 
 class PlaylistProviderHttpException(
   val statusCode: Int,
