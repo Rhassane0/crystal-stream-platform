@@ -72,6 +72,7 @@ import com.mediaplayer.core.network.ApiException
 import com.mediaplayer.core.network.BackendApiClient
 import com.mediaplayer.core.network.PersonalIptvClient
 import com.mediaplayer.core.network.PlaylistProviderHttpException
+import com.mediaplayer.core.network.ProviderCredentialInactiveException
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderTiming
@@ -140,6 +141,7 @@ class MainActivity : ComponentActivity() {
   @Volatile private var currentAuthSession: StoredAuthSession? = null
   @Volatile private var persistAuthSession = false
   @Volatile private var personalPlaylistRequest: IptvPreviewRequest? = null
+  @Volatile private var providerRestoreAttempts = 0
   @Volatile private var catalogItems: Map<String, CatalogItem> = emptyMap()
   private val catalogPageCache = mutableMapOf<String, CatalogSnapshot>()
   private var catalogPageCacheScope: String? = null
@@ -308,7 +310,14 @@ class MainActivity : ComponentActivity() {
             mainHandler.postDelayed({
               view.evaluateJavascript("window.onSignedOut && window.onSignedOut()", null)
             }, 1_600L)
+          } else if (playerPreferences.getString(LAST_SESSION_MODE_KEY, null) == "personal" && sessionStore.loadProvider() != null) {
+            // Saved Xtream/M3U playlist: reconnect silently (the WebView holds
+            // its splash while "restoring"); only sign-out or an expired
+            // credential ends this.
+            showAuthenticationState("restoring")
+            loadPersonalPlaylist(sessionStore.loadProvider()!!, restore = true)
           } else if (activeAuthSession() != null) {
+            showAuthenticationState("restoring")
             resumeCustomerSession(deviceIdentity.virtualMac, deviceIdentity.deviceKey)
           } else {
             showAuthenticationState("signed_out")
@@ -775,6 +784,7 @@ class MainActivity : ComponentActivity() {
     personalPlaylistRequest = null
     currentLibraryScope = "subscription:${playerSession.subscriptionId}"
     Log.i(LOG_TAG, "Authenticated managed player session issued")
+    playerPreferences.edit().putString(LAST_SESSION_MODE_KEY, "account").apply()
     showActivationState("active")
     showSignedInControls(true)
     showPlaylistLoadState("loading", localized("جارٍ تحميل مكتبتك…", "Loading your library…"))
@@ -1873,7 +1883,18 @@ class MainActivity : ComponentActivity() {
     return "personal:" + digest.take(10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
   }
 
-  private fun loadPersonalPlaylist(request: IptvPreviewRequest) {
+  private fun rememberPersonalProvider(request: IptvPreviewRequest) {
+    sessionStore.saveProvider(request)
+    playerPreferences.edit().putString(LAST_SESSION_MODE_KEY, "personal").apply()
+    providerRestoreAttempts = 0
+  }
+
+  /** The provider itself says the credential is gone — the one failure that signs the playlist out. */
+  private fun isProviderExpired(error: Exception): Boolean =
+    error is ProviderCredentialInactiveException ||
+      (error is PlaylistProviderHttpException && error.statusCode in setOf(401, 403))
+
+  private fun loadPersonalPlaylist(request: IptvPreviewRequest, restore: Boolean = false) {
     val generation = sessionGeneration.incrementAndGet()
     playerSessionToken = null
     personalPlaylistRequest = request
@@ -1883,6 +1904,7 @@ class MainActivity : ComponentActivity() {
     episodeItems = emptyMap()
     showPlaylistLoadState("loading", "Connecting directly to your playlist provider…")
     networkExecutor.execute {
+      var showedCache = false
       try {
         val diskScope = CatalogCache.scopeFor(request)
         val cacheReadStarted = SystemClock.elapsedRealtime()
@@ -1891,7 +1913,9 @@ class MainActivity : ComponentActivity() {
           catalogDiskCache.isFresh(diskScope, PERSONAL_CATALOG_FRESH_MILLIS)
         cachedHome?.let { cached ->
           val cachedKinds = cached.items.mapTo(mutableSetOf()) { it.kind }
-          if (generation == sessionGeneration.get() && cachedKinds.containsAll(setOf("live", "vod", "series"))) {
+          // On a restore any saved library beats the login form.
+          if (generation == sessionGeneration.get() && (restore || cachedKinds.containsAll(setOf("live", "vod", "series")))) {
+            showedCache = true
             Log.i(
               LOG_TAG,
               "Showing compact personal catalog cache items=${cached.items.size} " +
@@ -1914,7 +1938,10 @@ class MainActivity : ComponentActivity() {
         } catch (notModified: ProviderNotModifiedException) {
           streamingReplace?.abort()
           val cached = catalogDiskCache.initial(diskScope) ?: throw IOException("Cached playlist is unavailable")
-          if (generation == sessionGeneration.get()) showCatalogStatus(cached)
+          if (generation == sessionGeneration.get()) {
+            showCatalogStatus(cached)
+            rememberPersonalProvider(request)
+          }
           return@execute
         } catch (error: Exception) {
           streamingReplace?.abort()
@@ -1955,13 +1982,40 @@ class MainActivity : ComponentActivity() {
         }
         responseMetadata?.let { catalogDiskCache.updateValidators(diskScope, it) }
         showCatalogStatus(catalog)
+        rememberPersonalProvider(request)
       } catch (error: Exception) {
         if (generation != sessionGeneration.get()) return@execute
         Log.w(
           LOG_TAG,
           "Personal IPTV load failed (${error::class.java.simpleName})",
         )
-        showPlaylistLoadState("error", personalPlaylistErrorMessage(error))
+        when {
+          isProviderExpired(error) -> {
+            sessionStore.clearProvider()
+            playerPreferences.edit().remove(LAST_SESSION_MODE_KEY).apply()
+            if (restore) mainHandler.post { webView.evaluateJavascript("window.onSignedOut && window.onSignedOut()", null) }
+            showPlaylistLoadState("error", personalPlaylistErrorMessage(error))
+          }
+          restore && showedCache -> showPlaylistLoadState(
+            "error",
+            localized("لا يمكن الوصول إلى المزوّد الآن؛ نعرض مكتبتك المحفوظة.", "The provider can't be reached right now; showing your saved library."),
+          )
+          restore -> {
+            showPlaylistLoadState("error", personalPlaylistErrorMessage(error))
+            // Nothing cached yet (first launch after boot with no network,
+            // for instance): keep trying quietly. Any sign-in or connect the
+            // user starts bumps the generation and cancels this.
+            if (providerRestoreAttempts < 6) {
+              providerRestoreAttempts++
+              mainHandler.postDelayed({
+                if (generation == sessionGeneration.get() && !networkExecutor.isShutdown) {
+                  sessionStore.loadProvider()?.let { loadPersonalPlaylist(it, restore = true) }
+                }
+              }, 10_000L * providerRestoreAttempts)
+            }
+          }
+          else -> showPlaylistLoadState("error", personalPlaylistErrorMessage(error))
+        }
       }
     }
   }
@@ -2212,6 +2266,9 @@ class MainActivity : ComponentActivity() {
   private fun signOutCustomer() {
     sessionGeneration.incrementAndGet()
     playerSessionToken = null
+    personalPlaylistRequest = null
+    sessionStore.clearProvider()
+    playerPreferences.edit().remove(LAST_SESSION_MODE_KEY).apply()
     catalogItems = emptyMap()
     episodeStreams = emptyMap()
     episodeItems = emptyMap()
@@ -2256,6 +2313,7 @@ class MainActivity : ComponentActivity() {
     private const val PROGRESS_PREFIX = "resume."
     private const val AUTO_RESUME_KEY = "auto-resume-enabled"
     private const val APP_LANGUAGE_KEY = "app-language"
+    private const val LAST_SESSION_MODE_KEY = "last-session-mode"
     private const val PERSONAL_CATALOG_FRESH_MILLIS = 15 * 60 * 1_000L
     private const val INITIAL_XTREAM_CATEGORIES_PER_KIND = 1
     private const val INITIAL_XTREAM_PARALLELISM = 3

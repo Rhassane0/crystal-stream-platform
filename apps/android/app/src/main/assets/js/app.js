@@ -216,6 +216,15 @@
     });
 
     Bridge.on('status', (payload) => {
+      if (payload.kind === 'auth' && payload.state === 'restoring') {
+        // Native is reconnecting a saved session: keep the splash up instead
+        // of flashing the login form; a catalog or an error ends it.
+        clearTimeout(splashTimer);
+        splashTimer = setTimeout(() => {
+          if (!$('#screen-app').classList.contains('active')) showScreen('login');
+        }, 20000);
+        return;
+      }
       if (payload.kind !== 'playlist') return;
       const errorEl = $('#login-error');
       const submit = $('#login-submit');
@@ -223,6 +232,7 @@
         submit.disabled = true;
         errorEl.classList.remove('show');
       } else if (payload.state === 'error') {
+        if (!$('#screen-app').classList.contains('active')) { clearTimeout(splashTimer); showScreen('login'); }
         if (payload.message !== 'missing-fields' && $('#screen-app').classList.contains('active')) Notify.onPlaylistError(payload.message);
         submit.disabled = false;
         errorEl.querySelector('span').textContent = payload.message === 'missing-fields'

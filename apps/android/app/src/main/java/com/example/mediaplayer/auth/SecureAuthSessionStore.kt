@@ -9,6 +9,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import com.mediaplayer.core.model.IptvPreviewRequest
 import org.json.JSONObject
 
 data class StoredAuthSession(
@@ -59,6 +60,47 @@ class SecureAuthSessionStore(context: Context) {
     preferences.edit().remove(SESSION_KEY).apply()
   }
 
+  // Direct Xtream/M3U provider, kept (encrypted, same key) so the playlist
+  // reconnects on the next launch until the user signs out or it expires.
+  fun saveProvider(request: IptvPreviewRequest) {
+    val payload = JSONObject()
+      .put("type", request.type)
+      .put("host", request.host)
+      .put("username", request.username)
+      .put("password", request.password)
+      .put("url", request.url)
+      .toString()
+      .encodeToByteArray()
+    val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, getOrCreateKey()) }
+    val encoded = Base64.encodeToString(cipher.iv + cipher.doFinal(payload), Base64.NO_WRAP)
+    preferences.edit().putString(PROVIDER_KEY, encoded).apply()
+  }
+
+  fun loadProvider(): IptvPreviewRequest? = preferences.getString(PROVIDER_KEY, null)?.let { encoded ->
+    runCatching {
+      val combined = Base64.decode(encoded, Base64.NO_WRAP)
+      require(combined.size > IV_SIZE_BYTES)
+      val cipher = Cipher.getInstance(TRANSFORMATION).apply {
+        init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_SIZE_BITS, combined.copyOfRange(0, IV_SIZE_BYTES)))
+      }
+      val payload = JSONObject(cipher.doFinal(combined.copyOfRange(IV_SIZE_BYTES, combined.size)).decodeToString())
+      IptvPreviewRequest(
+        type = payload.getString("type"),
+        host = payload.optString("host").takeIf(String::isNotBlank),
+        username = payload.optString("username").takeIf(String::isNotBlank),
+        password = payload.optString("password").takeIf(String::isNotBlank),
+        url = payload.optString("url").takeIf(String::isNotBlank),
+      )
+    }.getOrElse {
+      clearProvider()
+      null
+    }
+  }
+
+  fun clearProvider() {
+    preferences.edit().remove(PROVIDER_KEY).apply()
+  }
+
   private fun getOrCreateKey(): SecretKey {
     val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
@@ -80,6 +122,7 @@ class SecureAuthSessionStore(context: Context) {
   companion object {
     private const val PREFERENCES_NAME = "crystal_secure_auth"
     private const val SESSION_KEY = "encrypted_session"
+    private const val PROVIDER_KEY = "encrypted_provider"
     private const val KEY_ALIAS = "crystal_stream_auth_session_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_SIZE_BYTES = 12

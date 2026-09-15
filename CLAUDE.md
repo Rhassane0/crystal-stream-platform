@@ -76,6 +76,15 @@ Also keep: favorite icon set via top compound drawable
 `R.dimen.player_*` name, and `crystal_player_view.xml` rooted at `PlayerView`
 with `use_controller="false"` / `surface_type="texture_view"`.
 
+Staying connected (phone): a direct Xtream/M3U playlist is persisted in
+`SecureAuthSessionStore.saveProvider` once it loads and `last-session-mode`
+records whether a playlist or the +Nova account was used last; `onPageFinished`
+restores that one with `loadPersonalPlaylist(saved, restore = true)` (cached
+library first, quiet bounded retries when nothing is cached) and native sends
+`setAuthenticationState('restoring')` so `app.js` holds the splash instead of
+flashing the login form. The playlist is forgotten only by Sign out or a
+`ProviderCredentialInactiveException` / HTTP 401/403 from the provider.
+
 Compile check without keys:
 `./gradlew :app:compileDebugKotlin --offline -q -PCRYSTAL_SUPABASE_URL=https://placeholder.supabase.co -PCRYSTAL_SUPABASE_PUBLISHABLE_KEY=placeholder`
 (`JAVA_HOME` = Android Studio's `jbr`). A real APK needs the values in

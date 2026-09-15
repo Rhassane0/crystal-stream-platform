@@ -222,6 +222,25 @@ local change as deployed. Never infer hosted state from a successful local build
   still passes. Not verified: decoder fallback and audio-drop on a real TV,
   a genuinely expired credential (the panel still reports the older test sub
   Active), account-session restore against hosted staging.
+- Phone follow-up (2026-09-15, branch `new-android-design`): the TV
+  stay-connected rule now applies to the phone. A direct Xtream/M3U playlist
+  is persisted (Android Keystore-encrypted, same store as the account
+  session) once it loads and reconnects by itself on the next launch — the
+  cached library opens first, a failed refresh only posts an in-app
+  notification, and quiet bounded retries run when nothing is cached yet.
+  The WebView holds its splash while native reports `restoring` instead of
+  flashing the login form. The playlist is forgotten only by Sign out or when
+  the provider reports the credential inactive / HTTP 401/403; whichever of
+  playlist or +Nova account was used last is the one restored. Account
+  sign-in, playback, catalog, and bridge contracts are unchanged. Verified on
+  the `NPlayer_Android15` AVD with the Eagle test sub: M3U connect → force
+  stop → relaunch opens the library directly; relaunch with Wi-Fi/data off
+  opens the cached library with the offline notification; Sign out clears the
+  stored provider and the next launch shows the login form. Hosted-staging
+  `:app:assembleDebug`: 24,809,983 bytes, SHA-256
+  `2dda4107d84f01c997afa3521879b643d52648f817dc5587397fb5725a9ed49f`, not
+  uploaded. Not verified: an expired playlist credential (the panel still
+  reports both test subs Active), account-session restore against staging.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,
