@@ -115,6 +115,22 @@ Things that bite:
   entry (first tile, first card, the search field, the empty note) or the
   sidebar stays expanded over the header.
 - `FocusSurface` maps long-press / MENU / BOOKMARK to `onLongClick` (My List).
+- Reduced visuals is opt-in on every device. Many real Android TVs report
+  `isLowRamDevice`; that only trims Coil's memory cache (set in
+  `TvActivity.onCreate`), it must never switch covers off by itself.
+- Staying connected: `loadPreview(restore = true)` / `loadManaged()` at startup
+  open the cached library on Home immediately, retry quietly (bounded backoff)
+  when there is nothing cached yet, and only drop the session on
+  `ProviderCredentialInactiveException`, HTTP 401/403 from the playlist, or
+  401/403 from the +Nova API. Every other failure is a status line, never the
+  connect screen.
+- Decoder failures: both player listeners call
+  `engine.recoverFromDecoderError(error)` first. The shared engine
+  (`core/player/MediaPlayerEngine.kt`) excludes the decoder that rejected the
+  data and re-prepares on the next candidate (usually software), or disables an
+  audio track no decoder on the device can handle; the UI shows a notice with
+  `codecLabel(mime)`. The emulator cannot reproduce hardware refusals — verify
+  on a real TV.
 - Debug builds accept `--es debug_m3u_url <url>` so the emulator can be driven
   with `adb shell input keyevent` without the TV keyboard.
 

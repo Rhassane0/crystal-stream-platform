@@ -101,6 +101,8 @@ import com.mediaplayer.core.network.PersonalIptvClient
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
+import com.mediaplayer.core.network.ProviderCredentialInactiveException
+import com.mediaplayer.core.network.PlaylistProviderHttpException
 import com.mediaplayer.core.network.ProviderTiming
 import com.mediaplayer.core.network.optimizePersonalPlaylistRequest
 import android.util.Log
@@ -137,6 +139,15 @@ private fun SupabaseSession.toStoredAuthSession() = StoredAuthSession(
 class TvActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    // Covers stay on everywhere (they are decoded at tile size); a low-RAM TV
+    // only gets a smaller in-memory cache so it never competes with playback.
+    coil3.SingletonImageLoader.setSafe { context ->
+      coil3.ImageLoader.Builder(context)
+        .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, if (lowRam) 0.08 else 0.2).build() }
+        .build()
+    }
+    Log.i("CrystalStreamTv", "Startup lowRamDevice=$lowRam")
     setContent { TvPlayerApp() }
   }
 }
@@ -173,7 +184,7 @@ private fun TvPlayerApp() {
     (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
   }
   var reducedVisuals by remember {
-    mutableStateOf(prefs.getBoolean(REDUCED_VISUALS_PREFERENCE, lowRamDevice))
+    mutableStateOf(prefs.getBoolean(REDUCED_VISUALS_PREFERENCE, false))
   }
   var appLanguage by remember { mutableStateOf(prefs.getString("app_language", "ar").takeIf { it == "en" } ?: "ar") }
   val arabic = appLanguage == "ar"
@@ -258,6 +269,14 @@ private fun TvPlayerApp() {
     }
   }
 
+  /** True only when the provider itself says the credential is gone — the one case that signs out. */
+  fun Throwable.isProviderExpired(): Boolean = when (this) {
+    is ProviderCredentialInactiveException -> true
+    is PlaylistProviderHttpException -> statusCode == 401 || statusCode == 403
+    else -> false
+  }
+  var restoreAttempts by remember { mutableStateOf(0) }
+
   fun friendlyError(error: Throwable): String = when (error) {
     is ApiException -> when (error.statusCode) {
       404 -> local(
@@ -328,22 +347,50 @@ private fun TvPlayerApp() {
         screen = TvScreen.HOME
         status = local("${catalog.total.coerceAtLeast(catalog.items.size)} عنواناً جاهزاً.", "${catalog.total.coerceAtLeast(catalog.items.size)} titles ready.")
       }.onFailure {
-        status = if (it is ApiException && it.statusCode == 409)
-          "This subscription has reached its device limit. Remove a device and try again."
-        else friendlyError(it)
+        val signedOut = it is ApiException && it.statusCode in setOf(401, 403)
+        when {
+          signedOut -> {
+            authStore.clear()
+            token = null
+            snapshot = null
+            screen = TvScreen.CONNECT
+            status = local("انتهت جلسة حسابك. سجّل الدخول مرة أخرى.", "Your account session has ended. Sign in again.")
+          }
+          it is ApiException && it.statusCode == 409 ->
+            status = "This subscription has reached its device limit. Remove a device and try again."
+          screen == TvScreen.HOME ->
+            status = local("لا يمكن الوصول إلى +Nova الآن؛ نعرض مكتبتك المحفوظة.", "+Nova can't be reached right now; showing your saved library.")
+          else -> {
+            status = friendlyError(it)
+            // Nothing cached to show yet (first launch after boot with no
+            // network, for instance): keep trying quietly instead of asking
+            // the viewer to sign in again.
+            if (it !is ApiException && authStore.load() != null && restoreAttempts < 6) {
+              restoreAttempts++
+              scope.launch { delay(10_000L * restoreAttempts); if (screen == TvScreen.CONNECT && !loading && authStore.load() != null) loadManaged() }
+            }
+          }
+        }
       }
         .also { loading = false }
     }
   }
 
-  fun loadPreview() {
-    val request = if (previewMode == "xtream") {
+  /**
+   * Connects a direct Xtream/M3U provider. With [restore] (a saved session at
+   * startup) the viewer is kept "connected": the cached library opens at once,
+   * a failed refresh only leaves a status line, and the session is dropped
+   * solely when the provider reports the credential expired or disabled.
+   */
+  fun loadPreview(restore: Boolean = false) {
+    val saved = if (restore) authStore.loadProvider() else null
+    val request = saved ?: if (previewMode == "xtream") {
       IptvPreviewRequest("xtream", host = host.trim(), username = username.trim(), password = password)
     } else {
       IptvPreviewRequest("m3u", url = m3uUrl.trim())
     }
-    if ((previewMode == "xtream" && (host.isBlank() || username.isBlank() || password.isBlank())) ||
-      (previewMode == "m3u" && m3uUrl.isBlank())
+    if (saved == null && ((previewMode == "xtream" && (host.isBlank() || username.isBlank() || password.isBlank())) ||
+      (previewMode == "m3u" && m3uUrl.isBlank()))
     ) {
       status = local("أكمل بيانات المزوّد أولاً.", "Complete the provider fields first.")
       return
@@ -351,6 +398,7 @@ private fun TvPlayerApp() {
     scope.launch {
       loading = true
       status = local("جارٍ فحص المزوّد وتجهيز قائمة الحزم…", "Checking the provider and building its package index…")
+      var showingCache = false
       runCatching {
         val optimizedRequest = optimizePersonalPlaylistRequest(request)
         val catalog = withContext(Dispatchers.IO) {
@@ -359,6 +407,11 @@ private fun TvPlayerApp() {
           catalogDiskCache.home(diskScope)?.let { cached ->
             withContext(Dispatchers.Main) {
               snapshot = cached
+              showingCache = true
+              if (restore) {
+                lastPreviewRequest = optimizedRequest
+                screen = TvScreen.HOME
+              }
               status = local("نعرض العناوين المحفوظة أثناء البحث عن تحديثات…", "Showing saved titles while checking for updates…")
             }
             Log.i(
@@ -392,12 +445,33 @@ private fun TvPlayerApp() {
         }
         lastPreviewRequest = optimizedRequest
         authStore.saveProvider(optimizedRequest)
+        restoreAttempts = 0
         snapshot = catalog
         loadedCategoryKeys = emptySet()
-        selectedCategory = null
+        if (!restore) selectedCategory = null
         screen = TvScreen.HOME
         status = local("${catalog.categories.size} حزمة جاهزة. اختر حزمة لتحميل محتواها.", "${catalog.categories.size} packages ready. Choose one to load its channels.")
-      }.onFailure { status = friendlyError(it) }
+      }.onFailure { error ->
+        when {
+          error.isProviderExpired() -> {
+            authStore.clearProvider()
+            lastPreviewRequest = null
+            snapshot = null
+            screen = TvScreen.CONNECT
+            status = local("انتهى اشتراك هذه القائمة أو أُوقف. اتصل ببيانات جديدة.", "This playlist's subscription has expired or was disabled. Connect with new details.")
+          }
+          restore && showingCache ->
+            status = local("لا يمكن الوصول إلى المزوّد الآن؛ نعرض مكتبتك المحفوظة.", "The provider can't be reached right now; showing your saved library.")
+          restore -> {
+            status = friendlyError(error)
+            if (restoreAttempts < 6) {
+              restoreAttempts++
+              scope.launch { delay(10_000L * restoreAttempts); if (screen == TvScreen.CONNECT && !loading && authStore.loadProvider() != null) loadPreview(restore = true) }
+            }
+          }
+          else -> status = friendlyError(error)
+        }
+      }
         .also { loading = false }
     }
   }
@@ -414,7 +488,9 @@ private fun TvPlayerApp() {
    * (`withItems`), which comes back from the disk cache on later launches.
    */
   fun primePackageCover(category: CatalogCategory, withItems: Boolean = false) {
-    val request = lastPreviewRequest ?: return
+    val request = lastPreviewRequest
+    val accountToken = token
+    if (request == null && accountToken == null) return
     val key = "${category.kind}:${category.id}"
     val needCover = !savedCovers.containsKey(key)
     val needItems = withItems && snapshot?.items?.none { it.kind == category.kind && it.categoryId == category.id } != false
@@ -424,11 +500,16 @@ private fun TvPlayerApp() {
       runCatching {
         coverPrimeSlots.withPermit {
           withContext(Dispatchers.IO) {
-            val diskScope = CatalogCache.scopeFor(request)
-            catalogDiskCache.page(diskScope, category.kind, category.id, 0, 300)?.takeIf { it.items.isNotEmpty() }
-              ?: personalIptv.loadCatalogPage(request, category.kind, category.id, 0, 300).also { page ->
-                if (page.items.isNotEmpty()) catalogDiskCache.putPage(diskScope, page)
-              }
+            if (request == null) {
+              // +Nova account: the API pages the category; nothing to disk-cache here.
+              api.getCatalog(accountToken!!, category.kind, 0, 60, category.id)
+            } else {
+              val diskScope = CatalogCache.scopeFor(request)
+              catalogDiskCache.page(diskScope, category.kind, category.id, 0, 300)?.takeIf { it.items.isNotEmpty() }
+                ?: personalIptv.loadCatalogPage(request, category.kind, category.id, 0, 300).also { page ->
+                  if (page.items.isNotEmpty()) catalogDiskCache.putPage(diskScope, page)
+                }
+            }
           }
         }
       }.onSuccess { page ->
@@ -545,7 +626,7 @@ private fun TvPlayerApp() {
     when {
       !debugM3u.isNullOrBlank() -> { previewMode = "m3u"; m3uUrl = debugM3u; loadPreview() }
       authStore.load() != null -> loadManaged()
-      storedProvider != null -> loadPreview()
+      storedProvider != null -> loadPreview(restore = true)
     }
   }
   // Provider-wide search for the Search screen: debounced, one kind at a

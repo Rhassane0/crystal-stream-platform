@@ -66,6 +66,7 @@ import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.PerformanceSample
 import com.mediaplayer.core.model.ViewingProgress
 import com.mediaplayer.core.network.BackendApiClient
+import com.mediaplayer.core.player.DecoderRecovery
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.util.Locale
 import java.util.UUID
@@ -112,6 +113,8 @@ internal fun TvPlayerScreen(
   val telemetryScope = rememberCoroutineScope()
   var controlsVisible by remember(item.id) { mutableStateOf(true) }
   var errorMessage by remember(item.id) { mutableStateOf<String?>(null) }
+  // Non-fatal note (e.g. playing without sound) shown under the title.
+  var notice by remember(item.id) { mutableStateOf<String?>(null) }
   var tracks by remember(item.id) { mutableStateOf(Tracks.EMPTY) }
   var position by remember(item.id) { mutableLongStateOf(0L) }
   var duration by remember(item.id) { mutableLongStateOf(0L) }
@@ -149,13 +152,31 @@ internal fun TvPlayerScreen(
             }
           }
         }
-        if (engine.player.playbackState == Player.STATE_READY) status = if (playingNow) "Playing" else "Paused"
+        if (engine.player.playbackState == Player.STATE_READY) {
+          status = if (playingNow) "Playing" else "Paused"
+          if (playingNow && notice?.contains("…") == true) notice = null
+        }
       }
 
       override fun onTracksChanged(updatedTracks: Tracks) { tracks = updatedTracks }
 
       override fun onPlayerError(error: PlaybackException) {
         Log.e("CrystalStreamTv", "Playback failed kind=${item.kind} id=${item.id} code=${error.errorCodeName}", error)
+        // A decoder that rejected the data is not the end: try the next one
+        // (usually software), or drop an audio track this TV cannot decode.
+        when (val recovery = engine.recoverFromDecoderError(error)) {
+          is DecoderRecovery.SwitchedDecoder -> {
+            status = "Retrying"
+            notice = if (arabic) "جارٍ التبديل إلى مشفّر آخر لـ ${codecLabel(recovery.mimeType)}…" else "Switching to another ${codecLabel(recovery.mimeType)} decoder…"
+            return
+          }
+          is DecoderRecovery.AudioDisabled -> {
+            status = "Retrying"
+            notice = if (arabic) "يعمل بدون صوت: لا يملك هذا التلفاز مشفّراً لصوت ${codecLabel(recovery.mimeType)}." else "Playing without sound: this TV has no decoder for ${codecLabel(recovery.mimeType)} audio."
+            return
+          }
+          null -> Unit
+        }
         status = "Playback unavailable"
         errorMessage = when (error.errorCode) {
           PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
@@ -163,7 +184,7 @@ internal fun TvPlayerScreen(
           PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
             if (arabic) "تعذّر تشغيل مشفّر لهذا البث. جرّب إعادة المحاولة أو نسخة أخرى من القناة." else "Android could not start a decoder for this stream. Try Retry once, or another version of the channel."
           PlaybackException.ERROR_CODE_DECODING_FAILED ->
-            if (arabic) "رفض المشفّر بيانات البث. جرّب إعادة المحاولة أو نسخة أخرى." else "The decoder rejected malformed or incompatible stream data. Try Retry or another version."
+            if (arabic) "رفضت جميع مشفّرات هذا التلفاز بيانات البث. جرّب إعادة المحاولة أو نسخة أخرى." else "Every decoder on this TV rejected the stream data. Try Retry or another version."
           PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
             if (arabic) "رفض المزوّد هذا البث أو أن القناة غير متاحة." else "The provider rejected this stream or the channel is offline."
           PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
@@ -299,7 +320,9 @@ internal fun TvPlayerScreen(
               )
             }
             Text(item.title, color = NovaTv.Paper, fontSize = 24.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            item.description?.takeIf { it.isNotBlank() }?.let {
+            notice?.let {
+              Text(it, color = NovaTv.GoldHi, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } ?: item.description?.takeIf { it.isNotBlank() }?.let {
               Text(it.take(140), color = NovaTv.Mist, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
@@ -474,4 +497,18 @@ internal fun BoxScope.MiniPlayer(
       NovaIconButton(Icons.Filled.Close, if (arabic) "إيقاف" else "Stop", onStop, size = 34.dp)
     }
   }
+}
+
+/** Short human label for a sample MIME type, for playback notices. */
+internal fun codecLabel(mimeType: String?): String = when (mimeType) {
+  "audio/eac3", "audio/eac3-joc" -> "Dolby Digital Plus"
+  "audio/ac3" -> "Dolby Digital"
+  "audio/vnd.dts", "audio/vnd.dts.hd" -> "DTS"
+  "audio/true-hd" -> "Dolby TrueHD"
+  "video/hevc" -> "HEVC"
+  "video/avc" -> "H.264"
+  "video/av01" -> "AV1"
+  "video/x-vnd.on2.vp9" -> "VP9"
+  null -> "this"
+  else -> mimeType.substringAfter('/').uppercase(java.util.Locale.ROOT)
 }

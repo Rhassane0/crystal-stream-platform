@@ -173,6 +173,29 @@ local change as deployed. Never infer hosted state from a successful local build
   the +Nova account path (only direct M3U/Xtream was exercised), Xtream
   category-count edge cases, and long-session memory. `main` is untouched and
   remains the rollback.
+- TV follow-up (2026-09-15, same branch): three fixes from the first
+  real-TV session. Covers: "Reduced visuals" is no longer switched on by
+  default for devices that report `isLowRamDevice` (most retail Android TV
+  sets do), which had blanked every tile; low-RAM sets now keep covers with a
+  smaller Coil memory cache, and package covers are also primed for +Nova
+  account sessions through the catalog API. Playback: the shared Media3
+  engine gains `recoverFromDecoderError` — when a hardware decoder accepts a
+  stream and then rejects its data (`ERROR_CODE_DECODING_FAILED`, the "decoder
+  rejected the stream data" message seen on the TV), it excludes that decoder
+  and re-prepares on the next one, or drops an audio track no decoder can
+  handle so video continues; both TV player listeners use it and show a
+  codec-named notice. Sessions: a saved Xtream/M3U or +Nova session now opens
+  the cached library on Home at once, a failed refresh only leaves a status
+  line (with quiet bounded retries when nothing is cached yet), and the
+  session is dropped only when the provider reports the credential
+  inactive/401/403 or the +Nova API answers 401/403 — never for a timeout or
+  missing network. Verified on the API 36 AVD with the new Eagle test sub:
+  connect, relaunch → Home directly, relaunch with Wi-Fi off → Home from
+  cache, five VOD titles played (emulator decoders are software, so the
+  decoder fallback itself is not exercised here), `:app:compileDebugKotlin`
+  still passes. Not verified: decoder fallback and audio-drop on a real TV,
+  a genuinely expired credential (the panel still reports the older test sub
+  Active), account-session restore against hosted staging.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,

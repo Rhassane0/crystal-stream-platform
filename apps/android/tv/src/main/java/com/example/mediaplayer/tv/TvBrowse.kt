@@ -77,6 +77,7 @@ import com.mediaplayer.core.model.CatalogItem
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.ViewingProgress
 import com.mediaplayer.core.network.BackendApiClient
+import com.mediaplayer.core.player.DecoderRecovery
 import com.mediaplayer.core.player.MediaPlayerEngine
 import java.util.Locale
 import java.util.UUID
@@ -411,6 +412,11 @@ private fun LivePreview(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        when (val recovery = engine.recoverFromDecoderError(error)) {
+          is DecoderRecovery.SwitchedDecoder -> { playbackState = if (arabic) "جارٍ تبديل المشفّر…" else "Switching decoder…"; return }
+          is DecoderRecovery.AudioDisabled -> { playbackState = if (arabic) "بدون صوت (${codecLabel(recovery.mimeType)})" else "No sound (${codecLabel(recovery.mimeType)})"; return }
+          null -> Unit
+        }
         playbackState = if (arabic) "التشغيل غير متاح" else "Playback unavailable"
         errorMessage = when (error.errorCode) {
           PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,

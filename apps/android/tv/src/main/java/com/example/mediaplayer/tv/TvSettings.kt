@@ -59,8 +59,8 @@ internal fun SettingsScreen(
       SettingsCard(
         if (arabic) "الأغلفة والأداء" else "Artwork & performance",
         if (arabic) {
-          if (lowRamDevice) "صنّف أندرويد هذا التلفاز كجهاز بذاكرة منخفضة؛ الوضع الخفيف مفعّل افتراضياً." else "تُحمّل الأغلفة بحجمها الظاهر فقط. يعطّل الوضع الخفيف الصور البعيدة على الأجهزة الضعيفة."
-        } else if (lowRamDevice) "Android identifies this as a low-memory TV; reduced visuals are on by default." else "Covers are decoded at their on-screen size. Reduced visuals turns remote artwork off on weaker hardware.",
+          if (lowRamDevice) "صنّف أندرويد هذا التلفاز كجهاز بذاكرة منخفضة، لذا تُخزَّن الأغلفة في الذاكرة بقدر أقل. فعّل الوضع الخفيف فقط إذا تباطأ التصفح." else "تُحمّل الأغلفة بحجمها الظاهر فقط. يعطّل الوضع الخفيف الصور البعيدة على الأجهزة الضعيفة."
+        } else if (lowRamDevice) "Android identifies this as a low-memory TV, so covers are cached more conservatively. Turn on Reduced visuals only if browsing stutters." else "Covers are decoded at their on-screen size. Reduced visuals turns remote artwork off on weaker hardware.",
       ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.background(NovaTv.Ink2, CircleShape).padding(4.dp)) {
           ChoicePill(if (arabic) "أغلفة محسّنة" else "Optimized covers", !reducedVisuals) { onReducedVisualsChange(false) }
