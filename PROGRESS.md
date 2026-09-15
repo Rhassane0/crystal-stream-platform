@@ -137,6 +137,42 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Latest verification checkpoint
 
+- Android TV redesign (2026-09-15, local branch `new-android-tv-design`, not
+  pushed, not merged): the Compose TV app is rebuilt in the Netflix/OSN+ TV
+  idiom on the +Nova navy/gold palette — an icon sidebar that expands to
+  labels only while focused (Search, Home, Live, Movies, Series, My List,
+  Settings), a cinematic Home hero with a blurred backdrop, crisp poster and
+  Play/My list actions that follows the focused card and, while the hero
+  itself has focus, rotates through up to four spotlight titles every seven
+  seconds with indicator dots; Live/Movies/Series package walls (4-column
+  landscape tiles over a recent-packages row); package content grids; the
+  34/66 Live split browser; a series page with season pills and numbered
+  episode cards; a full-screen player with a gold play/pause transport and
+  track pills; the right-side mini-player; a provider search screen (local
+  hits first, then Xtream/M3U results per kind); a two-column Settings page;
+  and a split connect screen. Package tiles get real covers through a bounded
+  probe (two concurrent provider requests; whole category fetched once, cached
+  to Room, only 12 items kept in memory, up to three candidate poster URLs
+  persisted per package in `crystal-tv-covers` so later launches cost nothing);
+  Home additionally asks for the cached item slice so its hero/rails are never
+  empty after a relaunch. BACK walks package → section → Home → exit; the
+  search field hands D-pad focus to the sidebar instead of trapping it. RTL
+  gradients use logical start/end helpers so Arabic and English mirror
+  correctly. Debug builds accept an `--es debug_m3u_url` launch extra so the
+  emulator can be driven without the TV keyboard. Player, Live split
+  telemetry, auth, provider parsing, caching, and saved-session code are
+  unchanged. Verified on the API 36 Android TV AVD with the Eagle M3U test
+  playlist, in Arabic and English: connect, Home hero rotation and rails,
+  Live/Movies/Series walls fully covered (including rows primed on scroll),
+  Live preview → full screen → BACK → mini-player, series detail, MENU-key
+  save to My List, search results with package covers, Settings, sidebar
+  expand/collapse, and the BACK chain. `:tv:assembleDebug` built against
+  hosted staging: 19,009,876 bytes, SHA-256
+  `36fe7071861a3b2c7c33f5cc78ae40323794843184631abfaed411b97fbeff9a`, not
+  uploaded. Not verified: physical TV remotes, low-RAM Reduced Visuals mode,
+  the +Nova account path (only direct M3U/Xtream was exercised), Xtream
+  category-count edge cases, and long-session memory. `main` is untouched and
+  remains the rollback.
 - Device switching (2026-09-13, deployed): API and website deployment for
   Git commit `545cd8e45ff68b65359671e4e991d1508a2444cc` are both READY. API
   readiness returned `ready` with database and Redis available. API typecheck,
