@@ -194,6 +194,46 @@ Search in personal mode is **client-side over already-loaded items**, not a
 network call — see `bridge.js` `searchCatalog`. Managed mode calls the backend.
 Keep that split.
 
+### 4.5 Three small files that took real iteration — port them literally
+
+These look trivial and are not. They encode fixes for actual user-reported
+failures, and a clean-room rewrite will drop every one of them.
+
+**`PersonalPlaylistRequest.kt` — `optimizePersonalPlaylistRequest()`.**
+Users paste playlist URLs from WhatsApp, Telegram and email, so the input is
+rarely a clean URL. This function normalises it before anything else touches it:
+
+- strips invisible Unicode formatting — `U+200B–200F`, `U+202A–202E`,
+  `U+2060–206F`, `U+FEFF`. **RTL users hit this constantly**: copying a URL in
+  an Arabic context embeds direction markers that silently break parsing.
+- unwraps Markdown links `](...)`, angle brackets `<url>`, and un-escapes
+  `&amp;`, `\&`, `\_`
+- trims whitespace *and* non-breaking spaces (`U+00A0`)
+- **promotes `get.php` M3U exports to the lighter Xtream API** — if the path
+  ends in `/get.php` and the query has `username` + `password`, it rewrites the
+  request to `type: "xtream"` with a reconstructed host. This is a large
+  performance win: the Xtream JSON API is far cheaper than downloading a full
+  M3U export.
+- for Xtream, trims host/username/password and strips a trailing `/`
+
+Six of the sixteen Kotlin tests cover this one function. Port it line by line
+and port its tests with it.
+
+**`EndpointPolicy.kt`.** Security policy, 20 lines: HTTPS is required, except
+`http` to `127.0.0.1` / `localhost` / `10.0.2.2` when local HTTP is explicitly
+allowed (staging/debug only). Embedded credentials in the URL (`user:pass@host`)
+are rejected outright. Mirror exactly — including the local-host allowlist,
+which on iOS should also cover the simulator's loopback. `App Transport Security`
+already enforces much of this, but keep the explicit check so failures are
+legible instead of appearing as opaque network errors.
+
+**`CatalogCache.kt` + `StreamingReplace`.** The on-device catalog cache (Room on
+Android). The important part is `StreamingReplace`: catalogs are written in
+**bounded insertion batches**, never as one transaction, so a 100k-item provider
+does not spike memory or block the UI. Whatever you pick on iOS — GRDB or
+SwiftData — keep the batching. `CatalogRefreshScheduler` is the WorkManager
+entry point; its iOS counterpart is the `BGAppRefreshTask` in §9.
+
 ---
 
 ## 5. NovaDesign — the design system
@@ -518,6 +558,43 @@ lines), `BackendApiClientTest.kt`, `SupabaseAuthClientTest.kt`,
 `EndpointPolicyTest.kt`. Mirror their cases one for one. If the Swift and Kotlin
 clients agree on every fixture, the rest of the port is just UI.
 
+Note the Kotlin tests use **inline fixtures**, not JSON files — so "mirror the
+cases" means porting the test bodies, not loading shared files. Capture real
+JSON fixtures separately for the decoding tests.
+
+The sixteen existing cases, as the Swift checklist:
+
+```
+BackendApiClient
+  short catalog responses are read without requiring the full size limit
+  catalog search is encoded and scoped to the requested kind
+  catalog preparing response is exposed as retryable status, not decoded as a catalog
+PersonalPlaylistRequest  (§4.5)
+  normalizes copied Xtream fields without provider-specific rules
+  promotes copied get.php M3U links to Xtream requests
+  promotes RTL clipboard URLs containing invisible direction markers
+  promotes M3U URLs copied as Markdown links
+  keeps ordinary M3U links normalized
+PersonalIptvClient
+  streams large M3U input in bounded insertion batches
+  parses direct M3U entries without sending them through the platform API
+  ignores unsupported playlist schemes and malformed logos
+EndpointPolicy
+  production policy requires HTTPS while staging debug can use HTTP providers
+  rejects embedded URL user info
+SupabaseAuthClient
+  sign-in refresh rotation and logout send the required credentials
+DeviceIdentity
+  identity is stable and formatted for the same device id
+  different device ids do not share identity
+```
+
+"catalog preparing response is exposed as retryable status" is worth calling
+out: the backend can answer with a *preparing* state rather than a catalog, and
+the client must surface it as retryable instead of trying to decode it as a
+snapshot. Miss this and the app shows a hard error while the catalog is still
+warming up.
+
 ---
 
 ## 11. Pitfalls
@@ -542,7 +619,53 @@ Ranked by how likely they are to cost a day.
 
 ---
 
-## 12. Definition of done
+## 12. Windows vs Mac — what can be done where
+
+**A Mac is required to build either app.** Not a preference — Xcode, the iOS and
+tvOS SDKs, the simulators, SwiftUI, AVFoundation, the Keychain (`Security`
+framework), code signing and TestFlight are all macOS-only and none of them has
+a Windows equivalent. No CI or cross-compiler changes this.
+
+Three things people expect to be blockers and are not:
+
+- **The +Nova API needs no Apple work at all.** `apps/api` is NestJS/TypeScript,
+  it is already deployed, and both Apple apps are just new HTTP clients for it.
+  There is no "tvOS backend" to build. Keep developing the API on Windows.
+- **tvOS does not get a separate backend from Android TV.** Same 15 endpoints,
+  same device-scoped sessions. `platform` is the only field that differs.
+- **Swift itself runs on Windows** (swift.org toolchain, SwiftPM, XCTest). But
+  the portable slice of `NovaKit` is small — models, the `§4.5` normalisation
+  helpers, URL construction, M3U line parsing — and everything else needs
+  Foundation/URLSession behaviour, Keychain or AVFoundation. Setting up a
+  Windows Swift toolchain to cover a few hundred lines is usually not worth it.
+
+### Worth doing on Windows before the Mac session
+
+This is the real answer to "how do I go faster on the Mac." All of it is
+Windows-friendly and all of it is on the critical path:
+
+1. **Capture the §10 fixtures.** Pure JSON/text capture against the real
+   provider and the staging API — no Swift needed. This is the single highest
+   -leverage prep task, and it unblocks P1–P2 immediately.
+2. **Export the Cairo TTFs** (weights 400–900) into `apps/apple/Fonts/` so P0 is
+   not blocked on a font download.
+3. **Export the brand assets** — logo, section heroes, nav icons — from
+   `apps/android/app/src/main/assets/` at @2x/@3x, plus tvOS sizes.
+4. **Write down the staging base URL and test credentials** somewhere the Mac
+   session can reach (not committed).
+5. **Read `js/render.js` and note the rail/browse rules** (§7.2) — that reading
+   can happen anywhere, and it is the part most often got wrong.
+
+### On the Mac, in order
+
+`git pull origin new-android-design` → read this file and `CLAUDE.md` → P0.
+Install Xcode, then CocoaPods if VLCKit comes in that way (§6.5). An Apple
+Developer account is needed before anything runs on a physical Apple TV — start
+that enrolment early, it is not instant.
+
+---
+
+## 13. Definition of done
 
 - Every screen renders correctly in **Arabic (RTL, default)** and English.
 - A live `.ts` channel, an HLS channel, an `.mp4` VOD and a series episode all
