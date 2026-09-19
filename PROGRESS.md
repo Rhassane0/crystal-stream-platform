@@ -1,6 +1,6 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-15
+Last reviewed: 2026-09-19
 
 Branch: `main` (this checkpoint's phone/TV redesign work lives on
 `new-android-design`, pushed, not merged into `main`)
@@ -110,12 +110,13 @@ local change as deployed. Never infer hosted state from a successful local build
   six existing one-item cover probes under the established two-request
   concurrency cap, never full-package preload. Player, Live split-view, auth,
   provider parsing, caching, and saved-session code are unchanged.
-- The experimental TV debug APK is 18,423,646 bytes with SHA-256
-  `7e08eb20e0ac11572d4bf70f2dbb428b594d11e14958b4dbcb4a06b834792e3c`.
-  `:tv:assembleDebug` passed on 2026-09-13. It is not committed, pushed, or
-  uploaded. It installed and rendered the populated cinematic home on the API
-  36 TV emulator with a live process and no fatal log; real-TV artwork, focus,
-  RTL, memory, and playback QA remain required.
+- That experimental TV build passed `:tv:assembleDebug` on 2026-09-13 and
+  rendered the populated cinematic home on the API 36 TV emulator with a live
+  process and no fatal log; real-TV artwork, focus, RTL, memory, and playback QA
+  remain required. Its local size and hash are not recorded here: it was
+  superseded before reaching Storage, and quoting them invited the confusion
+  described under "Published APK objects re-verified" above. The served objects
+  and their verification date are in the latest checkpoint.
 - Phone and TV are Arabic-first and persist an English/Arabic selection.
 - Home, Live, Movies, Series, Favorites, Recently Watched, search,
   notifications, package paging, View All, and navigation selection are wired.
@@ -137,6 +138,56 @@ local change as deployed. Never infer hosted state from a successful local build
   require it. +Nova account/API traffic remains HTTPS.
 
 ## Latest verification checkpoint
+
+- Checkout inventory leak closed (2026-09-19, `main` + `new-android-design`,
+  pushed as `e06cc18` / `67e9280`). `reserveForCheckout` set `reserved_until`
+  but nothing read it back: allocation only matches `status = 'available'` and
+  the sole reclaim path was the credential re-import upsert, so every abandoned
+  cart removed a credential permanently.
+  `InventoryService.releaseExpiredReservations()` now sweeps them back at the
+  start of each checkout — opportunistic rather than scheduled because Vercel
+  gives no cron, and outside the checkout transaction so it cannot lengthen the
+  buyer's lock or fail their purchase.
+  The guard conditions are the load-bearing part: `fulfillment.lockCredential`
+  matches on `reserved_order_id` **without** checking `reserved_until`, so a
+  late payment still fulfils. A credential is therefore reclaimed only when its
+  reservation lapsed 60+ minutes ago, its order is not `paid`/`fulfilling`/
+  `fulfilled`, and no payment for it ever reached `paid`.
+  Migration `20260919183000_reclaim_expired_credential_reservations.sql` adds a
+  partial index for the sweep and one matching the allocation query's real shape
+  — it filters `provider_expires_at` and orders by
+  `(provider_expires_at nulls last, created_at)`, while the only prior partial
+  index was `(provider_id, created_at)`, so every checkout sorted while holding
+  a row lock. Applied to `crystal-stream-staging` on 2026-09-19 via the SQL
+  editor. **The sweep is correct without these indexes**, only slower, so a
+  database that has not run them is not broken.
+  Verification: `apps/api` suite 115 passed / 2 skipped (9 new in
+  `inventory.service.spec.ts`), `nest build` clean, staging
+  `/v1/health/ready` returned `database: available`, `sessionStore.backend:
+  redis` after deploy. Not load-tested against the write path.
+
+- Published APK objects re-verified (2026-09-19) by downloading each Storage
+  object and hashing the bytes: `app-downloads/tv-debug.apk` is 19,009,876 bytes
+  (`c26ae9d039c9f2db566b0598d1f6e52bb00efe70369d7c08d9b3f00cb0ab7b1f`, uploaded
+  2026-09-15 18:15 UTC) and `app-downloads/mobile-debug.apk` is 24,809,983 bytes
+  (`2dda4107d84f01c997afa3521879b643d52648f817dc5587397fb5725a9ed49f`, uploaded
+  2026-09-15 18:53 UTC). Both this file and `docs/current-status.md` had
+  previously recorded 18,423,646 and 18,506,241 as the live TV APK; neither ever
+  matched the served object.
+
+- Read-only load harness added (`scripts/loadtest/`, `6f529d8` / `258c525`).
+  Against staging, `/v1/health/live` (no database) stayed clean to 20 concurrent
+  at 224 rps; `/v1/health/ready` (one pooled `select 1`) was clean at 10 but
+  returned 59% HTTP 503 at 50 and 76% at 100, with p50 flat at ~82 ms — failing
+  fast, i.e. connections refused rather than a slow database. Those numbers
+  describe free-tier Supabase through the session-mode pooler
+  (`pooler.supabase.com:5432`), not the intended production stack; the
+  transferable result is that the ceiling is connection management, not NestJS.
+  Not yet run against the checkout path.
+
+- iOS/tvOS plan of record added at `docs/ios-tvos-implementation-plan.md`
+  (`new-android-design`); `docs/ios-swiftui-architecture.md` is now a pointer to
+  it. No Apple code exists yet.
 
 - Phone frontend redesign (2026-09-15, branch `new-android-design`, pushed;
   built as local branch `redesign/nova-frontend`): the WebView UI follows the original +Nova design (full-bleed
@@ -384,6 +435,34 @@ local change as deployed. Never infer hosted state from a successful local build
   its size and SHA-256 match the values above. The TV APK was not replaced.
 
 ## Durable lessons and regression boundaries
+
+- **A reservation column nobody reads back is a slow leak.** `reserved_until`
+  existed and was set correctly from the first schema, but no query ever used it
+  to undo a reservation, so abandoned checkouts drained inventory silently and
+  would only surface as "IPTV inventory is currently unavailable" under real
+  traffic. When adding a state with an expiry, add the path that acts on the
+  expiry in the same change. Before writing such a sweep, check what else reads
+  that state: `fulfillment.lockCredential` deliberately ignores `reserved_until`
+  so late payments still fulfil, so an eager reclaim would have taken credentials
+  from paying customers.
+
+- **Vercel Attack Challenge Mode breaks every native client.** Turning it on
+  makes the API answer non-browser requests with HTTP 429 and an HTML
+  `Vercel Security Checkpoint` page carrying `X-Vercel-Mitigated: challenge`.
+  Browsers solve the JavaScript challenge and appear fine; OkHttp, URLSession and
+  `curl` cannot, so the phone and TV apps fail while the website looks healthy.
+  Enable it only during an actual attack, and verify with a non-browser client
+  (`curl -sI <api>/v1/health/ready`) rather than a browser tab. Sustained load
+  testing against a Vercel project can trigger the firewall on its own — allowlist
+  the test source first; `scripts/loadtest/run.mjs` aborts when more than a fifth
+  of responses are 403/429 for this reason.
+
+- **An APK size or hash with no verification date is a guess.** Three different
+  TV APK sizes were recorded across this file and `docs/current-status.md`, and
+  the object Storage actually served matched none of them: local build numbers
+  were written down as though they were deployed. Record published artifacts only
+  after downloading the object and hashing the bytes, and keep the date beside
+  the value.
 
 - **Provider URLs are untrusted clipboard input.** A copied `get.php` M3U link
   may include Markdown wrappers or invisible RTL/bidirectional characters. Strip
