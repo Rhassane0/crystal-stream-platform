@@ -1,6 +1,6 @@
 # +Nova — current project status
 
-Last reviewed: 2026-09-12
+Last reviewed: 2026-09-19
 
 Branch: `main`
 
@@ -23,7 +23,10 @@ lessons belong in the handoff documents.
 - Database/Auth and APK Storage: hosted Supabase project
   `kccccpvtzuurxjfttkry` (`crystal-stream-staging`).
 - The website Downloads page links directly to the public `app-downloads`
-  Supabase Storage objects for the current mobile and Android TV debug APKs.
+  Supabase Storage objects `mobile-debug.apk` and `tv-debug.apk` for the current
+  mobile and Android TV builds. Both public object URLs returned HTTP 200 on
+  2026-09-19. Commit `511fb0e` is pushed to `origin/main`; the live staging
+  Downloads page was fetched after deployment and contains both renamed paths.
 
 ## Authentication and devices
 
@@ -147,13 +150,42 @@ lessons belong in the handoff documents.
   autoplay or card scaling; existing downsampling and Reduced Visuals
   behavior remain active. Lazy provider indexes use at most six existing
   one-item cover probes under the two-request concurrency cap to seed the hero,
-  never full-package preload. Its 18,423,646-byte
-  debug APK (`SHA-256
-  7e08eb20e0ac11572d4bf70f2dbb428b594d11e14958b4dbcb4a06b834792e3c`)
-  passed `:tv:assembleDebug` on 2026-09-13. It is not committed, pushed,
-  or uploaded. It installed and rendered a populated home hero and first rail on
+  never full-package preload. That build passed `:tv:assembleDebug` on
+  2026-09-13 and installed and rendered a populated home hero and first rail on
   the API 36 TV emulator with a live process and no fatal log. Physical-TV
   artwork, focus, RTL, memory, navigation, and playback regression QA remain.
+  Its local APK size and hash are deliberately not recorded here: that build is
+  no longer what Storage serves. See "Published APK artifacts" below for the
+  live objects.
+  A subsequent visual-only follow-up applies the same black cinematic shell and
+  compact active-section top navigation to Live, Movies, Series, My List, and
+  Settings, and moves the language selector exclusively into Settings. It does
+  not change the existing category/package grids or any catalog, playback,
+  favorites, provider, or session callbacks. That was followed by a UI-only
+  Xtream feedback correction: provider connection status is rendered in the
+  provider card and its Connect label becomes a spinner while the existing
+  request runs. Initial Xtream Live/Movie/Series category calls are serialized
+  to avoid provider-side connection-limit HTTP 512 responses. On the API 36
+  Android TV AVD the supplied Eagle Xtream account authenticated, returned all
+  three category indexes with HTTP 200, and rendered a populated Home.
+  Physical-device QA remains with the user.
+
+### Published APK artifacts
+
+Verified against public Storage on 2026-09-19 by downloading each object and
+hashing the bytes, not from a local build:
+
+| Object | Size | SHA-256 | Uploaded |
+| --- | --- | --- | --- |
+| `app-downloads/tv-debug.apk` | 19,009,876 | `c26ae9d039c9f2db566b0598d1f6e52bb00efe70369d7c08d9b3f00cb0ab7b1f` | 2026-09-15 18:15 UTC |
+| `app-downloads/mobile-debug.apk` | 24,809,983 | `2dda4107d84f01c997afa3521879b643d52648f817dc5587397fb5725a9ed49f` | 2026-09-15 18:53 UTC |
+
+Earlier revisions of this file and of `PROGRESS.md` recorded TV APK sizes of
+18,423,646 and 18,506,241 bytes. Both predate the artifact now being served, and
+neither matched what was live. Treat any APK size or hash here as stale unless
+it carries a verification date, per the handoff rule in `PROGRESS.md`: confirm
+the deployed revision and object hashes before describing a local build as
+deployed.
 
 ## Security boundary
 
