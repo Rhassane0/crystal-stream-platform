@@ -105,6 +105,12 @@ do not start the next phase until the checkpoint passes.
 P1–P3 are shared. P4 and P5 can then be done in either order or in parallel,
 because all the hard parts are already behind `NovaKit`.
 
+**Provider credentials are only needed from P3 onward.** The test subscription is
+short-lived (~24 h), so do not acquire it on day one. P0–P2 are fully testable
+against fixtures and the staging API; P3 is the first phase that needs a live
+provider. If playback tests start failing with `ProviderCredentialInactive` or
+HTTP 401/403, suspect an expired subscription before suspecting the port.
+
 ---
 
 ## 4. NovaKit — the shared core
