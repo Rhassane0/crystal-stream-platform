@@ -30,3 +30,10 @@ android-*.png
 *.apk
 *.aab
 *.ipa
+
+# Private credential notes. NOVA-MAC-SETUP.md says it should live outside the
+# git tree; while it sits here, make sure `git add -A` cannot commit it.
+NOVA-MAC-SETUP.md
+
+# macOS Finder droppings.
+.DS_Store

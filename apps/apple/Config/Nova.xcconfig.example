@@ -1,0 +1,12 @@
+// Copy to Nova.local.xcconfig and fill in. That file is gitignored.
+//
+// Only these three values may live in an Apple target. They are public by
+// design — the publishable key is meant to ship inside client apps and is
+// already in the released APK.
+//
+// NEVER put these here: SUPABASE_SECRET_KEY, SUPABASE_JWT_SECRET, DATABASE_URL,
+// IPTV_ENCRYPTION_KEY, IPTV_FINGERPRINT_KEY. They are server-side only.
+
+CRYSTAL_API_URL = https:/$()/your-api.example.com
+CRYSTAL_SUPABASE_URL = https:/$()/your-project.supabase.co
+CRYSTAL_SUPABASE_PUBLISHABLE_KEY = sb_publishable_xxxxxxxx

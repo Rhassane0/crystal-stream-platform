@@ -25,6 +25,504 @@ past failures below as durable lessons (cause, guard, and regression test), not
 as old status updates that can be mistaken for today's state. Use Git history for
 the full chronological record.
 
+## Latest checkpoint — Apple clients (2026-09-20)
+
+`apps/apple/` now holds native SwiftUI iPhone and Apple TV clients built to
+`docs/ios-tvos-implementation-plan.md`. Branch `new-android-design`, local only,
+nothing pushed or deployed. See `apps/apple/README.md` for the full picture.
+
+**Changed behavior.** New directory only. No Android, API, web or Supabase file
+was touched; there is no migration and no deployment. Rollback is deleting
+`apps/apple/`.
+
+**Playback and artwork pass (2026-09-20).** Engineering notes for these areas
+now live in `apps/apple/AGENT-NOTES.md`; the measurements are there in full.
+
+- *Some live channels never played.* `preferredForAvailableEngines()` rewrites
+  every live `.ts` to `.m3u8` so PiP works. Probing 40 live channels on the
+  panel: 29 serve both, **4 serve `.ts` but hang on `.m3u8`**, 3 the reverse,
+  4 are dead either way. A hang raises no error, so the existing error-driven
+  fallback chain never fired — the channel just sat there. Added
+  `PlaybackController.liveOpenDeadline` (6 s), armed only for live and only
+  while another variant is untried, cancelled on the first frame.
+- *Cards showing a letter.* Mostly the provider's data: 9% of live items carry
+  no cover URL and only ~80% of the URLs present return an image (dead hosts,
+  hotlink protection, HTML error pages). Two causes were ours. `safeMediaURL`
+  dropped 248 live covers that merely needed percent-encoding — **59 of 60
+  sampled return a real image once repaired**. And `NovaImageLoader` treated a
+  403/429 as success, feeding the HTML body to the decoder and, under
+  `.returnCacheDataElseLoad`, serving it from disk forever after; it now checks
+  the status, evicts non-2xx, and retries once on 429/5xx.
+- A User-Agent fix was tried and **rejected on measurement**: Wikimedia 403s a
+  request with no UA, but URLSession's default CFNetwork UA is accepted and a
+  browser UA tested worse. Recorded so it is not re-attempted.
+
+Verification boundary: the probes above ran against the live panel from this
+machine; the app-side effect of the URL repair is verified by unit test and by
+probing the repaired URLs, not by counting covers on a device. The 6 s deadline
+is not yet confirmed against one of the four hanging channels on hardware.
+
+**Player pass (2026-09-20).** Five defects in the playback chrome, all found
+on the iPhone 17 simulator driven by `-debug_play_first`:
+
+- *Spinner stuck over playing video.* VLCKit keeps emitting `esAdded` as it
+  discovers elementary streams **after** the picture is up. The previous pass
+  raised the loader on that state, and nothing cleared it. `esAdded` now only
+  buffers when `!isPlaying`, and `PlaybackController` treats any `.position`
+  event as proof frames are arriving — clearing `isBuffering` and leaving
+  `.loading`. Three regression tests cover it, including the case the loader
+  was added for (a genuine stall before the first frame still shows it).
+- *Scrubber pinned full next to "0:00".* An unknown length was clamped to
+  `max(duration, 1)`, collapsing the slider range to `0...1`, so any real
+  position pinned the thumb to the end. Unknown length now renders a flat rule
+  and `--:--` (or `LIVE`), and the VLC engine publishes the length when it
+  resolves rather than only at `.playing` time.
+- *Audio could be disabled but not restored.* The picker was a
+  `confirmationDialog` over whatever the engine listed, which on VLCKit
+  includes a "Disable" row; it dismissed on first tap and never showed the
+  current selection. Replaced with `TrackPickerSheet`, which marks the active
+  track, stays open, and does not offer to disable audio at all — muting
+  belongs to the volume control. The tvOS `cycleAudio` skips the same row.
+- *Startup latency.* `network-caching` was carrying ExoPlayer's 15 s
+  `minBufferSeconds`, but VLC's is time-to-first-frame, not playback-ahead.
+  Now 2 s live / 3 s file. Measured first frame at roughly 4–5 s from launch,
+  including session restore and catalog load.
+- *Losing your place on closing the player.* The mini player was a conditional
+  `tabViewBottomAccessory`; switching it on changed the `TabView`'s identity
+  and rebuilt the tab subtree. It is now a conditional `.overlay`, which leaves
+  the hierarchy alone.
+
+Verification boundary: simulator only, and the debug flag resolves to a
+different catalogue item per run, so "some items never play" is still
+unreproduced — every stream sampled plays at source. Not verified on the
+user's device, on tvOS hardware, or against a hardware decoder refusal.
+
+**What works, and how it was verified.**
+
+- P0–P2 complete. Both targets build against the iOS 27 / tvOS 27 SDKs with
+  Xcode 27 and launch navy + gold in bundled Cairo, right-to-left by default.
+- 48 offline contract tests pass (`cd apps/apple/NovaKit && swift test`). They
+  mirror the sixteen Kotlin cases in §10 of the plan case for case, including
+  the shared device-identity fixture `7A:91:BD:DD:7C:EB` /
+  `CS-2705-7720-440B-ABF7` that `DeviceIdentityProviderTest.kt` and the API test
+  also assert.
+- The Swift `BackendAPIClient` round-trips against hosted staging: device
+  bootstrap returns an identity, is idempotent per installation id, and an
+  invalid session token comes back as a status the UI branches on.
+- The personal-playlist path was exercised against a real 2.4 MB public
+  playlist: 11,000 entries streamed and parsed in ~1.2 s into 182 groups,
+  bounded to a 450-item first window with the rest paged on demand.
+- HLS playback was verified on the iOS simulator through the AVPlayer engine.
+- The phone app was driven end to end against a live Xtream panel: sign-in,
+  575 live / 156 vod / 125 series categories, per-package rails, populated hero
+  and Home rails, correct `packageDisplayName` and card badges, in Arabic RTL.
+
+**Live TV now plays, and the library opens from cache.** Second pass against
+the same panel:
+
+- **Live playback works without VLCKit.** Panels advertise their output formats
+  (`allowed_output_formats: ["m3u8", "ts"]`), and AVPlayer reads the HLS
+  variant natively. `PlaybackRequest.preferredForAvailableEngines()` rewrites a
+  live `.ts` URL to `.m3u8` whenever VLCKit is absent, and flips back
+  automatically once it is linked. Verified: a real channel decoding 1080p
+  H.264 on the simulator. A panel that offers only `.ts` still needs VLCKit,
+  and VideoLAN remains unreachable from this machine.
+- **Playback must own the provider connection.** With `max_connections: 1`, the
+  background catalog prefetch took the only slot and the panel answered the
+  player's *segment* requests with 403 — which AVPlayer shows as a stall on a
+  black screen, not an error. `CatalogStore.setPrefetchSuspended(_:)` pauses
+  prime and page loads while the player is open and replays deferred loads
+  afterwards. This was the entire difference between a black player and live TV.
+- **On-device cache.** `CatalogCache` (the Room/`StreamingReplace` counterpart)
+  keeps the catalog and its pages on disk: one small file per category page
+  rather than a whole-catalog blob, oldest-first eviction past 80 files, keyed
+  by a SHA-256 fingerprint of the provider rather than its credentials, cleared
+  on sign-out. A cold start went from roughly 30 seconds of waiting to the full
+  library on screen in about 3.
+- **Layout direction was frozen at launch.** `.environment(\.layoutDirection,)`
+  was read inside the **Scene** body, which does not re-evaluate when an
+  `@Observable` changes — so the first switch to English kept an RTL layout
+  until relaunch. Moved onto a View in both apps.
+- **Full-bleed heroes.** Home and the Live/Movies/Series sections now start
+  their artwork at the top of the screen with the header floating over it, the
+  `position: absolute` header from `crystal_stream_mobile.css`. The section
+  heroes use the Android `section-heroes/*.png` artwork, downsampled to @2x/@3x.
+- **The tvOS app now runs.** A tvOS 27 simulator runtime became available, and
+  the TV app was exercised against the real panel: sidebar collapse, gold focus
+  ring and hero-follows-focus all behave. It needed one fix — `defaultFocus`
+  resolves before the catalog arrives, so focus is moved to the first card by
+  item id once the rails exist, otherwise the sidebar keeps focus and stays
+  expanded over the hero. Remaining tvOS work: hero artwork scaling, the hero
+  title clipping behind the first rail, and minor card baseline misalignment.
+
+Note for future sessions: with both an iPhone and an Apple TV simulator booted,
+`xcrun simctl ... booted` is ambiguous and silently targets one of them. Two
+rounds of "the player is black" were screenshots of the wrong device. Use
+explicit UDIDs.
+
+**Deployment target lowered to iOS / tvOS 17.0** (was 26.0), so the apps install
+on iPhone XS / XR (2018) and later; the Android clients sit at `minSdk = 26`
+(Android 8, 2017) for comparison. 17.0 is a hard floor: the state layer is built
+on the Observation framework, which does not back-deploy. Liquid Glass, the
+value-based `Tab` API, the tab-bar mini player and the scroll edge effects are
+all gated with `#available`, with equivalent fallbacks, so a modern device is
+unchanged and an older one gets a plainer but complete app. The fallback path is
+compile-verified only — no runtime older than iOS 27 is installed on this
+machine, so it must be exercised on a real pre-26 device before shipping.
+
+**Ninth pass — section state, and restrained playback nudges.**
+
+- **"Items at the bottom disappear when switching screens."** Nothing was
+  unloading: `SectionView` kept the chosen package and the scroll position in
+  `@State`, and a tab switch recreates the view, so returning to Live landed
+  back at the top of the default package order. Everything scrolled to was
+  simply out of view again. Both now live on the app model
+  (`NovaAppModel.SectionState`) and the list scrolls back to the rail that was
+  on screen — the `rememberScroll()` behaviour the web app has and this port
+  never had.
+- **The start watchdogs were too eager.** The VLCKit one retried `play()` every
+  500 ms up to twelve times, which disrupts a stream that is simply slow to
+  open rather than one whose first `play()` was dropped. It now waits, tries
+  twice, and only when no time has elapsed at all. The AVPlayer nudge likewise
+  fires only on `.paused`, never on `waitingToPlayAtSpecifiedRate`, where
+  AVPlayer is already handling it.
+- The series hero now dissolves into the page like every other hero.
+
+On Picture in Picture working "on some lives only": PiP needs an
+`AVPlayerLayer`, so it exists for channels served over HLS and not for ones the
+panel only offers as `.ts`, which go to VLCKit. That is a platform limit rather
+than a bug — the control is hidden rather than shown dead — but it does mean
+coverage depends on what each channel offers.
+
+**Eighth pass — start-up reliability, and an empty capsule.**
+
+- **The empty glass capsule above the tab bar** was mine: to stop the player
+  being torn down I had made `tabViewBottomAccessory` unconditional, and iOS
+  reserves its space even with no content. Reverted to applying it only while
+  something is playing — safe now, because playback is stopped by the cover's
+  `onDismiss` rather than by `PlayerView.onDisappear`, so a rebuild re-presents
+  instead of killing the session. Verified the player still survives.
+- **VLCKit got the same start watchdog as AVPlayer.** `play()` arrives before
+  the media is open, and a dropped first call had nothing retrying it — the
+  viewer saw a first frame or black until they hit pause and play, which is
+  just a second `play()`.
+
+On "almost all items aren't playable": every stream sampled straight from the
+panel plays — six live channels and five VOD titles, probed sequentially, all
+returning video. In the app, items played on repeated runs and one traced item
+reported ready with a 99-minute duration. The index-based debug flag resolves to
+a different item on each run (page order varies), so the two black screens seen
+earlier were probably different, still-loading titles rather than a systematic
+failure. Unreproduced, and the play-before-ready fix above is the most likely
+cause of what was reported. Note the simulator decodes HEVC poorly and several
+of this provider's UHD channels are HEVC — worth keeping in mind when a channel
+fails there but not on device.
+
+**Seventh pass — the player, properly traced.**
+
+Instrumented the lifecycle rather than reasoning about it, which settled three
+things at once:
+
+- **The app was not frozen — it was unreachable.** `PlayerSurfaceView` had
+  `isUserInteractionEnabled` at its default of true, and VLCKit adds its render
+  subviews to the drawable. Those sat above the SwiftUI tap gesture, so once the
+  chrome auto-hid after four seconds nothing could be tapped and the only way
+  out was force-quitting. The surface is a render target and now takes no
+  touches (including anything VLCKit adds later), and a swipe down always
+  leaves.
+- **The player closed itself a moment after opening.** Starting playback flipped
+  `NowPlayingAccessoryModifier` from "no accessory" to "accessory", which
+  changes the TabView's identity and rebuilt the subtree the player's
+  `fullScreenCover` hangs off. `PlayerView.onDisappear` then tore playback down.
+  The modifier is now always applied with conditional *content*, and playback is
+  stopped from the cover's `onDismiss`, which only fires on a real dismissal.
+- **My own debug flag caused two false reports.** `-debug_play_first` was nested
+  inside the `-debug_m3u_url` handler, so runs that restored a saved session
+  never played anything — and the resulting screenshots of Home were twice
+  reported as "the player closes itself". Decoupled.
+
+Also:
+
+- **Live did not start until pause then play.** `play()` is called as soon as an
+  item is handed over, which is before it is ready; AVPlayer ignores that and
+  nothing retried. The engine now remembers the intent and plays when the item
+  reports ready, and again after a stall clears.
+  `automaticallyWaitsToMinimizeStalling` is left on for live too.
+- **Live prefers HLS.** `.ts` means VLCKit, which renders into a plain view with
+  no `AVPlayerLayer` — ruling out Picture in Picture and AirPlay and costing
+  battery. Where a panel offers `m3u8`, AVPlayer is the better citizen on iOS,
+  so live asks for it; a TS-only panel is unaffected and a failed HLS attempt
+  still falls back to VLCKit. This is why PiP never appeared and why audio kept
+  playing in the background with no PiP window.
+
+**Sixth pass — the player froze the app.**
+
+Three compounding faults, all on the same path:
+
+1. **The video surface re-attached on every render.** `updateUIView` runs
+   whenever SwiftUI re-evaluates, and the player re-evaluated on every position
+   tick — several times a second. Each pass reassigned
+   `vlcEngine.mediaPlayer.drawable`, tearing down and rebuilding VLCKit's video
+   output continuously. `PlayerSurfaceView.attach` is now idempotent: it only
+   touches the wiring when the engine itself changes.
+2. **The spinner never cleared.** VLCKit reports `.buffering` continuously while
+   a live stream fills, not only while stalled, so the overlay sat on top of
+   playing video. The engine now only reports buffering when nothing is
+   actually playing, and `PlaybackController` clears it on any position tick —
+   frames advancing means it cannot still be buffering.
+3. **Position updates flooded the main actor.** Every `mediaPlayerTimeChanged`
+   (~4/second) hopped to the main actor and mutated observable state. Positions
+   are now published only when the whole second changes, which is all the UI
+   shows.
+
+Also in this pass:
+
+- **Picture in Picture** (`NovaPhone/PictureInPicture.swift`). It is built on
+  `AVPictureInPictureController`, which needs an `AVPlayerLayer`, so it works
+  for HLS and MP4 through AVPlayer and is impossible for a VLC-backed MPEG-TS
+  channel — the control is hidden rather than shown dead when the active engine
+  is VLC. The `picture-in-picture` background mode is already declared.
+- **Heroes dissolve into the ground.** They painted a gradient *to* `Nova.ink`
+  over themselves, which only matches where the ground is flat ink; everywhere
+  the violet bloom showed, the hero ended on a visible horizontal seam.
+  `novaHeroFade()` masks them to transparent instead, so the real background
+  shows through and there is no edge.
+
+Still open: the player closes itself after roughly 30–40 seconds and returns to
+Home. Seen repeatedly while verifying this pass, not yet diagnosed.
+
+**Fifth pass — rails were re-paging on every appearance.**
+
+`loadPage` guarded only `hasMore` and "not already loading", so every time a
+rail scrolled back into view, a tab was revisited or a package sheet was
+dismissed, it fetched the **next** page of that category — pulling whole
+categories off the panel to append items a twenty-item rail never shows. Added
+`CatalogStore.loadFirstPageIfNeeded`, which does nothing once a category has
+items; paging beyond page one belongs to the grid behind "See all". This is the
+main reason moving around the app kept costing requests.
+
+Also:
+
+- **A debug hook was on a customer path.** `-debug_packages` was checked inside
+  the section's `.task`, which runs whenever the selected package changes —
+  reported as "choosing Live/Movies/Series opens the catalogue by itself".
+  Removed; testing hooks must not sit on a path a customer walks.
+- `NovaImageLoader.prefetch` warms covers for the first twelve items of a rail
+  as soon as its page lands, skipping anything already cached or in flight, so a
+  rail is not decoding artwork under the user's thumb.
+- The package catalogue's scroll restore moved from `onAppear` to a `task` with
+  a one-hop delay: the rows are in a `LazyVStack` and did not exist yet when the
+  sheet appeared, so the scroll target was silently dropped.
+
+**Fourth pass — nothing was ever persisted.**
+
+Every Keychain write had been failing with **OSStatus −34018,
+`errSecMissingEntitlement`**, and `try?` swallowed it, so the app discarded the
+playlist and every token on each launch and asked for credentials again. The app
+had no entitlements file at all, so the Security framework had no keychain
+access group to write into. Found by instrumenting `Keychain.set` rather than
+reasoning about it; the restore path itself was correct all along.
+
+Two changes:
+
+- `NovaPhone.entitlements` / `NovaTV.entitlements` declare
+  `keychain-access-groups`, wired through `CODE_SIGN_ENTITLEMENTS`.
+- `KeychainFileFallback` handles the case where the Keychain is genuinely
+  unavailable (an unsigned simulator build resolves `$(AppIdentifierPrefix)` to
+  nothing, so the entitlement is empty). It keeps the session inside the app
+  container with `.completeUntilFirstUserAuthentication`, matching
+  `kSecAttrAccessibleAfterFirstUnlock`. **It is a fallback, not the primary
+  path** — weaker than the Keychain, and it does not survive a reinstall — and
+  the Keychain is always attempted first. Verified: relaunching with no debug
+  flag now restores the library instead of showing the login form.
+
+Also in this pass:
+
+- Artwork seeds from the memory cache **synchronously in `init`**, so a card
+  recycled back into view is already drawn rather than flashing a placeholder
+  and fading in — which is what "items unload at the bottom" was. The memory
+  cache also grew to 1,500 entries / 192 MB, since a section recycles well over
+  a thousand cards.
+- The package catalogue is a numbered list with a `ScrollViewReader` that
+  returns to the package you last opened; browsing past the first screenful of
+  575 was impossible when it reset to the top.
+- The family line is hidden when it merely repeats the start of the package
+  name, which it does for most providers.
+
+**Third pass — the loading limit was self-inflicted.**
+
+`user_info.max_connections` is commonly 1, and `ProviderGate` was serialising
+every provider request on that basis. Measured against the live panel, that
+reading is wrong: four concurrent `player_api.php` calls all returned 200 and
+finished in **0.8 s against 1.7 s serially**, with 6–19 KB responses. The limit
+applies to concurrent *streams*, not to the API. Serialising it is what made the
+fourth and fifth package rail on a screen take many seconds to fill. The gate now
+starts at four and narrows to one for the rest of the session only if a panel
+actually answers with a connection-limit status (512) — measured, not assumed.
+The disappear-cancellation added in the previous pass was removed with it, since
+it was discarding in-flight pages on a tab switch and restarting from a skeleton.
+
+Also in this pass:
+
+- **Series reported "0 ready" and looked broken.** A series deliberately carries
+  no `streamUrl` — its episodes do — and the index card counted only items with
+  one. Verified the client itself was fine by testing it against the panel
+  first: 62 episodes, `.mkv` stream URLs, which is also a reminder that series
+  playback needs VLCKit.
+- **Live covers were cropped.** Channel logos are square with their own padding,
+  so filling a 16:9 card cut the channel name off. They now fit inside the card
+  over the tint; posters still fill.
+- **Choosing a package no longer replaces the screen.** It rotates the rail list
+  so the chosen package leads and the ones after it follow in provider order.
+  The full item list stays one tap away behind "See all".
+- **Changing the language dropped you back on Home**, because the root is
+  re-keyed on the language to fix the mirrored layout and that discards
+  `@State`. The selected tab moved onto the app model so it survives.
+- The index card and the selected rail gained a gold cinematic edge, and the
+  package catalogue became a numbered list with family and counts rather than
+  a tile grid.
+
+**Second performance and UI pass (phone).**
+
+- **The freezing was quadratic layout, not networking.** Three places recomputed
+  `CatalogPresentation.cardShape(for:)` — an O(n) scan of the whole rail — once
+  per card drawn: `HomeRail.cardShape` as a computed property, `CatalogGrid`, and
+  `CategoryRail`. A 300-item rail therefore did ~90,000 comparisons per render.
+  The shape is now computed once per rail and passed down, and `heroPool()` is
+  memoised alongside `allItems` and `homeRails()`.
+- **Endless spinners on lower packages.** Rails showed a lone spinner in a tall
+  empty gap, and a dozen of them queued behind the panel's single connection, so
+  the rail on screen waited behind ones scrolled past. Rails now draw skeleton
+  cards that hold the real layout, and cancel their page request on disappear
+  (`CatalogStore.cancelPage`) so the visible rail reaches the front.
+- **"See all" rendered as one column.** `CatalogGrid` used
+  `GridItem(.adaptive(minimum:))` at the channel-card width (208 pt), which
+  collapses to a single column on a 390 pt phone. It now asks for a fixed column
+  count — 2 for channels, 3 for posters — and the cards fill their column.
+- Heroes enlarged (Home 440 pt, sections 300 pt), a masked grid pattern added to
+  the ground for the futuristic look, and the package catalogue rebuilt as a
+  searchable, sortable tile grid instead of a plain list.
+
+**Xcode could not open the VLCKit packages** — "Cannot open X as a Swift Package
+Dependency because it is already open as a Folder". XcodeGen emits a folder
+reference beside every local package, so packages nested under a shared parent
+(`VLCKitBinary/MobileVLCKit`) ended up inside their parent's folder reference.
+They are now top-level siblings (`MobileVLCKitBinary/`, `TVVLCKitBinary/`), the
+same shape as NovaKit and NovaDesign, which is why those always worked. Two
+earlier guesses at this — a stale `.swiftpm` directory, then the platform split —
+were wrong; the split is still correct and kept, but it was not the cause.
+
+**Performance and UI pass (phone).**
+
+- **The lag had two causes, both fixed.** `CatalogPresentation` built a fresh
+  `Regex` for the Sports/Kids keyword match **per catalog item**, and
+  `rawCategoryName` linearly scanned all 575 provider categories **per item** —
+  inside `homeRails()`, which a SwiftUI body calls on every render. Keyword
+  matching is now plain substring tests against static arrays, category lookup
+  is an O(1) index built when the catalog is applied, sports and kids are
+  derived in one pass, and both `allItems` and `homeRails()` are memoised behind
+  a content-version counter.
+- **Artwork had no cache.** `AsyncImage` keeps nothing between appearances and
+  decodes at full size, so scrolling a rail back re-downloaded and re-decoded
+  1000 px posters into 124 pt cards. Added `NovaImageLoader`: an `NSCache` of
+  decoded images keyed by URL *and* target size, a 256 MB on-disk `URLCache`, and
+  downsampling via `CGImageSourceCreateThumbnailAtIndex`. Each call site passes
+  the size it actually draws at.
+- **Cached pages came back under the wrong key.** `CatalogCache` stored a bare
+  `[CatalogItem]` and recovered the category from `items.first?.categoryId` when
+  restoring — which does not round-trip, so a rail could show another category's
+  items and count (an 18-item package reported 300). Pages now carry their own
+  `kind`, `categoryId` and provider `total`.
+- **Language switching rendered the UI mirrored** — glyphs reversed, not merely
+  right-aligned — until relaunch. Changing `layoutDirection` on a hierarchy that
+  is already on screen leaves UIKit-backed content (the Settings `List`) with a
+  stale flip. The root view is now re-keyed on the language, which rebuilds the
+  tree the way relaunching did by hand.
+- **Header, heroes and the section index.** The floating header was ~90 pt of
+  full-width glass sitting on the content; it is now a compact wordmark pill
+  plus circular actions. Live/Movies/Series gained the "LIVE TV INDEX" card from
+  the +Nova design — package/loaded/ready counts, a search field over the loaded
+  library, and one gold button into the full package list. Series detail was
+  rebuilt with a hero, a real season selector and episode rows carrying artwork,
+  synopsis, duration and a resume bar.
+- The app ground is now a deep vertical fall with gold, violet and signal blooms
+  rather than flat navy — gradients only, no blur or offscreen pass, because it
+  sits behind every scrolling screen.
+
+Not verified here: the in-app language toggle and "See all → grid" both need a
+tap, and `simctl` cannot drive one. Both are wired and build; confirm on device.
+
+**Four defects found and fixed while testing against a real panel.**
+
+1. **App Transport Security blocked every provider call.**
+   `NSAllowsArbitraryLoadsForMedia` covers AVFoundation media only, so the
+   `URLSession` call to `player_api.php` failed with `NSURLErrorDomain -1022`.
+   Worse, that key *suppresses* `NSAllowsArbitraryLoads` on iOS 10+, so setting
+   both looked right and did nothing. The Info.plists now declare
+   `NSAllowsArbitraryLoads` alone, matching the Android clients, which ship
+   `usesCleartextTraffic=true` in the release manifest and construct
+   `PersonalIptvClient(allowCleartext = true)` at `MainActivity.kt:184`. The
+   +Nova API and Supabase stay HTTPS-only through `EndpointPolicy`.
+2. **A failed connect said nothing.** The connect screen reappeared with no
+   message because it only rendered `statusMessage`, never the `.failed` state.
+   It now shows the reason.
+3. **Concurrent provider requests tripped the panel.** Panels report
+   `max_connections` (this one: 1) and answer a concurrent call with HTTP 512
+   and an empty body. A Swift `actor` does not prevent this — actors are
+   reentrant, so a call suspended on `await` lets the next one through. Added
+   `ProviderGate`, which holds the slot across the suspension.
+4. **An Xtream Home was empty on arrival.** Connecting returns the category
+   index only. Added a bounded sequential `primeHome()` (first two categories
+   per kind) and made each section render a rail per package that pages itself —
+   the `renderSection` behaviour in `js/render.js`. Without the per-package
+   rails, the section screen asked the panel for an entire kind with no
+   `category_id`, which pulls every stream it has to fill one screen.
+
+Note that HTTP 512 is ambiguous: a panel returns it both for a credential it
+will not accept and for one connection too many. It therefore does **not**
+invalidate a saved playlist, and the user-facing message names both causes.
+
+**Unresolved risk.**
+
+1. **VLCKit is linked — P3 is closed.** VLCKit 3.7.3 (MobileVLCKit for iOS,
+   TVVLCKit for tvOS) is vendored as local SPM binary targets and a real live
+   MPEG-TS channel was verified decoding on the simulator. `download.videolan.org`
+   is still unreachable from this machine, so the official remote SPM package
+   cannot be used — a remote `binaryTarget` that cannot be fetched fails package
+   resolution and breaks the whole build. The same official artifacts come from
+   `artifacts.videolan.org` via `apps/apple/Scripts/fetch-vlckit.sh`, which also
+   strips the armv7/armv7s/i386 slices the iOS 17 floor can never run: the
+   Release `.app` is 43 MB rather than 102 MB. The frameworks (~1.5 GB) are not
+   in git. **VLCKit is LGPL-2.1-or-later and dynamically linked; its COPYING.txt
+   must appear in the app's acknowledgements before shipping.**
+
+   The xcframeworks are vendored as **one SPM package per platform**
+   (`VLCKitBinary/MobileVLCKit`, `VLCKitBinary/TVVLCKit`). A single package
+   holding both resolved fine from the command line but failed to load in Xcode
+   for a physical-device destination — the tvOS binary target has no iOS slice,
+   so the graph was rejected and both products vanished, surfacing as
+   "Couldn't load project VLCKitBinary" / "Missing package product". The
+   `.swiftpm/xcode` directory Xcode leaves behind in that state is a symptom,
+   not the cause; deleting it alone does not fix anything.
+2. **tvOS has had one pass, not a finished one.** It now runs against real data
+   and its focus language is correct, but the hero artwork scaling, the hero
+   title clipping behind the first rail, and card baseline alignment still need
+   work. The BACK ladder has not been exercised with a remote.
+3. Series detail and short EPG are still covered by unit tests only — the live
+   panel was exercised for auth, categories, paging and stream URLs, but not for
+   those two calls.
+4. P6 is not started: no background refresh, heartbeat loop, viewing-progress
+   reporting or local notifications yet.
+
+**Bug found in the Android client while porting.** `PersonalIptvClient.kt`
+splits an `#EXTINF` line on the first comma anywhere
+(`parseExtInf`, `line.indexOf(',')`). Real playlists carry a
+`http-user-agent="… (KHTML, like Gecko) …"` attribute whose value contains a
+comma, so the channel name becomes a fragment of the user-agent string — it is
+visible on screen. The Swift port splits on the first comma outside quotes and
+has regression tests for it. **The Android client still has the original
+behaviour and should get the same fix.**
+
 ## Product map
 
 - `apps/web`: Next.js customer website and Downloads page.

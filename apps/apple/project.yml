@@ -1,0 +1,134 @@
+name: Nova
+options:
+  bundleIdPrefix: com.crystalstream
+  deploymentTarget:
+    iOS: "17.0"
+    tvOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  groupSortPosition: top
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+    # Dark only. There is no light theme and there should not be one.
+    UIUserInterfaceStyle: Dark
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+
+packages:
+  NovaKit:
+    path: NovaKit
+  NovaDesign:
+    path: NovaDesign
+  # Vendored VLCKit xcframeworks, one package per platform. Populate with
+  # Scripts/fetch-vlckit.sh — they are ~1.5 GB and are not in git.
+  #
+  # Two rules, both learned the hard way:
+  #  * one package per platform — a package holding both fails to load for an
+  #    iPhone destination, because its tvOS binary target has no iOS slice;
+  #  * top-level directories, never nested under a shared parent. XcodeGen emits
+  #    a folder reference alongside each local package, and a nested package ends
+  #    up inside its parent's folder reference, so Xcode refuses it with
+  #    "Cannot open X as a Swift Package Dependency because it is already open
+  #    as a Folder".
+  MobileVLCKitBinary:
+    path: MobileVLCKitBinary
+  TVVLCKitBinary:
+    path: TVVLCKitBinary
+
+targetTemplates:
+  NovaApp:
+    type: application
+    dependencies:
+      - package: NovaKit
+        product: NovaKit
+      - package: NovaDesign
+        product: NovaDesign
+    settings:
+      base:
+        # Values come from Config/Nova.local.xcconfig, which is gitignored.
+        # Only the three public values ever reach a device.
+        INFOPLIST_KEY_CRYSTAL_API_URL: $(CRYSTAL_API_URL)
+        INFOPLIST_KEY_CRYSTAL_SUPABASE_URL: $(CRYSTAL_SUPABASE_URL)
+        INFOPLIST_KEY_CRYSTAL_SUPABASE_PUBLISHABLE_KEY: $(CRYSTAL_SUPABASE_PUBLISHABLE_KEY)
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_EMIT_LOC_STRINGS: YES
+
+targets:
+  NovaPhone:
+    templates: [NovaApp]
+    platform: iOS
+    deploymentTarget: "17.0"
+    dependencies:
+      - package: MobileVLCKitBinary
+        product: MobileVLCKitBinary
+    sources:
+      - path: NovaPhone
+      - path: Shared
+      - path: Fonts
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.crystalstream.nova
+        PRODUCT_NAME: "+Nova"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: NovaPhone/Info.plist
+        CODE_SIGN_ENTITLEMENTS: NovaPhone/NovaPhone.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    configFiles:
+      Debug: Config/Nova.local.xcconfig
+      Release: Config/Nova.local.xcconfig
+
+  NovaTV:
+    templates: [NovaApp]
+    platform: tvOS
+    deploymentTarget: "17.0"
+    dependencies:
+      - package: TVVLCKitBinary
+        product: TVVLCKitBinary
+    sources:
+      - path: NovaTV
+      - path: Shared
+      - path: Fonts
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.crystalstream.nova.tv
+        PRODUCT_NAME: "+Nova"
+        INFOPLIST_FILE: NovaTV/Info.plist
+        CODE_SIGN_ENTITLEMENTS: NovaTV/NovaTV.entitlements
+    configFiles:
+      Debug: Config/Nova.local.xcconfig
+      Release: Config/Nova.local.xcconfig
+
+schemes:
+  NovaPhone:
+    build:
+      targets:
+        NovaPhone: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  NovaTV:
+    build:
+      targets:
+        NovaTV: all
+    run:
+      config: Debug
+    archive:
+      config: Release

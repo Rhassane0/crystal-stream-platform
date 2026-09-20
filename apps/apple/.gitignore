@@ -1,0 +1,17 @@
+# Generated from project.yml by XcodeGen — edit the spec, not the project.
+Nova.xcodeproj/
+
+# This machine's endpoint values. See Config/Nova.xcconfig.example.
+Config/Nova.local.xcconfig
+
+# SwiftPM / Xcode build output.
+.build/
+.swiftpm/
+DerivedData/
+
+# Vendored VLCKit. ~1.5 GB, and four of its dSYM binaries are individually
+# over GitHub's 100 MB file limit, so a push carrying them is rejected
+# outright. Reproduce with ./Scripts/fetch-vlckit.sh — the Package.swift
+# manifests that point at these paths are committed, the payload is not.
+MobileVLCKitBinary/Frameworks/
+TVVLCKitBinary/Frameworks/
