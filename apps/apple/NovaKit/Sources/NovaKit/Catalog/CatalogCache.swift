@@ -21,9 +21,21 @@ public actor CatalogCache {
   private let root: URL
   private let fileManager = FileManager.default
 
-  /// Roughly a few megabytes of JSON at typical item sizes.
-  private static let maxPageFiles = 80
+  /// Sized for a warmed catalogue, not for a few opened rails.
+  ///
+  /// The background warm-up walks every category the provider has — 855 on the
+  /// account this was measured against — so a cap of 80 meant it evicted 90% of
+  /// its own work as it went and the next launch started cold anyway. At the
+  /// typical page size here that ceiling is tens of megabytes in `Caches`,
+  /// which iOS may purge under pressure. That is the correct trade: losing it
+  /// costs a refetch, keeping it makes a relaunch instant.
+  private static let maxPageFiles = 1_000
   private static let maxItemsPerPage = 300
+  /// Directory walks are not free, and the warm-up writes hundreds of pages in
+  /// a row. Count writes and only walk when one could plausibly have pushed the
+  /// directory over the cap.
+  private static let evictionCheckInterval = 50
+  private var writesSinceEvictionCheck = 0
 
   public init(directoryName: String = "nova-catalog") {
     let base = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -100,6 +112,21 @@ public actor CatalogCache {
     public let items: [CatalogItem]
   }
 
+  /// Whether this category is already cached and recent enough to leave alone.
+  ///
+  /// A `stat`, not a decode. The warm-up asks this once per category — 855
+  /// times on a real account — so it has to stay off the expensive path, and
+  /// on a relaunch with a full cache the whole walk costs almost nothing.
+  public func hasFreshPage(
+    fingerprint: String, kind: String, categoryId: String?, maxAge: TimeInterval = 86_400
+  ) -> Bool {
+    let url = pageFile(fingerprint, kind: kind, categoryId: categoryId)
+    guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+      .contentModificationDate
+    else { return false }
+    return Date().timeIntervalSince(modified) < maxAge
+  }
+
   public func loadPage(fingerprint: String, kind: String, categoryId: String?) -> CachedPage? {
     let url = pageFile(fingerprint, kind: kind, categoryId: categoryId)
     guard let data = try? Data(contentsOf: url) else { return nil }
@@ -125,21 +152,41 @@ public actor CatalogCache {
     )
     guard let data = try? NovaJSON.encoder.encode(page) else { return }
     try? data.write(to: pageFile(fingerprint, kind: kind, categoryId: categoryId), options: .atomic)
-    evictIfNeeded(in: directory)
+
+    writesSinceEvictionCheck += 1
+    if writesSinceEvictionCheck >= Self.evictionCheckInterval {
+      writesSinceEvictionCheck = 0
+      evictIfNeeded(in: directory)
+    }
   }
 
-  /// Every page this provider has cached, so the whole library can be restored
-  /// in one pass at launch.
-  public func loadAllPages(fingerprint: String) -> [CachedPage] {
+  /// The most recently written pages, so the library opens from disk at launch.
+  ///
+  /// Bounded on purpose. Once the warm-up has run, this directory holds the
+  /// whole catalogue — decoding all of it and inserting a quarter of a million
+  /// items on the main actor would trade a fast launch for a frozen one. The
+  /// newest pages cover Home and the sections the customer actually opened;
+  /// anything else is read back one page at a time by `loadPage`, off the hot
+  /// path, when a rail asks for it.
+  public func loadAllPages(fingerprint: String, limit: Int = 48) -> [CachedPage] {
     let directory = pagesDirectory(fingerprint)
     guard let files = try? fileManager.contentsOfDirectory(
       at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
     ) else { return [] }
 
-    return files.compactMap { url in
-      guard url.pathExtension == "json",
-            let data = try? Data(contentsOf: url)
-      else { return nil }
+    let newestFirst = files
+      .filter { $0.pathExtension == "json" }
+      .sorted { left, right in
+        let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        let rightDate = (try? right.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        return leftDate > rightDate
+      }
+      .prefix(limit)
+
+    return newestFirst.compactMap { url in
+      guard let data = try? Data(contentsOf: url) else { return nil }
       return try? NovaJSON.decoder.decode(CachedPage.self, from: data)
     }
   }

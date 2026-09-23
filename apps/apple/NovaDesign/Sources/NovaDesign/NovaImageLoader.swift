@@ -25,6 +25,18 @@ public actor NovaImageLoader {
   private let session: URLSession
   private var inFlight: [String: Task<PlatformImage?, Never>] = [:]
 
+  /// Prefetches waiting for a slot.
+  ///
+  /// Warming is speculative work, and it was unbounded: every rail that
+  /// received items asked for twelve covers at once, so a screen of rails
+  /// filling in fired well over a hundred simultaneous downloads. They compete
+  /// with the catalogue requests, they each decode on a cooperative thread, and
+  /// on cellular they keep the radio lit — all to warm artwork that is mostly
+  /// off screen. A card the customer can actually see never queues here; it
+  /// calls `image(for:)` directly.
+  private var prefetchSlots = 6
+  private var prefetchWaiting: [CheckedContinuation<Void, Never>] = []
+
   private init() {
     let configuration = URLSessionConfiguration.default
     // Artwork is static; let it live on disk between launches.
@@ -59,7 +71,37 @@ public actor NovaImageLoader {
       guard inFlight[key] == nil,
             NovaImageMemoryCache.shared.image(forKey: key) == nil
       else { continue }
-      _ = image(for: url, maxPixel: maxPixel)
+
+      Task { [weak self] in
+        guard let self else { return }
+        await self.acquirePrefetchSlot()
+        // It may have arrived while this was queued.
+        if await self.isWorthPrefetching(key) {
+          _ = await self.image(for: url, maxPixel: maxPixel).value
+        }
+        await self.releasePrefetchSlot()
+      }
+    }
+  }
+
+  private func isWorthPrefetching(_ key: String) -> Bool {
+    NovaImageMemoryCache.shared.image(forKey: key) == nil
+  }
+
+  private func acquirePrefetchSlot() async {
+    if prefetchSlots > 0 {
+      prefetchSlots -= 1
+      return
+    }
+    await withCheckedContinuation { prefetchWaiting.append($0) }
+  }
+
+  private func releasePrefetchSlot() {
+    if let next = prefetchWaiting.first {
+      prefetchWaiting.removeFirst()
+      next.resume()
+    } else {
+      prefetchSlots += 1
     }
   }
 

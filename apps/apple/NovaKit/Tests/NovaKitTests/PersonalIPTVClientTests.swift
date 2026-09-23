@@ -266,3 +266,139 @@ struct ArtworkURLTests {
     #expect(PersonalIPTVClient.safeMediaURL(url) == url)
   }
 }
+
+/// The Xtream listing cache.
+///
+/// Xtream returns a whole category per call and has no server-side paging, so
+/// the cost of a page is the cost of the entire category. On the provider used
+/// to size this, one Movies package is 5,006 items and 2.0 MB — paging it used
+/// to re-download that 17 times.
+// Serialised: these share one counting stub, and Swift Testing runs a suite in
+// parallel by default.
+@Suite("Xtream listing cache", .serialized)
+struct XtreamListingCacheTests {
+
+  private func client() -> PersonalIPTVClient {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [CountingXtreamStub.self]
+    return PersonalIPTVClient(
+      allowCleartext: true,
+      session: URLSession(configuration: configuration)
+    )
+  }
+
+  private var request: IptvPreviewRequest {
+    IptvPreviewRequest(type: "xtream", host: "http://panel.example", username: "u", password: "p")
+  }
+
+  @Test("paging a category downloads the listing once, not once per page")
+  func pagingFetchesOnce() async throws {
+    CountingXtreamStub.install(itemCount: 1_000)
+    defer { CountingXtreamStub.reset() }
+
+    let client = client()
+    var seen: [String] = []
+    for offset in stride(from: 0, to: 900, by: 300) {
+      let page = try await client.loadCatalogPage(
+        request, kind: "vod", categoryId: "42", offset: offset, limit: 300
+      )
+      #expect(page.items.count == 300)
+      #expect(page.total == 1_000)
+      seen.append(contentsOf: page.items.map(\.id))
+    }
+
+    // Three windows, three distinct sets of items, one provider round trip.
+    #expect(Set(seen).count == 900)
+    #expect(CountingXtreamStub.requestCount == 1)
+  }
+
+  @Test("concurrent requests for one listing are coalesced into a single fetch")
+  func concurrentRequestsCoalesce() async throws {
+    CountingXtreamStub.install(itemCount: 500)
+    defer { CountingXtreamStub.reset() }
+
+    let client = client()
+    // What a section does on entry: several views asking at once.
+    try await withThrowingTaskGroup(of: Int.self) { group in
+      for offset in [0, 0, 300, 300] {
+        group.addTask {
+          try await client.loadCatalogPage(
+            request, kind: "vod", categoryId: "42", offset: offset, limit: 300
+          ).items.count
+        }
+      }
+      for try await count in group { #expect(count > 0) }
+    }
+    #expect(CountingXtreamStub.requestCount == 1)
+  }
+
+  @Test("different categories are cached separately")
+  func categoriesAreSeparate() async throws {
+    CountingXtreamStub.install(itemCount: 10)
+    defer { CountingXtreamStub.reset() }
+
+    let client = client()
+    _ = try await client.loadCatalogPage(request, kind: "vod", categoryId: "1", offset: 0, limit: 300)
+    _ = try await client.loadCatalogPage(request, kind: "vod", categoryId: "2", offset: 0, limit: 300)
+    _ = try await client.loadCatalogPage(request, kind: "vod", categoryId: "1", offset: 0, limit: 300)
+    #expect(CountingXtreamStub.requestCount == 2)
+  }
+
+  @Test("signing out drops the cached listing")
+  func clearingForcesRefetch() async throws {
+    CountingXtreamStub.install(itemCount: 10)
+    defer { CountingXtreamStub.reset() }
+
+    let client = client()
+    _ = try await client.loadCatalogPage(request, kind: "vod", categoryId: "1", offset: 0, limit: 300)
+    await client.clearListingCache()
+    _ = try await client.loadCatalogPage(request, kind: "vod", categoryId: "1", offset: 0, limit: 300)
+    #expect(CountingXtreamStub.requestCount == 2)
+  }
+}
+
+/// Serves a synthetic `get_vod_streams` listing and counts how often it is asked.
+final class CountingXtreamStub: URLProtocol, @unchecked Sendable {
+  private static let lock = NSLock()
+  nonisolated(unsafe) private static var body = Data()
+  nonisolated(unsafe) private static var count = 0
+
+  static func install(itemCount: Int) {
+    let items = (0..<itemCount).map {
+      ["stream_id": "\($0)", "name": "Item \($0)", "category_id": "42", "container_extension": "mp4"]
+    }
+    lock.lock(); defer { lock.unlock() }
+    body = try! JSONSerialization.data(withJSONObject: items)
+    count = 0
+  }
+
+  static func reset() {
+    lock.lock(); defer { lock.unlock() }
+    body = Data(); count = 0
+  }
+
+  static var requestCount: Int {
+    lock.lock(); defer { lock.unlock() }
+    return count
+  }
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    Self.lock.lock()
+    Self.count += 1
+    let payload = Self.body
+    Self.lock.unlock()
+
+    let response = HTTPURLResponse(
+      url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+      headerFields: ["Content-Type": "application/json", "Content-Length": "\(payload.count)"]
+    )!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: payload)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}

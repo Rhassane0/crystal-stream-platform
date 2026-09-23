@@ -11,6 +11,7 @@ struct SectionView: View {
 
   @State private var route: BrowseRoute?
   @State private var showsPackages = false
+  @State private var showsSearch = false
   @State private var query = ""
   @State private var didRestoreScroll = false
 
@@ -42,13 +43,10 @@ struct SectionView: View {
     ZStack(alignment: .top) {
       scrollBody
       NovaFloatingHeader {
-        Button {
-          showsPackages = true
-        } label: {
-          Image(systemName: "square.grid.2x2")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Nova.gold)
-        }
+        // Search, not packages. The package list has two entry points of its
+        // own inside the index card below, and the header is where people
+        // reach for search.
+        NovaHeaderButton(symbol: "magnifyingglass") { showsSearch = true }
       }
     }
   }
@@ -73,14 +71,22 @@ struct SectionView: View {
   private var scrollContent: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: NovaSpacing.x4) {
-        if !isSearching {
-          SectionHero(
-            kind: kind,
-            title: title,
-            itemCount: model.store.categories(kind: kind).count
-          )
-          LiveIndexCard(kind: kind, query: $query, onOpenPackages: { showsPackages = true })
-        }
+        SectionHero(
+          kind: kind,
+          title: title,
+          itemCount: model.store.categories(kind: kind).count
+        )
+        // Always mounted. This card holds the search field, and it used to sit
+        // inside `if !isSearching` — so the first character typed flipped that
+        // condition, SwiftUI tore the field out of the hierarchy mid-keystroke,
+        // and the keyboard went with it. Search simply could not be used. Only
+        // what is *below* the card swaps now.
+        LiveIndexCard(
+          kind: kind,
+          query: $query,
+          onOpenPackages: { showsPackages = true },
+          onOpenSearch: { showsSearch = true }
+        )
         if isSearching {
           searchResults
         } else {
@@ -91,9 +97,13 @@ struct SectionView: View {
       .padding(.bottom, NovaSpacing.x8 * 2)
     }
     .novaGround()
+    .scrollDismissesKeyboard(.interactively)
     .ignoresSafeArea(edges: .top)
     .novaSoftTopEdge()
     .toolbar(.hidden, for: .navigationBar)
+    .sheet(isPresented: $showsSearch) {
+      SearchView(scope: kind).environment(model)
+    }
     .sheet(isPresented: $showsPackages) {
       PackagePickerSheet(
         kind: kind,
@@ -108,6 +118,9 @@ struct SectionView: View {
     .navigationDestination(item: $route) { BrowseView(route: $0) }
     .task(id: selectedCategory) {
       model.store.loadFirstPageIfNeeded(kind: kind, categoryId: selectedCategory)
+      // Whatever the background warm-up is working on, this section is what
+      // the customer is looking at — fetch its packages first.
+      model.store.prioritizeWarmUp(kind: kind)
     }
     .task(id: query) {
       guard isSearching else { return }
@@ -196,9 +209,17 @@ struct SectionView: View {
     }
   }
 
+  /// The package chip bar.
+  ///
+  /// `LazyHStack`, not `HStack`, and the distinction is not cosmetic: this
+  /// provider exposes 574 live categories, and an eager stack built a chip for
+  /// every one of them — running `packageDisplayName` 574 times and allocating
+  /// 574 capsules — on entry *and* again on every re-render, of which there is
+  /// one per rail that finishes loading. That was most of the cost of opening
+  /// Live. Lazily, only the handful actually on screen are ever built.
   private var categoryChips: some View {
     ScrollView(.horizontal) {
-      HStack(spacing: NovaSpacing.x2) {
+      LazyHStack(spacing: NovaSpacing.x2) {
         chip(title: model.strings("الكل", "All"), categoryId: nil, count: nil)
         ForEach(model.store.categories(kind: kind)) { category in
           chip(
@@ -209,7 +230,12 @@ struct SectionView: View {
         }
       }
       .padding(.horizontal, NovaSpacing.gutter)
+      // A lazy stack in a horizontal scroll view has no intrinsic height until
+      // something is built; pin it to the chip height so the bar does not
+      // collapse before the first chips appear.
+      .frame(height: 34)
     }
+    .frame(height: 34)
     .scrollIndicators(.hidden)
   }
 
@@ -264,6 +290,16 @@ struct CatalogGrid: View {
   let onSelect: (CatalogItem) -> Void
   let onLoadMore: () -> Void
 
+  /// How far from the end the next page is requested, in cards. Three rows of
+  /// posters, so it fires roughly one screenful early.
+  private static let loadAheadCards = 9
+
+  /// The card whose appearance asks for the next page.
+  private var loadAheadKey: String? {
+    guard items.count > Self.loadAheadCards else { return items.last?.mergeKey }
+    return items[items.count - Self.loadAheadCards].mergeKey
+  }
+
   /// Computed once per render, not once per card — reading it inside
   /// `card(for:)` re-scanned every item for every item drawn.
   private var shape: CatalogPresentation.CardShape {
@@ -295,15 +331,18 @@ struct CatalogGrid: View {
       .padding(.top, NovaSpacing.x8)
     } else {
       let shape = self.shape
+      // Resolved once per render, not once per card.
+      let triggerKey = loadAheadKey
       LazyVGrid(columns: columns(for: shape), alignment: .leading, spacing: NovaSpacing.x4) {
         ForEach(items) { item in
           card(for: item, shape: shape)
             .onAppear {
-              // Infinite scroll: ask for the next page as the tail comes into
-              // view. The store debounces, so a fast flick is one request.
-              if item.mergeKey == items.last?.mergeKey, state.hasMore {
-                onLoadMore()
-              }
+              // Infinite scroll, triggered a screenful early rather than on the
+              // very last card. Waiting for the last one meant the customer
+              // always reached the bottom before the request did and watched a
+              // spinner; from here the next page is usually in by the time they
+              // get there. The store debounces, so a fast flick is one request.
+              if item.mergeKey == triggerKey, state.hasMore { onLoadMore() }
             }
         }
       }
@@ -371,6 +410,9 @@ struct PackagePickerSheet: View {
     var id: String { rawValue }
   }
 
+  /// Filters and sorts the provider's whole package list — 574 entries on a
+  /// real account. Resolved once per body and handed to both the header count
+  /// and the rows, rather than being read as a computed property from each.
   private var categories: [CatalogCategory] {
     let all = model.store.categories(kind: kind)
     let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -402,10 +444,11 @@ struct PackagePickerSheet: View {
   var body: some View {
     NavigationStack {
       ScrollViewReader { proxy in
+        let visible = categories
         ScrollView {
           LazyVStack(alignment: .leading, spacing: NovaSpacing.x4) {
-            controls
-            grid
+            controls(visible)
+            grid(visible)
           }
           .padding(.vertical, NovaSpacing.x4)
           .padding(.bottom, NovaSpacing.x8)
@@ -434,7 +477,7 @@ struct PackagePickerSheet: View {
     }
   }
 
-  private var controls: some View {
+  private func controls(_ visible: [CatalogCategory]) -> some View {
     VStack(spacing: NovaSpacing.x3) {
       HStack(spacing: NovaSpacing.x2) {
         Image(systemName: "magnifyingglass")
@@ -459,7 +502,7 @@ struct PackagePickerSheet: View {
       .pickerStyle(.segmented)
 
       HStack {
-        Text(model.strings("\(categories.count) حزمة", "\(categories.count) packages"))
+        Text(model.strings("\(visible.count) حزمة", "\(visible.count) packages"))
           .font(NovaFont.caption)
           .foregroundStyle(Nova.mist2)
         Spacer()
@@ -479,9 +522,9 @@ struct PackagePickerSheet: View {
 
   /// A list, not a tile grid: package names are long and their family line
   /// matters, and a full-width row gives both room to breathe.
-  private var grid: some View {
+  private func grid(_ visible: [CatalogCategory]) -> some View {
     LazyVStack(spacing: NovaSpacing.x2) {
-      ForEach(Array(categories.enumerated()), id: \.element.id) { index, category in
+      ForEach(Array(visible.enumerated()), id: \.element.id) { index, category in
         PackageRow(
           index: index + 1,
           category: category,
@@ -657,6 +700,9 @@ struct CategoryRail: View {
       // Lazy, and once: a rail wants page one, not another page each time it
       // scrolls back into view.
       model.store.loadFirstPageIfNeeded(kind: kind, categoryId: category.id)
+      // If the warm-up has this package queued behind three hundred others,
+      // move it to the front — it is on screen now.
+      model.store.prioritizeWarmUp(kind: kind, categoryId: category.id)
     }
     .onAppear { onVisible?() }
     .task(id: items.count) {

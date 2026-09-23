@@ -14,6 +14,30 @@ public actor PersonalIPTVClient {
 
   private var cachedM3uRequest: IptvPreviewRequest?
   private var cachedM3uCatalog: CatalogSnapshot?
+
+  /// Parsed Xtream listings, keyed by provider + kind + category.
+  ///
+  /// Xtream has no server-side pagination: `get_live_streams&category_id=X`
+  /// returns the whole category every time, and some panels answer one category
+  /// with 9,000+ objects and several megabytes. Paging used to re-issue that
+  /// request for every 300-item window, so scrolling a large package downloaded
+  /// and re-parsed the same payload once per page — which is what made a long
+  /// scroll feel like it stalled.
+  ///
+  /// Fetch once, map once, serve every later window from memory. Mapping the
+  /// whole array up front costs a few milliseconds and saves the download.
+  private var xtreamListings: [String: XtreamListing] = [:]
+  /// Least-recently-used first, so the memory bound evicts the coldest listing.
+  private var xtreamListingOrder: [String] = []
+  /// Coalesces concurrent requests for the same listing. An actor is
+  /// re-entrant, so twelve rails appearing at once would otherwise each start
+  /// their own copy of the same download.
+  private var xtreamListingTasks: [String: Task<[CatalogItem], Error>] = [:]
+
+  struct XtreamListing {
+    let items: [CatalogItem]
+    let storedAt: Date
+  }
   /// Starts wide and narrows if this panel turns out to count API calls as
   /// connections; see ProviderGate.
   private let gate = ProviderGate(limit: 4)
@@ -24,6 +48,18 @@ public actor PersonalIPTVClient {
   static let m3uInsertChunkSize = 500
   private static let maxPageSize = 500
   private static let maxJSONBytes = 128 * 1024 * 1024
+  /// How long a parsed listing stays usable. A catalogue changes on the order
+  /// of days; this only has to be short enough that a provider's own additions
+  /// show up within a session.
+  private static let listingTTL: TimeInterval = 600
+  /// Total items held across all cached listings.
+  ///
+  /// Lowered once the store gained a background warm-up: that walks every
+  /// category, so without a tighter bound this cache would sit permanently at
+  /// its ceiling holding a second copy of items the store already has in
+  /// `pages`. What it is actually for is deep paging inside a package the
+  /// customer is reading right now, and the LRU keeps exactly that.
+  private static let maxCachedListingItems = 25_000
   // M3U providers deliver one full export rather than Xtream's paged calls.
   // Keep the download bounded, but allow real provider playlists.
   private static let maxM3UBytes = 128 * 1024 * 1024
@@ -97,21 +133,19 @@ public actor PersonalIPTVClient {
       return page(from: catalog, kind: kind, categoryId: categoryId, offset: offset, limit: limit)
     }
 
-    let values = try await requestXtreamArray(request, action: Self.action(for: kind), categoryId: categoryId)
-    // Xtream has no consistent provider-side pagination — some panels send 9,000+
-    // objects for one category. Parse once, then build models only for the
-    // requested window instead of allocating every item and discarding most.
-    let pageStart = min(offset, values.count)
-    let pageEnd = min(pageStart + limit, values.count)
-    let window = values[pageStart..<pageEnd].compactMap { mapXtreamItem($0, kind: kind, request: request) }
+    // The listing is fetched and mapped once per category, then every window is
+    // served from memory. See `xtreamListings`.
+    let items = try await xtreamListing(request, kind: kind, categoryId: categoryId)
+    let pageStart = min(offset, items.count)
+    let pageEnd = min(pageStart + limit, items.count)
     return CatalogSnapshot(
       provider: "personal-xtream",
       fetchedAt: Self.timestamp(),
-      items: window,
+      items: Array(items[pageStart..<pageEnd]),
       offset: offset,
       limit: limit,
-      total: values.count,
-      hasMore: pageEnd < values.count
+      total: items.count,
+      hasMore: pageEnd < items.count
     )
   }
 
@@ -131,8 +165,9 @@ public actor PersonalIPTVClient {
     if request.type == "m3u" {
       source = try await loadM3uCatalog(request).items.filter { $0.kind == kind }
     } else {
-      source = try await requestXtreamArray(request, action: Self.action(for: kind), categoryId: nil)
-        .compactMap { mapXtreamItem($0, kind: kind, request: request) }
+      // Same cache as paging: searching a kind the customer has already been
+      // browsing costs nothing on the network.
+      source = try await xtreamListing(request, kind: kind, categoryId: nil)
     }
     let normalized = query.novaTrimmed().lowercased()
     let matches = source.filter { item in
@@ -311,6 +346,88 @@ public actor PersonalIPTVClient {
       )
     )
     return element
+  }
+
+  // MARK: - Xtream listing cache
+
+  /// The whole of one Xtream listing, mapped to models. Downloads once per
+  /// category and serves every later page from memory.
+  private func xtreamListing(
+    _ request: IptvPreviewRequest, kind: String, categoryId: String?
+  ) async throws -> [CatalogItem] {
+    let key = Self.listingKey(request, kind: kind, categoryId: categoryId)
+
+    if let cached = xtreamListings[key],
+       Date().timeIntervalSince(cached.storedAt) < Self.listingTTL {
+      touchListing(key)
+      return cached.items
+    }
+
+    // A listing already on its way is awaited rather than started again. The
+    // twelve rails a section opens with all want a different category, but a
+    // rail and the "See all" grid behind it want the same one.
+    if let existing = xtreamListingTasks[key] {
+      return try await existing.value
+    }
+
+    // Inherits this actor's isolation, so the raw `[Any]` never crosses an
+    // isolation boundary and nothing here needs to be Sendable.
+    let task = Task<[CatalogItem], Error> {
+      let values = try await self.requestXtreamArray(
+        request, action: Self.action(for: kind), categoryId: categoryId
+      )
+      return self.mapListing(values, kind: kind, request: request)
+    }
+    xtreamListingTasks[key] = task
+    defer { xtreamListingTasks[key] = nil }
+
+    let items = try await task.value
+    storeListing(items, forKey: key)
+    return items
+  }
+
+  private func mapListing(
+    _ values: [Any], kind: String, request: IptvPreviewRequest
+  ) -> [CatalogItem] {
+    values.compactMap { mapXtreamItem($0, kind: kind, request: request) }
+  }
+
+  /// Identifies a listing without carrying the password: the fingerprint is the
+  /// same non-reversible one the on-disk cache uses.
+  private static func listingKey(
+    _ request: IptvPreviewRequest, kind: String, categoryId: String?
+  ) -> String {
+    "\(CatalogCache.fingerprint(for: request))|\(kind)|\(categoryId ?? "all")"
+  }
+
+  private func touchListing(_ key: String) {
+    if let index = xtreamListingOrder.firstIndex(of: key) {
+      xtreamListingOrder.remove(at: index)
+    }
+    xtreamListingOrder.append(key)
+  }
+
+  private func storeListing(_ items: [CatalogItem], forKey key: String) {
+    xtreamListings[key] = XtreamListing(items: items, storedAt: Date())
+    touchListing(key)
+
+    // Evict coldest-first until the total is back under the ceiling. A provider
+    // with hundreds of large packages must not be able to grow this without
+    // bound just by being scrolled through.
+    var total = xtreamListings.values.reduce(0) { $0 + $1.items.count }
+    while total > Self.maxCachedListingItems, xtreamListingOrder.count > 1 {
+      let coldest = xtreamListingOrder.removeFirst()
+      total -= xtreamListings.removeValue(forKey: coldest)?.items.count ?? 0
+    }
+  }
+
+  /// Drops every cached listing. Called when the customer reconnects, so a
+  /// fresh sign-in never shows the previous provider's catalogue.
+  public func clearListingCache() {
+    xtreamListings.removeAll()
+    xtreamListingOrder.removeAll()
+    cachedM3uRequest = nil
+    cachedM3uCatalog = nil
   }
 
   private func mapXtreamItem(_ element: Any, kind: String, request: IptvPreviewRequest) -> CatalogItem? {

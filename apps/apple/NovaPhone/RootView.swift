@@ -30,6 +30,15 @@ struct RootView: View {
       }
     }
     .novaGround()
+    // Tap anywhere to put the keyboard away.
+    //
+    // `simultaneousGesture` rather than `onTapGesture`: a plain tap gesture on
+    // the root swallows taps meant for the buttons and cards underneath it.
+    // This one runs alongside them, so a tap both dismisses the keyboard and
+    // still reaches whatever was tapped.
+    .simultaneousGesture(
+      TapGesture().onEnded { NovaKeyboard.dismiss() }
+    )
     // Arabic is the default, so the app is right-to-left out of the box. This
     // lives on a View, not on the Scene: a Scene body does not re-evaluate when
     // an @Observable changes, which left the first switch to English laid out
@@ -45,6 +54,18 @@ struct RootView: View {
     }
     .onChange(of: model.playback.request?.url) { _, newValue in
       showsPlayer = newValue != nil
+    }
+    // Signing in always lands on Home.
+    //
+    // `selectedTab` lives on the model so that changing the language does not
+    // drop the reader back to Home (the root is re-keyed on language, which
+    // throws away `@State`). The side effect was that signing out from
+    // Settings — the only place with a sign-out button — left Settings
+    // selected, so the next sign-in opened on Settings instead of the library.
+    // Reset on the way out rather than on the way in, so a session restore at
+    // launch still leaves the tab alone.
+    .onChange(of: model.store.connection) { _, newValue in
+      if newValue == .signedOut { model.selectedTab = .home }
     }
     .onAppear {
       #if DEBUG
@@ -158,7 +179,8 @@ struct SplashView: View {
   var body: some View {
     VStack(spacing: NovaSpacing.x5) {
       Spacer()
-      NovaWordmark(size: 44)
+      NovaBrandMark(side: 84)
+      NovaWordmark(size: 26, showsMark: false)
       ProgressView()
         .tint(Nova.gold)
       Text(model.strings.restoring)
@@ -170,18 +192,50 @@ struct SplashView: View {
   }
 }
 
-/// The brand mark: gold "+" and a paper wordmark, one type family.
-struct NovaWordmark: View {
-  var size: CGFloat = 28
+/// The app logo: the same `brand-logo.png` the Android and web clients ship,
+/// in the rounded gold-edged tile they draw it in (`.brand-mark` in
+/// `crystal_stream_mobile.css`).
+///
+/// The artwork is opaque — a gold N on the navy ground, no alpha — so the
+/// rounded corners have to come from a clip here rather than from the file.
+struct NovaBrandMark: View {
+  var side: CGFloat = 32
 
   var body: some View {
-    HStack(spacing: 2) {
-      Text("+")
-        .foregroundStyle(Nova.gold)
-      Text("Nova")
-        .foregroundStyle(Nova.paper)
+    Image("brand-logo")
+      .resizable()
+      .scaledToFill()
+      .frame(width: side, height: side)
+      .clipShape(RoundedRectangle(cornerRadius: side * 0.3, style: .continuous))
+      .overlay(
+        RoundedRectangle(cornerRadius: side * 0.3, style: .continuous)
+          .strokeBorder(Nova.goldLine, lineWidth: 1)
+      )
+  }
+}
+
+/// The brand lockup: the logo tile, then gold "+" and a paper wordmark in one
+/// type family. `size` is the type size; the mark is scaled from it so every
+/// caller keeps the proportion the web header uses.
+struct NovaWordmark: View {
+  var size: CGFloat = 28
+  /// Off where the logo would be redundant — a screen that already shows the
+  /// mark somewhere larger.
+  var showsMark = true
+
+  var body: some View {
+    HStack(spacing: showsMark ? size * 0.38 : 2) {
+      if showsMark {
+        NovaBrandMark(side: size * 1.55)
+      }
+      HStack(spacing: 2) {
+        Text("+")
+          .foregroundStyle(Nova.gold)
+        Text("Nova")
+          .foregroundStyle(Nova.paper)
+      }
+      .font(NovaFont.cairo(.black, size: size, relativeTo: .largeTitle))
     }
-    .font(NovaFont.cairo(.black, size: size, relativeTo: .largeTitle))
     // The wordmark is a logo, not text: it keeps its direction in both languages.
     .environment(\.layoutDirection, .leftToRight)
   }
@@ -224,5 +278,18 @@ struct NowPlayingAccessory: View {
       }
       .buttonStyle(.plain)
     }
+  }
+}
+
+/// Putting the keyboard away.
+///
+/// SwiftUI has no first-class "resign first responder", so this goes through
+/// UIKit's responder chain — sending the action to `nil` delivers it to
+/// whichever view currently holds focus, without needing a reference to it.
+enum NovaKeyboard {
+  static func dismiss() {
+    UIApplication.shared.sendAction(
+      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+    )
   }
 }

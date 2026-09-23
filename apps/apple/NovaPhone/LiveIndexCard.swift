@@ -16,17 +16,17 @@ struct LiveIndexCard: View {
   let kind: String
   @Binding var query: String
   let onOpenPackages: () -> Void
+  /// Opens the full search sheet — the cross-section search, as opposed to the
+  /// field here which filters this section.
+  var onOpenSearch: (() -> Void)?
 
   private var packageCount: Int { model.store.categories(kind: kind).count }
-  private var loadedCount: Int { model.store.allItems.filter { $0.kind == kind }.count }
-  /// "Ready" means openable, not necessarily directly playable. A series
-  /// deliberately carries no `streamUrl` — its episodes do — so counting only
-  /// items with a stream reported every series section as 0 ready.
-  private var readyCount: Int {
-    model.store.allItems.filter {
-      $0.kind == kind && ($0.streamUrl != nil || $0.kind == "series")
-    }.count
-  }
+  /// Both come from the store, which counts them off `pages` and memoises the
+  /// result. They used to filter `allItems` here — twice, on every render of
+  /// this card, and `allItems` is now deliberately capped for Home's rails, so
+  /// reading it would have under-reported a real library badly.
+  private var loadedCount: Int { model.store.loadedCount(kind: kind) }
+  private var readyCount: Int { model.store.readyCount(kind: kind) }
 
   private var sectionLabel: String {
     switch kind {
@@ -69,7 +69,7 @@ struct LiveIndexCard: View {
       }
       Spacer(minLength: NovaSpacing.x3)
       Button(action: onOpenPackages) {
-        Image(systemName: "list.bullet")
+        Image(systemName: "square.grid.2x2")
           .font(.system(size: 15, weight: .semibold))
           .foregroundStyle(Nova.paper)
           .frame(width: 40, height: 40)
@@ -127,6 +127,15 @@ struct LiveIndexCard: View {
         } label: {
           Image(systemName: "xmark.circle.fill")
             .foregroundStyle(Nova.mist2)
+        }
+        .buttonStyle(.plain)
+      } else if let onOpenSearch {
+        // This field searches the section you are in. The button opens search
+        // across everything.
+        Button(action: onOpenSearch) {
+          Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Nova.gold)
         }
         .buttonStyle(.plain)
       }

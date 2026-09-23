@@ -26,37 +26,33 @@ struct ConnectView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: NovaSpacing.x6) {
-        header
-        methodPicker
-        fields
-        actions
-        if let message = errorMessage ?? connectionFailure ?? model.store.statusMessage {
-          Text(message)
-            .font(NovaFont.caption)
-            .foregroundStyle(Nova.alert)
-            .multilineTextAlignment(.center)
+      VStack(spacing: 0) {
+        ConnectHero()
+        VStack(spacing: NovaSpacing.x6) {
+          Text(model.strings.connectTitle)
+            .font(NovaFont.title)
+            .foregroundStyle(Nova.paper)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          methodPicker
+          fields
+          actions
+          if let message = errorMessage ?? connectionFailure ?? model.store.statusMessage {
+            Text(message)
+              .font(NovaFont.caption)
+              .foregroundStyle(Nova.alert)
+              .multilineTextAlignment(.center)
+          }
         }
+        .padding(.horizontal, NovaSpacing.gutter)
+        .padding(.top, NovaSpacing.x5)
+        .padding(.bottom, NovaSpacing.x8)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
       }
-      .padding(.horizontal, NovaSpacing.gutter)
-      .padding(.vertical, NovaSpacing.x8)
-      .frame(maxWidth: 520)
-      .frame(maxWidth: .infinity)
     }
     .scrollDismissesKeyboard(.interactively)
-  }
-
-  private var header: some View {
-    VStack(spacing: NovaSpacing.x3) {
-      NovaWordmark(size: 40)
-      Text(model.strings.connectTitle)
-        .font(NovaFont.title)
-        .foregroundStyle(Nova.paper)
-      Text(model.strings.connectSubtitle)
-        .font(NovaFont.body)
-        .foregroundStyle(Nova.mist)
-        .multilineTextAlignment(.center)
-    }
+    // The scene runs to the very top of the screen, as the section heroes do.
+    .ignoresSafeArea(edges: .top)
   }
 
   private var methodPicker: some View {
@@ -158,6 +154,167 @@ struct ConnectView: View {
     } catch {
       errorMessage = error.localizedDescription
     }
+  }
+}
+
+/// The sign-in backdrop.
+///
+/// The artwork is a quarter disc struck from the top-right corner rather than
+/// a rectangular banner: the image fills the corner, sweeps down across the
+/// screen on a single arc, and dissolves into the page ground along that edge
+/// so there is no cut anywhere. A gold rim rides the arc and picks up the gold
+/// bloom `novaGround()` already puts in that corner.
+private struct ConnectHero: View {
+  @Environment(NovaAppModel.self) private var model
+
+  /// How far the arc reaches from the corner, as a multiple of the width and
+  /// of the height.
+  ///
+  /// Horizontal is deliberately under 1: at 1.0 the disc spans the whole width
+  /// and reads as a banner with a curved bottom. Short of the left edge it
+  /// reads as what it is — struck out of the top-right corner.
+  ///
+  /// Vertical is its own number so the artwork can be given more height
+  /// without dragging the arc across the screen with it. That makes the shape
+  /// a quarter *ellipse*, which is the only way to have both.
+  private static let reach: CGFloat = 0.9
+  private static let verticalReach: CGFloat = 0.94
+
+  var body: some View {
+    ZStack(alignment: .bottomLeading) {
+      artwork
+      brand
+    }
+    .frame(maxWidth: .infinity)
+    .frame(height: 470)
+  }
+
+  private var artwork: some View {
+    // The fade has to end exactly where the arc does, so both radii come from
+    // the measured width rather than a guess.
+    GeometryReader { proxy in
+      let radius = max(proxy.size.width * Self.reach, proxy.size.height * Self.verticalReach)
+
+      ZStack {
+        Color.clear
+          .overlay {
+            Image("hero-movies")
+              .resizable()
+              .scaledToFill()
+              // Scenery, not the subject — the form stays the brightest thing
+              // on screen.
+              .opacity(0.7)
+          }
+          .clipShape(CornerArc(reach: Self.reach, verticalReach: Self.verticalReach))
+          // Dissolve along the arc instead of ending on it. The page ground
+          // underneath is not flat — it carries the gold and horizon glows and
+          // the grid — so fading the image to nothing lets that come through
+          // and the two become one surface.
+          .mask(
+            RadialGradient(
+              stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 0.58),
+                .init(color: .black.opacity(0.3), location: 0.85),
+                .init(color: .clear, location: 1),
+              ],
+              center: .init(x: 1, y: 0),
+              startRadius: 0,
+              endRadius: radius
+            )
+          )
+
+        // The rim. Faint, and brightest where the arc leaves the top edge.
+        CornerArc(reach: Self.reach, verticalReach: Self.verticalReach)
+          .strokeBorder(
+            LinearGradient(
+              colors: [Nova.gold.opacity(0.5), Nova.gold.opacity(0.10), .clear],
+              startPoint: .topTrailing,
+              endPoint: .bottomLeading
+            ),
+            lineWidth: 1
+          )
+
+        // A bloom sitting just inside the corner, so the arc looks lit rather
+        // than cut out.
+        RadialGradient(
+          colors: [Nova.gold.opacity(0.16), .clear],
+          center: .init(x: 1, y: 0),
+          startRadius: 0,
+          endRadius: radius * 0.9
+        )
+        .blendMode(.plusLighter)
+        .allowsHitTesting(false)
+
+        // Enough shade under the status bar for the clock to stay readable
+        // against a bright frame, and none lower down.
+        LinearGradient(
+          colors: [Nova.ink.opacity(0.45), .clear],
+          startPoint: .top,
+          endPoint: .center
+        )
+        .allowsHitTesting(false)
+      }
+    }
+    // The corner is a physical one. Unit points and this arc are laid out in
+    // the view's own space, which mirrors under Arabic — pinning the decoration
+    // to LTR keeps it in the top-right in both languages, as asked.
+    .environment(\.layoutDirection, .leftToRight)
+  }
+
+  private var brand: some View {
+    HStack(spacing: NovaSpacing.x3) {
+      NovaBrandMark(side: 52)
+      VStack(alignment: .leading, spacing: 2) {
+        NovaWordmark(size: 22, showsMark: false)
+        Text(model.strings.connectSubtitle)
+          .font(NovaFont.caption)
+          .foregroundStyle(Nova.mist)
+          .lineLimit(2)
+      }
+    }
+    .padding(.horizontal, NovaSpacing.gutter)
+    .padding(.bottom, NovaSpacing.x5)
+  }
+}
+
+/// A quarter ellipse anchored on the top-right corner.
+///
+/// Built as a unit quarter circle and then scaled, which is how the horizontal
+/// and vertical reach can differ without the curve losing its shape.
+///
+/// `InsettableShape` so it can be stroked from the inside — a plain `stroke`
+/// would sit half outside the clip and show as a hairline along the screen
+/// edge.
+private struct CornerArc: InsettableShape {
+  var reach: CGFloat
+  var verticalReach: CGFloat
+  var inset: CGFloat = 0
+
+  func path(in rect: CGRect) -> Path {
+    let radiusX = max(rect.width * reach - inset, 0)
+    let radiusY = max(rect.height * verticalReach - inset, 0)
+
+    var unit = Path()
+    unit.move(to: .zero)
+    // In view coordinates y grows downward: 90° is straight down from the
+    // corner, 180° is straight back along the top edge.
+    unit.addArc(
+      center: .zero,
+      radius: 1,
+      startAngle: .degrees(90),
+      endAngle: .degrees(180),
+      clockwise: false
+    )
+    unit.closeSubpath()
+
+    return unit
+      .applying(CGAffineTransform(scaleX: radiusX, y: radiusY))
+      .applying(CGAffineTransform(translationX: rect.maxX, y: rect.minY))
+  }
+
+  func inset(by amount: CGFloat) -> CornerArc {
+    CornerArc(reach: reach, verticalReach: verticalReach, inset: inset + amount)
   }
 }
 

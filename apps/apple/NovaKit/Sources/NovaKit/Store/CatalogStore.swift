@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 
 /// Replaces `Bridge.state` from the web app. Views observe this and nothing
@@ -57,6 +58,7 @@ public final class CatalogStore {
   private var cachedAllItems: (version: Int, items: [CatalogItem])?
   private var cachedRails: (version: Int, favorites: Int, historyCount: Int, rails: [HomeRail])?
   private var cachedHeroPool: (version: Int, limit: Int, items: [CatalogItem])?
+  private var cachedCounts: (version: Int, byKind: [String: (loaded: Int, ready: Int)])?
   /// `"kind:categoryId"` → raw provider category name, so keyword matching does
   /// not linearly scan hundreds of categories per item.
   private var categoryNameIndex: [String: String] = [:]
@@ -64,10 +66,71 @@ public final class CatalogStore {
   private var deferredPageKeys: Set<PageKey> = []
   private static let pageDebounce = Duration.milliseconds(120)
 
-  /// How many categories per kind are primed on connect. Kept small: each is a
-  /// separate provider round trip, and a panel that allows one connection at a
-  /// time serialises them.
-  private static let primedCategoriesPerKind = 2
+  /// How many categories per kind are loaded before the customer can see
+  /// anything. Kept small — these are in the way of first paint.
+  private static let primedCategoriesPerKind = 4
+
+  // MARK: - Background warm-up
+  //
+  // After Home is on screen the store keeps walking the rest of the provider's
+  // categories in the background, so a rail is never an empty skeleton under
+  // the customer's thumb.
+  //
+  // **It warms the disk cache, never this object's state.** The first version
+  // published every warmed category into `pages`, which was a mistake with a
+  // very sharp edge: `allItems` rebuilds a merged array and a Set of every item
+  // in every page, and `homeRails()` then makes six passes over that,
+  // lowercasing each title and category name. Feeding it 40,000 items and
+  // invalidating four times a second meant a few hundred milliseconds of
+  // main-thread work per second, for ever. The app froze and the battery paid
+  // for it.
+  //
+  // So the warm-up's only output is files on disk. A rail that appears reads
+  // its one page back in a millisecond or two (`hydrateFromDisk`) and nothing
+  // else grows. The customer still never waits on the provider; the store
+  // stays small.
+  //
+  // The rest of the discipline:
+  //
+  //  * **Two at a time.** The gate allows four and narrows itself to one if the
+  //    panel counts API calls as connections. Two leaves slots for the customer.
+  //  * **It yields.** Any load the customer triggered pauses it; playback stops
+  //    it dead — a panel that allows one connection answers the player with 403
+  //    otherwise.
+  //  * **Low Data Mode stops it.**
+  private var warmTask: Task<Void, Never>?
+  /// Categories still to fetch, nearest-need first.
+  private var warmQueue: [PageKey] = []
+  /// How many customer-driven page loads are actually in flight.
+  ///
+  /// `pendingPageTasks` cannot answer this: entries are only removed on cancel
+  /// or reset, never on completion, so it is non-empty forever after the first
+  /// load. The warm-up needs a truthful answer to know when to get out of the
+  /// way.
+  private var activeUserLoads = 0
+  /// Breathing room between provider batches, so the warm-up never saturates
+  /// the provider or the radio.
+  ///
+  /// Measured on a real account the crawl costs 8-35% CPU while it runs,
+  /// almost all of it parsing provider JSON. 250 ms between batches trades a
+  /// five-minute warm-up for an eight-minute one and takes roughly a third off
+  /// that, which is the better deal for a phone in someone's pocket. It is
+  /// one-time: `hasFreshPage` keeps a warmed catalogue good for a day, so later
+  /// launches do 855 file stats and nothing else.
+  private static let warmStep = Duration.milliseconds(250)
+  /// Categories fetched at once by the warm-up.
+  private static let warmConcurrency = 2
+  /// The section the customer opened most recently, honoured when the queue is
+  /// built as well as while it is being worked through.
+  private var preferredWarmKind: String?
+
+  /// Low Data Mode, essentially. Warming the whole catalogue is tens of
+  /// megabytes of background traffic the customer did not ask for, which is
+  /// precisely what that switch is for — so it stops while the path is
+  /// constrained and picks up again when it is not. Cellular on its own is
+  /// fine; this is not an expensive-path check.
+  private let pathMonitor = NWPathMonitor()
+  private var isNetworkConstrained = false
 
   public init(
     configuration: NovaConfiguration,
@@ -89,7 +152,15 @@ public final class CatalogStore {
       publishableKey: configuration.supabasePublishableKey,
       allowLocalHttp: configuration.allowLocalHttp
     )
+
+    pathMonitor.pathUpdateHandler = { [weak self] path in
+      let constrained = path.isConstrained
+      Task { @MainActor [weak self] in self?.isNetworkConstrained = constrained }
+    }
+    pathMonitor.start(queue: DispatchQueue(label: "nova.path", qos: .utility))
   }
+
+  deinit { pathMonitor.cancel() }
 
   // MARK: - Types
 
@@ -323,16 +394,25 @@ public final class CatalogStore {
     guard let cached = await cache.loadCatalog(fingerprint: key) else { return false }
 
     apply(cached)
+
+    // One write per property, not one per page. These are observed, so
+    // assigning 140 times at launch is 140 invalidations of every view that
+    // reads them before the first frame is even drawn.
+    var restored: [PageKey: PageState] = [:]
+    var restoredItems: [String: CatalogItem] = [:]
     for page in await cache.loadAllPages(fingerprint: key) {
-      let pageKey = PageKey(kind: page.kind, categoryId: page.categoryId)
-      var state = pages[pageKey] ?? PageState()
-      state.items = page.items
-      state.offset = page.items.count
-      state.total = page.total
-      state.state = .loaded
-      state.hasMore = page.total > page.items.count
-      pages[pageKey] = state
-      for item in page.items { itemsByKey[item.mergeKey] = item }
+      restored[PageKey(kind: page.kind, categoryId: page.categoryId)] = PageState(
+        items: page.items,
+        offset: page.items.count,
+        total: page.total,
+        hasMore: page.total > page.items.count,
+        state: .loaded
+      )
+      for item in page.items { restoredItems[item.mergeKey] = item }
+    }
+    if !restored.isEmpty {
+      pages.merge(restored) { existing, _ in existing }
+      itemsByKey.merge(restoredItems) { _, restored in restored }
     }
     invalidateDerived()
     return !(catalog?.categories.isEmpty ?? true)
@@ -397,6 +477,136 @@ public final class CatalogStore {
         await performPageLoad(key)
       }
     }
+
+    // Home is up; go and fetch everything else.
+    startWarmUp()
+  }
+
+  // MARK: - Background warm-up
+
+  /// Queues every category the provider has and starts working through them.
+  public func startWarmUp() {
+    guard case .personal = source, let catalog, !isPrefetchSuspended else { return }
+    guard warmTask == nil else { return }
+
+    // Live first: it is the section with the most packages by a wide margin,
+    // so it is the one where an empty rail is most likely to be met.
+    var queue: [PageKey] = []
+    for kind in ["live", "vod", "series"] {
+      for category in catalog.categories where category.kind == kind && (category.itemCount ?? 1) > 0 {
+        queue.append(PageKey(kind: kind, categoryId: category.id))
+      }
+    }
+    warmQueue = queue
+    if let preferredWarmKind {
+      let (mine, rest) = warmQueue.reduce(into: ([PageKey](), [PageKey]())) { result, key in
+        if key.kind == preferredWarmKind { result.0.append(key) } else { result.1.append(key) }
+      }
+      warmQueue = mine + rest
+    }
+    guard !warmQueue.isEmpty else { return }
+
+    warmTask = Task { [weak self] in await self?.runWarmUp() }
+  }
+
+  /// Moves a kind to the front of the queue — called when a section is opened,
+  /// so the customer's current screen fills before anything else.
+  public func prioritizeWarmUp(kind: String) {
+    // Remembered even when the queue does not exist yet: opening Movies in the
+    // first second, before the warm-up has been built, should still put Movies
+    // first when it is.
+    preferredWarmKind = kind
+    guard !warmQueue.isEmpty else { return }
+    let (mine, rest) = warmQueue.reduce(into: ([PageKey](), [PageKey]())) { result, key in
+      if key.kind == kind { result.0.append(key) } else { result.1.append(key) }
+    }
+    warmQueue = mine + rest
+  }
+
+  /// Moves one category to the very front — called when a rail scrolls into
+  /// view, so what is on screen is fetched next rather than in queue order.
+  public func prioritizeWarmUp(kind: String, categoryId: String?) {
+    let key = PageKey(kind: kind, categoryId: categoryId)
+    guard let index = warmQueue.firstIndex(of: key) else { return }
+    warmQueue.remove(at: index)
+    warmQueue.insert(key, at: 0)
+  }
+
+  private func runWarmUp() async {
+    defer { warmTask = nil }
+
+    while !warmQueue.isEmpty {
+      if Task.isCancelled || isPrefetchSuspended { return }
+
+      if isNetworkConstrained {
+        // Wait it out rather than giving up: Low Data Mode is often toggled
+        // for one app, or the customer walks back onto Wi-Fi.
+        try? await Task.sleep(for: .seconds(30))
+        continue
+      }
+
+      // A customer-driven load is in flight. The provider allows very few
+      // connections; give them all of them.
+      if activeUserLoads > 0 {
+        try? await Task.sleep(for: .milliseconds(250))
+        continue
+      }
+
+      var batch: [PageKey] = []
+      while batch.count < Self.warmConcurrency, !warmQueue.isEmpty {
+        let key = warmQueue.removeFirst()
+        // Already on disk and recent enough — nothing to do. This is a file
+        // stat, not a decode, which is what makes a warmed relaunch cost
+        // nothing at all.
+        if let cacheKey, await cache.hasFreshPage(
+          fingerprint: cacheKey, kind: key.kind, categoryId: key.categoryId
+        ) { continue }
+        batch.append(key)
+      }
+      guard !batch.isEmpty else {
+        // Keep the main actor free while walking a queue that is all hits.
+        await Task.yield()
+        continue
+      }
+
+      await warmLoad(batch)
+      try? await Task.sleep(for: Self.warmStep)
+    }
+  }
+
+  /// Fetches a batch of categories and writes them to the on-disk cache.
+  ///
+  /// Deliberately does not touch `pages`, `itemsByKey` or anything else this
+  /// object publishes — see the note above `warmTask`.
+  private func warmLoad(_ batch: [PageKey]) async {
+    guard case .personal(let request) = source, let cacheKey else { return }
+
+    // The children are non-isolated and hand back only `Sendable` values, so
+    // nothing crosses an actor boundary that should not.
+    let client = personalClient
+    let fetched = await withTaskGroup(
+      of: (PageKey, CatalogSnapshot?).self,
+      returning: [(PageKey, CatalogSnapshot?)].self
+    ) { group in
+      for key in batch {
+        group.addTask {
+          (key, try? await client.loadCatalogPage(
+            request, kind: key.kind, categoryId: key.categoryId, offset: 0, limit: 300
+          ))
+        }
+      }
+      var results: [(PageKey, CatalogSnapshot?)] = []
+      for await result in group { results.append(result) }
+      return results
+    }
+
+    for (key, snapshot) in fetched {
+      guard let snapshot, !snapshot.items.isEmpty else { continue }
+      await cache.save(
+        page: snapshot.items, total: snapshot.total,
+        fingerprint: cacheKey, kind: key.kind, categoryId: key.categoryId
+      )
+    }
   }
 
   /// Playback takes the provider connection.
@@ -413,6 +623,11 @@ public final class CatalogStore {
     if suspended {
       primeTask?.cancel()
       primeTask = nil
+      // The warm-up is the biggest consumer of the provider connection, and a
+      // panel that allows one connection answers the player with 403 while it
+      // runs.
+      warmTask?.cancel()
+      warmTask = nil
       for (key, task) in pendingPageTasks {
         task.cancel()
         // Remember what was in flight so the UI is not left with an empty rail.
@@ -455,8 +670,40 @@ public final class CatalogStore {
     pendingPageTasks[key] = Task { [weak self] in
       try? await Task.sleep(for: CatalogStore.pageDebounce)
       guard !Task.isCancelled else { return }
-      await self?.performPageLoad(key)
+      guard let self else { return }
+
+      // A page this provider was warmed with in an earlier session is already
+      // on disk. Paint it and skip the round trip — the warm-up refreshes it
+      // behind the customer in its own time.
+      if await self.hydrateFromDisk(key) { return }
+
+      await self.beginUserLoad()
+      await self.performPageLoad(key)
+      await self.endUserLoad()
     }
+  }
+
+  private func beginUserLoad() { activeUserLoads += 1 }
+  private func endUserLoad() { activeUserLoads = max(0, activeUserLoads - 1) }
+
+  /// Opens one category from the on-disk cache. Returns false when there is
+  /// nothing cached for it, in which case the caller goes to the provider.
+  private func hydrateFromDisk(_ key: PageKey) async -> Bool {
+    guard let cacheKey, pages[key]?.items.isEmpty ?? true else { return false }
+    guard let cached = await cache.loadPage(
+      fingerprint: cacheKey, kind: key.kind, categoryId: key.categoryId
+    ), !cached.items.isEmpty else { return false }
+
+    pages[key] = PageState(
+      items: cached.items,
+      offset: cached.items.count,
+      total: cached.total,
+      hasMore: cached.total > cached.items.count,
+      state: .loaded
+    )
+    for item in cached.items { itemsByKey[item.mergeKey] = item }
+    invalidateDerived()
+    return true
   }
 
   private func performPageLoad(_ key: PageKey) async {
@@ -574,6 +821,68 @@ public final class CatalogStore {
     }
   }
 
+  /// Search across live, movies and series at once — what Home needs, where
+  /// there is no single kind in context.
+  ///
+  /// The three run concurrently and the merge is stable (live, then movies,
+  /// then series) so results do not reshuffle between identical searches.
+  public func searchAllKinds(query: String) async {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+      searchResults = []
+      searchState = .idle
+      return
+    }
+    searchState = .loading
+
+    let kinds = ["live", "vod", "series"]
+    let found: [(String, [CatalogItem])]
+    switch source {
+    case .personal(let request):
+      let client = personalClient
+      found = await withTaskGroup(
+        of: (String, [CatalogItem]).self, returning: [(String, [CatalogItem])].self
+      ) { group in
+        for kind in kinds {
+          group.addTask {
+            let snapshot = try? await client.searchCatalog(
+              request, kind: kind, query: trimmed, offset: 0, limit: 60
+            )
+            return (kind, snapshot?.items ?? [])
+          }
+        }
+        var results: [(String, [CatalogItem])] = []
+        for await result in group { results.append(result) }
+        return results
+      }
+    case .managed(let token):
+      guard let backend else { return }
+      var results: [(String, [CatalogItem])] = []
+      for kind in kinds {
+        let snapshot = try? await backend.catalog(
+          playerSessionToken: token, kind: kind, offset: 0, limit: 60, search: trimmed
+        )
+        results.append((kind, snapshot?.items ?? []))
+      }
+      found = results
+    case .none:
+      return
+    }
+
+    let byKind = Dictionary(uniqueKeysWithValues: found)
+    var merged: [CatalogItem] = []
+    var seen = Set<String>()
+    for kind in kinds {
+      for item in byKind[kind] ?? [] where !seen.contains(item.mergeKey) {
+        seen.insert(item.mergeKey)
+        merged.append(item)
+      }
+    }
+    for item in merged { itemsByKey[item.mergeKey] = item }
+    searchResults = merged
+    searchState = .loaded
+  }
+
   // MARK: - Series (bridge: openSeries)
 
   public func openSeries(id: String) async {
@@ -633,12 +942,19 @@ public final class CatalogStore {
   public func signOut() {
     primeTask?.cancel()
     primeTask = nil
+    warmTask?.cancel()
+    warmTask = nil
+    warmQueue = []
+    preferredWarmKind = nil
     for task in pendingPageTasks.values { task.cancel() }
     pendingPageTasks = [:]
     // The cache holds a customer's library; it must not survive them leaving.
+    // That covers both halves: the page files on disk and the parsed provider
+    // listings the client keeps in memory.
     let key = cacheKey
-    Task { [cache] in
+    Task { [cache, personalClient] in
       if let key { await cache.clear(fingerprint: key) } else { await cache.clear() }
+      await personalClient.clearListingCache()
     }
     cacheKey = nil
     session.signOut()
@@ -651,6 +967,7 @@ public final class CatalogStore {
     cachedAllItems = nil
     cachedRails = nil
     cachedHeroPool = nil
+    cachedCounts = nil
     invalidateDerived()
     searchResults = []
     currentSeries = nil
@@ -670,20 +987,87 @@ public final class CatalogStore {
 
   // MARK: - Home rails (render.js `renderHome`)
 
+  /// Ceiling on how many items per kind feed the derived Home state.
+  ///
+  /// This is the only consumer of `allItems`, and what it does with them is
+  /// `prefix(12)`. Without a bound, browsing enough packages grows this to tens
+  /// of thousands of items — and `homeRails()` makes six passes over it,
+  /// lowercasing every title and category name, every time the catalogue
+  /// changes. A few thousand per kind is far more than the rails can show and
+  /// keeps that work flat no matter how long the session runs.
+  private static let derivedItemsPerKind = 1_500
+
+  /// Everything Home derives its rails from. Bounded, and stable: `pages` is a
+  /// dictionary, so the keys are walked in sorted order rather than whatever
+  /// order the hash gives, or which items survive the cap would change between
+  /// launches.
   public var allItems: [CatalogItem] {
     if let cachedAllItems, cachedAllItems.version == contentVersion {
       return cachedAllItems.items
     }
     var merged = catalog?.items ?? []
     var seen = Set(merged.map(\.mergeKey))
-    for state in pages.values {
-      for item in state.items where !seen.contains(item.mergeKey) {
+    var perKind: [String: Int] = merged.reduce(into: [:]) { $0[$1.kind, default: 0] += 1 }
+
+    let orderedKeys = pages.keys.sorted {
+      ($0.kind, $0.categoryId ?? "") < ($1.kind, $1.categoryId ?? "")
+    }
+    for key in orderedKeys {
+      guard let state = pages[key] else { continue }
+      for item in state.items {
+        guard perKind[item.kind, default: 0] < Self.derivedItemsPerKind else { break }
+        guard !seen.contains(item.mergeKey) else { continue }
         seen.insert(item.mergeKey)
+        perKind[item.kind, default: 0] += 1
         merged.append(item)
       }
     }
     cachedAllItems = (contentVersion, merged)
     return merged
+  }
+
+  /// How many items of a kind are loaded, and how many of those are openable.
+  ///
+  /// Counted straight off `pages` rather than derived from `allItems`, which is
+  /// capped for Home's benefit and would under-report a real library by an
+  /// order of magnitude. Memoised on the same version counter as everything
+  /// else, so the index card can read it from a view body.
+  public func loadedCount(kind: String) -> Int {
+    counts(kind: kind).loaded
+  }
+
+  public func readyCount(kind: String) -> Int {
+    counts(kind: kind).ready
+  }
+
+  private func counts(kind: String) -> (loaded: Int, ready: Int) {
+    if let cachedCounts, cachedCounts.version == contentVersion,
+       let hit = cachedCounts.byKind[kind] {
+      return hit
+    }
+
+    var seen = Set<String>()
+    var loaded = 0
+    var ready = 0
+    for item in catalog?.items ?? [] where item.kind == kind {
+      guard seen.insert(item.mergeKey).inserted else { continue }
+      loaded += 1
+      // "Ready" means openable, not necessarily directly playable: a series
+      // carries no `streamUrl` of its own, its episodes do.
+      if item.streamUrl != nil || kind == "series" { ready += 1 }
+    }
+    for (key, state) in pages where key.kind == kind {
+      for item in state.items {
+        guard seen.insert(item.mergeKey).inserted else { continue }
+        loaded += 1
+        if item.streamUrl != nil || kind == "series" { ready += 1 }
+      }
+    }
+
+    var byKind = cachedCounts?.version == contentVersion ? (cachedCounts?.byKind ?? [:]) : [:]
+    byKind[kind] = (loaded, ready)
+    cachedCounts = (contentVersion, byKind)
+    return (loaded, ready)
   }
 
   /// Raw (un-prettified) category name, used only for keyword matching.
