@@ -1,6 +1,6 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-19
+Last reviewed: 2026-09-25
 
 Branch: `main` (this checkpoint's phone/TV redesign work lives on
 `new-android-design`, pushed, not merged into `main`)
@@ -34,6 +34,267 @@ nothing pushed or deployed. See `apps/apple/README.md` for the full picture.
 **Changed behavior.** New directory only. No Android, API, web or Supabase file
 was touched; there is no migration and no deployment. Rollback is deleting
 `apps/apple/`.
+
+**Fourteenth pass — the black-screen channels, measured (2026-09-25).**
+
+- **"A lot of 4K items play black" is not about 4K. It is HEVC on AVPlayer.**
+  Built four synthetic streams and played each through the app on the
+  simulator, reading the rendered frame's brightness rather than eyeballing it:
+
+  | stream | engine | result |
+  |---|---|---|
+  | 4K H.264 over HLS | AVPlayer | renders (109) |
+  | **1080p HEVC over HLS** | AVPlayer | **black (0.0)** |
+  | **4K HEVC over HLS** | AVPlayer | **black (0.0)** |
+  | 4K HEVC as `.ts` | VLCKit | renders (111) |
+
+  Resolution is irrelevant; the codec is everything. **HEVC in MPEG-2 TS is not
+  a combination Apple's HLS implementation supports** — it wants HEVC in
+  fragmented MP4 — and AVFoundation says nothing about it: instrumented, it
+  reports `presentationSize` of `.zero` and **no video track at all**, one
+  track, the audio, while happily playing the sound. No error is raised, so
+  nothing error-driven ever fires. That is the sound-over-black report exactly,
+  and it is a platform limit, not a simulator quirk.
+
+  Two changes, belt and braces. `preferredForAvailableEngines()` no longer
+  rewrites a live `.ts` to `.m3u8` when the title says HEVC or 4K — the
+  provider labels these itself, which is the same text the quality badge reads
+  — so those channels go straight to VLCKit. Verified end to end: the run
+  requests only the `.ts`, never an `.m3u8`, and renders at 9 s with no black
+  period at all. And for a mislabelled channel,
+  `PlaybackController.videoOutputDeadline` (7 s) catches "playing, no video
+  output" and escalates to VLCKit: verified black (0.0) → escalation → **131.7,
+  rendering**. The trade is Picture in Picture on those channels, against
+  showing nothing.
+- **The sign-out dialog appeared at the top of the screen.** A confirmation
+  dialog anchors to the view it is a modifier on, and recent iOS renders it as
+  a popover with a tail. Hung off the `List` it pointed at the list's top edge,
+  floating over the Library rows at the other end of the screen from the button
+  that opened it — screenshotted. Moved onto the button, where it now points at
+  the Sign out row.
+- **Series never appeared in "Last watched".** `play(episode:seriesTitle:)`
+  recorded nothing at all — the one playback path that skipped
+  `library.recordWatch`, which is the rule the whole `play()` funnel exists to
+  enforce. It records the **series**, not the episode: that is the thing
+  someone wants to get back to, and an episode has no artwork of its own.
+- **Opening a series refetched its episodes every time.** `get_series_info` is
+  a full round trip and nothing remembered the answer, so going back to a
+  series cost it again, spinner and all. Bounded in-memory cache (40 series,
+  dropped on sign-out); the cached list paints immediately and a refresh runs
+  behind it, and a failed refresh no longer throws away what was on screen.
+
+Verification boundary: 75 NovaKit tests pass (5 new on the HEVC routing and the
+video-output deadline); NovaPhone and NovaTV build clean. The playback findings
+were measured on the iPhone Air simulator against streams generated locally with
+ffmpeg and served over HTTP, with the frame brightness read programmatically and
+the server's access log confirming which variant was fetched. **Not verified:**
+none of this has run against a real panel or on device, and the title heuristic
+assumes the provider labels its HEVC channels — a channel that lies about its
+codec falls to the 7 s watchdog instead, which is slower but still correct.
+
+**Thirteenth pass — the scroll freeze, found by measuring (2026-09-25).**
+
+- **Live/Movies/Series froze on a fast scroll, and it was the quality badge.**
+  `CatalogPresentation.quality(for:)` was four regex literals over an
+  `uppercased()` copy of the title, called once per card drawn — a couple of
+  hundred times per render pass, and a SwiftUI body re-evaluates whenever
+  observed state changes, which during paging and the warm-up is constantly.
+  Benchmarked: **27.75 ms per render pass on a Mac**, against a 16.7 ms frame
+  budget, on hardware several times faster than a phone. The patterns are
+  literal alternations with word boundaries, so a UTF-8 byte scan does the same
+  job, case-folded on the fly with no allocation: **0.088 ms, a 316× speedup**,
+  with zero parity mismatches on the sample. `QualityMatchingTests` pins the
+  boundary cases a plain `contains` would get wrong ("4KIDS", "SDTV",
+  "CHANNEL 1080I", "قناة4K"). `packageDisplayName` — five regex replacements,
+  called per rail header per render — is memoised behind an `NSCache`.
+- **The rail look-ahead was re-sorting the warm-up queue four times per rail.**
+  Each call is a linear scan of a queue holding every category the provider
+  has, and on a fast scroll rails appear in a burst. Only the rail on screen
+  does it now; the look-ahead already has its page request in flight, which is
+  the part that mattered.
+- **Series detail showed no covers.** `artwork` scanned `allItems`, which is
+  capped per kind for Home's benefit and built only from `catalog.items` and
+  loaded `pages` — so a series opened from a search result, or from a package
+  beyond the cap, resolved to nil and the hero *and every episode thumbnail*
+  rendered empty. It is an O(1) `itemsByKey` lookup now
+  (`CatalogStore.item(kind:id:)`).
+- **Search could not find everything, and now can.** The local corpus is a
+  prefix of each category — the warm-up fetches 300 items and `CatalogCache`
+  stores at most 300 per page — so the tail of a large package was never
+  searchable. The provider pass now always runs, but *behind* the local results
+  rather than instead of them: local answers appear immediately, the provider
+  fills in underneath, and `isSearchRefining` says so. The kinds run
+  sequentially on purpose — concurrently, three multi-megabyte listings are
+  live at once and the client's listing LRU thrashes so none survives the next
+  keystroke. Once the provider answer lands it is a complete set, so further
+  characters refine it locally instead of asking again.
+- **The index card's field now filters packages, not items.** It ran a second,
+  different item search and swapped the rails out for a grid of results, inside
+  a card whose every other control is about packages — which is what "the
+  package search should be isolated from the other search" is. Item search has
+  its own screen, one tap away on the same card. (The package *picker* sheet
+  was already isolated; its field only ever filtered the category list.)
+- **Dismissing the keyboard, third time.** A tap gesture is back, but attached
+  to a layer *behind* the content, never above it. An ancestor gesture wins
+  hit-testing against everything underneath — which is how it broke `List` rows
+  and then swallowed the second tap of a double-tap. A background only ever
+  receives a tap nothing in front of it wanted, so fields, buttons and rows
+  keep their own behaviour and empty space dismisses.
+- **A mute button**, on both engines and carried across the `.ts`/`.m3u8`
+  fallback. Deliberately not "disable the audio track", which VLCKit offers and
+  this app refuses: that one is hard to undo and loses the selection.
+- **Audio over a black screen.** A hardware decoder can accept a stream and
+  then quietly produce no pictures — VLC raises no error, the clock advances,
+  and `hasVideoOut` just stays false, so nothing in an error-driven chain ever
+  fires. `VLCPlaybackEngine` now watches for exactly that and, once per item,
+  re-opens with `:avcodec-hw=none`, keeping the viewer's place and saying what
+  changed via a new `.notice` event.
+
+Verification boundary: 70 NovaKit tests pass (8 new on quality matching);
+NovaPhone and NovaTV build clean; the Live section and the package filter were
+screenshotted on the iPhone Air simulator against a local test playlist. The
+316× figure is a microbenchmark of the two implementations, not an on-device
+frame trace. **Not verified:** the black-screen fix cannot be reproduced here —
+the simulator decodes in software, so `hasVideoOut` is always true — and the
+mute button, the keyboard dismissal and the package filter have not been
+tapped, because this Xcode ships no Simulator.app. None of it has run against a
+real panel.
+
+**Twelfth pass — interaction fixes and two loading wins (2026-09-25).**
+
+- **Double-tapping a text field dismissed the keyboard** instead of opening the
+  system Cut/Copy/Paste menu. The tap-anywhere-to-dismiss gesture added in
+  `79dd6d4` swallowed the second tap, and there is no way to hand that
+  interaction back once a gesture has taken it. The gesture is gone entirely —
+  it had already had to be removed from Settings for breaking `NavigationLink`
+  rows, which was the same fault wearing a different hat. Every screen with a
+  field is a scrolling one, so `scrollDismissesKeyboard` covers it;
+  `PackagePickerSheet` was missing it and now has it.
+- **Search was a sheet, and playing a result had to dismiss it.** The player is
+  a `fullScreenCover` owned by `RootView`, and presenting one while a sheet is
+  up tears the sheet down — verified on the simulator against a local test
+  playlist: the player opened over the sheet, and closing it landed on Home
+  with the query gone. Search is now pushed onto the section's own navigation
+  stack, so there is nothing to conflict with; verified the same way, closing
+  the player returns to the results.
+- **"Shows under All but not under its own kind."** `CatalogCache.search` spent
+  one shared match budget across the kinds asked for, so a search across
+  everything could spend it all on whichever kind owned the most recently
+  written pages. It is a budget *per kind* now, which makes narrowing to one
+  kind provably a superset of what "All" showed for it. It also filters on the
+  item's own `kind` rather than the page's, because the grouping downstream
+  keys on the item's.
+- **Signing out asks first.** It forgets the playlist, clears the on-disk
+  catalogue and takes favourites and watch history with it, none of which come
+  back — too much for one tap on a row you might be scrolling past.
+- **Dead artwork was retried forever.** Roughly a fifth of provider cover URLs
+  never return an image, and `NovaRemoteImage.didFail` is `@State` — a recycled
+  card is a new view, so every scroll-back re-issued two requests and a 700 ms
+  pause for a URL that has never worked, holding a prefetch slot and competing
+  with the catalogue. `NovaImageLoader` now keeps a bounded 10-minute negative
+  cache, and the memory-cache hit returns without creating a task at all.
+- **Home's first paint primes a round at a time.** It was twelve strictly
+  serial provider calls on the reasoning that a panel allows one connection;
+  the third pass already measured that reading as wrong (the limit is on
+  concurrent *streams*, and `ProviderGate` enforces the real one and narrows
+  itself when a panel says 512). Now the first round is one package from each
+  kind at once — a live, a movies and a series rail before a fourth live one.
+
+Verification boundary: 63 NovaKit tests pass (2 new on the per-kind search
+budget and item-kind filtering); NovaPhone and NovaTV build clean; the search
+push and its survival across playback were exercised on the iPhone Air
+simulator against a local test playlist, with no presentation errors in the log.
+**Not verified:** the double-tap paste menu and the sign-out dialog have not
+been tapped — this Xcode has no Simulator.app, so taps cannot be scripted — and
+nothing here has been run against a real panel.
+
+**Eleventh pass — the sign-in screen (2026-09-25).** Rebuilt as one fixed
+composition rather than a page you scroll.
+
+- **The artwork was a quarter ellipse struck off the top-right corner with a
+  gold rim riding the curve.** The rim drew a hard line across the screen and
+  the clip boxed the image into a fraction of it, so it never dissolved into
+  the ground the way it was meant to. It is now a full-bleed rectangle down the
+  top 82% of the screen, bleeding off three sides so there is only one edge to
+  hide, and a vertical mask takes it to *transparent* — not to a colour, which
+  is what lets the gold and horizon blooms in `novaGround()` show through and
+  the two read as one surface. `CornerArc` is gone.
+- **It no longer scrolls.** The content is pinned to the height of the screen
+  with the form centred in it, and `scrollBounceBehavior(.basedOnSize)` means a
+  view that fits does not move at all. It stays a `ScrollView` for one reason:
+  with the keyboard up the content no longer fits, and on a short phone the
+  Connect button would otherwise be unreachable.
+- **The login options are three tiles, not a segmented control** — an icon and
+  a name each, with the gold selection sliding between them
+  (`matchedGeometryEffect`). The activation code moved behind "I have an
+  activation code": it is an alternative to email and password, not a third
+  thing to fill in, and showing all three at once hid that.
+- **A language toggle, at last reachable before signing in.** The app is
+  Arabic-first and remembers the choice, but the only switch was in Settings —
+  behind sign-in. Someone who could not read the form had no way to reach the
+  control that fixes it. Because the root is re-keyed on the language, the
+  form's contents had to move onto `NovaAppModel.ConnectDraft`; in `@State`
+  they were thrown away by the re-key, so using the new switch would have wiped
+  a half-typed form. Cleared on a successful connect.
+
+Verification boundary: screenshotted on the iPhone Air simulator in both
+Arabic (RTL) and English, `NovaPhone` and `NovaTV` build clean, 61 NovaKit
+tests pass. **Not verified:** the keyboard case (simulator taps cannot be
+scripted from here, and no sub-6" simulator is installed, which is the layout
+most at risk), the method tiles and the language switch actually being tapped,
+and a real sign-in.
+
+**Tenth pass — search, paging latency, and two dead rows (2026-09-25).**
+Three reported faults, each with a different cause.
+
+- **Search took tens of seconds.** Personal-mode search asked the provider,
+  and for Xtream "ask the provider" means `get_live_streams` with **no**
+  `category_id` — the entire stream list, tens of thousands of objects and
+  tens of megabytes, per kind. Searching everything therefore downloaded the
+  whole catalogue three times over. It is the one request the section screens
+  go out of their way never to make, and it also evicted the paging LRU on its
+  way out. A query is now answered locally first: in-memory `pages`, published
+  immediately so results appear while the customer is still typing, then the
+  warmed on-disk cache (bounded: only the kinds asked for, at most 1,200 page
+  files, stops at 240 matches, cancelled when the next keystroke lands), and
+  only if *nothing* local matched does it fall back to the provider — which is
+  what a search in the first minute of a fresh install still needs. Extending a
+  query refines the previous result set instead of re-walking the cache.
+  Managed mode is untouched: the backend has a real server-side search.
+- **Items at the bottom of a section were slow to fill.** Two causes. The
+  120 ms page debounce ran *before* the disk-cache lookup, so every warmed rail
+  held its skeleton for an extra 120 ms — the debounce exists to stop a fast
+  scroll fanning out *provider* requests and a file read is not one; the cache
+  is consulted first now. And a rail only asked for its page when it was built,
+  which in a `LazyVStack` is the moment it comes into view, so the reader
+  arrived and *then* waited. `CatalogStore.prefetchFirstPages` primes the two
+  packages below the one on screen and moves them up the warm-up queue behind
+  it. Note `cancelPage` has no callers, so the debounce was never coalescing
+  anything for a single key — `loadPage` already guards on `.loading`.
+- **Favourites and Recently watched in Settings did nothing.** Also two causes
+  that presented as one. The root view carried
+  `.simultaneousGesture(TapGesture())` for tap-to-dismiss-keyboard (added in
+  `79dd6d4`), and a gesture recogniser above a UIKit-backed `List` wins the
+  arbitration against the row's own selection tap — so the two `NavigationLink`s
+  did nothing while the plain `Button` in the same list kept working, which is
+  what made it look like a navigation bug. The gesture is now applied per
+  screen and Settings, which has no keyboard, does not get it. Separately,
+  favourites persisted **ids only** and resolved them against the catalogue in
+  memory, so on a cold launch the destination was an empty screen and the Home
+  rail was missing; the item is now stored beside the id, the way watch history
+  already did it. `ItemListView` also resolves its own items — a
+  `NavigationLink` builds its destination with the row, so the old spelling
+  decoded the watch history out of `UserDefaults` on every render of Settings.
+
+Verification boundary: `NovaKit` 61 tests pass (9 new, covering the on-disk
+search's scope/limit/miss behaviour and favourite persistence across a cold
+read); `NovaPhone` builds for the iOS 26 simulator and `NovaTV` for tvOS, both
+clean; the app installs and launches. **Not verified on a device with a real
+provider** — this machine's simulator has no saved session, so the Settings
+rows, the search latency and the rail look-ahead have not been exercised
+against a live panel. The favourites migration is additive (`nova-favorites`
+still records membership), so a favourite saved by an older build still counts
+but only reappears once its package is loaded.
 
 **Playback and artwork pass (2026-09-20).** Engineering notes for these areas
 now live in `apps/apple/AGENT-NOTES.md`; the measurements are there in full.

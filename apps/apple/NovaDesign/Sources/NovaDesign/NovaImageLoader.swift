@@ -37,6 +37,44 @@ public actor NovaImageLoader {
   private var prefetchSlots = 6
   private var prefetchWaiting: [CheckedContinuation<Void, Never>] = []
 
+  /// Artwork that has already been tried and failed, and when.
+  ///
+  /// Roughly a fifth of the cover URLs a provider stores do not return an
+  /// image — dead hosts, hotlink protection, HTML error pages. Without this,
+  /// every one of them is retried from scratch each time its card is recycled
+  /// back into view, because `NovaRemoteImage.didFail` is `@State` and a
+  /// recycled card is a new view. Each retry is two requests and a 700 ms
+  /// pause, it holds a prefetch slot, and it competes with the catalogue for
+  /// the radio — for a URL that has never once worked.
+  ///
+  /// It expires rather than being permanent: a host that was rate-limiting or
+  /// briefly down should come back within a session.
+  private var failures: [String: Date] = [:]
+  private static let failureTTL: TimeInterval = 600
+  /// Keeps a long scroll through a catalogue of dead links from growing this
+  /// without bound.
+  private static let maxFailures = 4_000
+
+  private func isKnownBad(_ key: String) -> Bool {
+    guard let failedAt = failures[key] else { return false }
+    guard Date().timeIntervalSince(failedAt) < Self.failureTTL else {
+      failures[key] = nil
+      return false
+    }
+    return true
+  }
+
+  private func recordFailure(_ key: String) {
+    if failures.count >= Self.maxFailures {
+      // Cheap reclaim: drop everything already expired, and if that frees
+      // nothing, start again rather than walking a sorted list.
+      let cutoff = Date().addingTimeInterval(-Self.failureTTL)
+      failures = failures.filter { $0.value > cutoff }
+      if failures.count >= Self.maxFailures { failures.removeAll() }
+    }
+    failures[key] = Date()
+  }
+
   private init() {
     let configuration = URLSessionConfiguration.default
     // Artwork is static; let it live on disk between launches.
@@ -69,6 +107,7 @@ public actor NovaImageLoader {
     for url in urls {
       let key = NovaImageLoader.cacheKey(url: url, maxPixel: maxPixel)
       guard inFlight[key] == nil,
+            !isKnownBad(key),
             NovaImageMemoryCache.shared.image(forKey: key) == nil
       else { continue }
 
@@ -85,7 +124,7 @@ public actor NovaImageLoader {
   }
 
   private func isWorthPrefetching(_ key: String) -> Bool {
-    NovaImageMemoryCache.shared.image(forKey: key) == nil
+    !isKnownBad(key) && NovaImageMemoryCache.shared.image(forKey: key) == nil
   }
 
   private func acquirePrefetchSlot() async {
@@ -108,6 +147,12 @@ public actor NovaImageLoader {
   public func image(for url: URL, maxPixel: CGFloat) -> Task<PlatformImage?, Never> {
     let key = NovaImageLoader.cacheKey(url: url, maxPixel: maxPixel)
     if let existing = inFlight[key] { return existing }
+    if let cached = NovaImageMemoryCache.shared.image(forKey: key) {
+      return Task { cached }
+    }
+    // Tried recently, and it did not work. Fall straight through to the
+    // monogram instead of asking a dead host again.
+    if isKnownBad(key) { return Task { nil } }
 
     let task = Task<PlatformImage?, Never> { [session] in
       if let cached = NovaImageMemoryCache.shared.image(forKey: key) { return cached }
@@ -118,14 +163,15 @@ public actor NovaImageLoader {
     }
     inFlight[key] = task
     Task { [weak self] in
-      _ = await task.value
-      await self?.finish(key)
+      let result = await task.value
+      await self?.finish(key, succeeded: result != nil)
     }
     return task
   }
 
-  private func finish(_ key: String) {
+  private func finish(_ key: String, succeeded: Bool) {
     inFlight[key] = nil
+    if !succeeded { recordFailure(key) }
   }
 
   /// Artwork hosts are third parties the provider does not control, and a good

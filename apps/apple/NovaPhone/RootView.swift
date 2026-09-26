@@ -30,15 +30,6 @@ struct RootView: View {
       }
     }
     .novaGround()
-    // Tap anywhere to put the keyboard away.
-    //
-    // `simultaneousGesture` rather than `onTapGesture`: a plain tap gesture on
-    // the root swallows taps meant for the buttons and cards underneath it.
-    // This one runs alongside them, so a tap both dismisses the keyboard and
-    // still reaches whatever was tapped.
-    .simultaneousGesture(
-      TapGesture().onEnded { NovaKeyboard.dismiss() }
-    )
     // Arabic is the default, so the app is right-to-left out of the box. This
     // lives on a View, not on the Scene: a Scene body does not re-evaluate when
     // an @Observable changes, which left the first switch to English laid out
@@ -280,6 +271,41 @@ struct NowPlayingAccessory: View {
     }
   }
 }
+
+extension View {
+  /// A tap that lands on the page background puts the keyboard away.
+  ///
+  /// The gesture is attached to a layer **behind** the content, never above it,
+  /// and that distinction is the whole design. An ancestor gesture wins
+  /// hit-testing against everything underneath it — which is how the previous
+  /// version broke `List` row selection in Settings and swallowed the second
+  /// tap of a double-tap, so double-tapping a field dismissed the keyboard
+  /// instead of opening Cut/Copy/Paste. A background can only ever receive a
+  /// tap that nothing in front of it wanted, so fields, buttons and rows all
+  /// keep their own behaviour and empty space does this.
+  func novaDismissesKeyboardOnBackgroundTap() -> some View {
+    background {
+      Color.clear
+        .contentShape(Rectangle())
+        .onTapGesture { NovaKeyboard.dismiss() }
+    }
+  }
+}
+
+// There is deliberately no tap-anywhere gesture above the content.
+//
+// Dismissing the keyboard is done from a background layer (above) and by
+// `scrollDismissesKeyboard`. An ancestor gesture was tried and removed twice
+// over, for two different reasons. A gesture
+// recogniser above a UIKit-backed `List` wins the arbitration against the row's
+// own selection tap, which killed the `NavigationLink`s in Settings. And a tap
+// gesture anywhere above a text field swallows the *second* tap of a
+// double-tap, so double-tapping a field dismissed the keyboard instead of
+// opening the system Cut/Copy/Paste menu — there is no way to hand that
+// interaction back once the gesture has taken it.
+//
+// Every screen with a field is a scrolling one, so `scrollDismissesKeyboard`
+// does the job without owning a gesture: swipe the page and the keyboard goes.
 
 /// Putting the keyboard away.
 ///

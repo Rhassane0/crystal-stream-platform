@@ -19,6 +19,9 @@ public final class AVFoundationPlaybackEngine: PlaybackEngine {
 
   private var continuation: AsyncStream<PlaybackEvent>.Continuation?
   private var timeObserver: Any?
+  /// Kept here as well as on the player, so it survives a fallback that builds
+  /// a new `AVPlayer` for the same item.
+  private var muted = false
   private var statusObservation: NSKeyValueObservation?
   private var bufferEmptyObservation: NSKeyValueObservation?
   private var likelyToKeepUpObservation: NSKeyValueObservation?
@@ -55,6 +58,7 @@ public final class AVFoundationPlaybackEngine: PlaybackEngine {
     item.preferredForwardBufferDuration = TimeInterval(PlaybackBuffering.minBufferSeconds)
 
     let player = AVPlayer(playerItem: item)
+    player.isMuted = muted
     // Left on for live as well: turning it off is a low-latency trade that also
     // means `play()` on a not-yet-ready item quietly does nothing.
     player.automaticallyWaitsToMinimizeStalling = true
@@ -114,6 +118,34 @@ public final class AVFoundationPlaybackEngine: PlaybackEngine {
   public var subtitleTracks: [TrackOption] { options(for: .legible) }
 
   public func selectAudio(_ id: Int) { select(id, in: .audible) }
+  /// `presentationSize` stays `.zero` until AVFoundation has a decoded video
+  /// track to size, so a stream whose video never decodes never reports one.
+  /// Whether AVFoundation has a video track it can actually render.
+  ///
+  /// Measured against a 1080p HEVC stream in MPEG-2 TS, which is what a
+  /// provider's "4K"/HEVC live channels are: AVFoundation reports
+  /// `presentationSize` of `.zero` and **no video track at all** — one track,
+  /// the audio — while happily playing the sound. It raises no error, so
+  /// nothing error-driven ever fires and the viewer gets audio over black.
+  /// HEVC in MPEG-2 TS is not a combination Apple's HLS implementation
+  /// supports; it wants HEVC in fragmented MP4.
+  public var hasVideoOutput: Bool {
+    guard let item = player?.currentItem else { return false }
+    if item.tracks.contains(where: { $0.assetTrack?.mediaType == .video && $0.isEnabled }) {
+      return true
+    }
+    let size = item.presentationSize
+    return size.width > 0 && size.height > 0
+  }
+
+  public var isMuted: Bool {
+    get { player?.isMuted ?? muted }
+    set {
+      muted = newValue
+      player?.isMuted = newValue
+    }
+  }
+
   public func selectSubtitle(_ id: Int) { select(id, in: .legible) }
 
   private func options(for characteristic: AVMediaCharacteristic) -> [TrackOption] {

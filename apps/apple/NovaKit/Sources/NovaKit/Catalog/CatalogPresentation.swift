@@ -17,13 +17,78 @@ public enum CatalogPresentation {
     public var badgeText: String { self == .uhd ? "4K/UHD" : rawValue }
   }
 
+  /// The quality badge on every card.
+  ///
+  /// This is called once per card drawn, which on a section screen is a couple
+  /// of hundred times **per render pass** — and a SwiftUI body is re-evaluated
+  /// whenever any observed state changes, which during paging and the warm-up is
+  /// constantly. It used to be four regex literals over an `uppercased()` copy
+  /// of the title. Measured on a Mac, one screen of cards cost **27.7 ms** in
+  /// this function alone; the frame budget is 16.7 ms and a phone is several
+  /// times slower than the machine that number came from. That is the
+  /// "everything freezes when I scroll fast" report.
+  ///
+  /// The patterns are four literal alternations with word boundaries, so a byte
+  /// scan does the same job: case-folded on the fly (no `uppercased()`
+  /// allocation) and short-circuiting on the first hit. `QualityMatchingTests`
+  /// pins it against the cases the regexes used to handle, including the ones
+  /// that must *not* match.
   public static func quality(for title: String) -> Quality {
-    let text = title.uppercased()
-    if text.contains(/\b4K\b|\bUHD\b/) { return .uhd }
-    if text.contains(/\bFHD\b|\b1080P?\b/) { return .fhd }
-    if text.contains(/\bHEVC\b|\bH\.?265\b/) { return .hevc }
-    if text.contains(/\bSD\b|\b(480|576)P?\b/) { return .sd }
+    let bytes = Array(title.utf8)
+    if contains(bytes, "4K") || contains(bytes, "UHD") { return .uhd }
+    if contains(bytes, "FHD") || contains(bytes, "1080", optionalTrailingP: true) { return .fhd }
+    if contains(bytes, "HEVC") || contains(bytes, "H265") || contains(bytes, "H.265") {
+      return .hevc
+    }
+    if contains(bytes, "SD")
+      || contains(bytes, "480", optionalTrailingP: true)
+      || contains(bytes, "576", optionalTrailingP: true) { return .sd }
     return .hd
+  }
+
+  /// `\b<needle>\b` against UTF-8 bytes, ASCII-case-insensitively.
+  ///
+  /// Every byte at or above 0x80 counts as a word character, which is what
+  /// Swift's `\b` does for Arabic letters — so a title like "قناة4K" behaves
+  /// the same as it did under the regex.
+  private static func contains(
+    _ haystack: [UInt8], _ needle: String, optionalTrailingP: Bool = false
+  ) -> Bool {
+    let pattern = Array(needle.utf8)
+    guard !pattern.isEmpty, haystack.count >= pattern.count else { return false }
+
+    let limit = haystack.count - pattern.count
+    var start = 0
+    while start <= limit {
+      var matched = true
+      for offset in 0..<pattern.count where folded(haystack[start + offset]) != pattern[offset] {
+        matched = false
+        break
+      }
+      if matched,
+         start == 0 || !isWordByte(haystack[start - 1]) {
+        var end = start + pattern.count
+        if optionalTrailingP, end < haystack.count, folded(haystack[end]) == UInt8(ascii: "P") {
+          end += 1
+        }
+        if end == haystack.count || !isWordByte(haystack[end]) { return true }
+      }
+      start += 1
+    }
+    return false
+  }
+
+  /// ASCII lowercase to uppercase; everything else is left alone.
+  private static func folded(_ byte: UInt8) -> UInt8 {
+    (byte >= 97 && byte <= 122) ? byte - 32 : byte
+  }
+
+  private static func isWordByte(_ byte: UInt8) -> Bool {
+    (byte >= 48 && byte <= 57)      // 0-9
+      || (byte >= 65 && byte <= 90)  // A-Z
+      || (byte >= 97 && byte <= 122) // a-z
+      || byte == 95                  // _
+      || byte >= 0x80                // any non-ASCII scalar, Arabic included
   }
 
   // MARK: - Package names (`packageDisplayName`, render.js:600)
@@ -32,6 +97,17 @@ public enum CatalogPresentation {
   /// separators into middots. Must be applied **everywhere** a package name is
   /// shown — chips, package list, browse headers, rail titles.
   public static func packageDisplayName(_ value: String, fallback: String = "Unnamed package") -> String {
+    // Memoised, because this is five regex replacements and it is called from
+    // view bodies — a rail header per render, and once per row of a package
+    // list that can run to 855 entries. The inputs are a fixed set of provider
+    // category names that repeat on every pass, so a cache hits almost always.
+    if let hit = PackageNameCache.shared.value(for: value) { return hit }
+    let result = computePackageDisplayName(value, fallback: fallback)
+    PackageNameCache.shared.insert(result, for: value)
+    return result
+  }
+
+  private static func computePackageDisplayName(_ value: String, fallback: String) -> String {
     let original = value.trimmingCharacters(in: .whitespacesAndNewlines)
     var cleaned = original.replacing(/^\s*\d+\s*[-–—]\s*/, with: "")
     cleaned = cleaned.replacing(/[✪★☆◆◇]+/, with: " ")
@@ -116,6 +192,21 @@ public enum CatalogPresentation {
   public static func monogram(for title: String) -> String {
     let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
     return clean.isEmpty ? "+" : String(clean.prefix(1)).uppercased()
+  }
+}
+
+/// Memo for `packageDisplayName`. `NSCache` is thread-safe and evicts under
+/// memory pressure, and the keys are provider category names, so it is bounded
+/// by the size of the catalogue rather than by how long the app runs.
+final class PackageNameCache: @unchecked Sendable {
+  static let shared = PackageNameCache()
+  private let cache = NSCache<NSString, NSString>()
+
+  private init() { cache.countLimit = 2_000 }
+
+  func value(for key: String) -> String? { cache.object(forKey: key as NSString) as String? }
+  func insert(_ value: String, for key: String) {
+    cache.setObject(value as NSString, forKey: key as NSString)
   }
 }
 

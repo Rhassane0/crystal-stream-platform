@@ -11,7 +11,7 @@ struct SectionView: View {
 
   @State private var route: BrowseRoute?
   @State private var showsPackages = false
-  @State private var showsSearch = false
+  @State private var searchRoute: SearchRoute?
   @State private var query = ""
   @State private var didRestoreScroll = false
 
@@ -25,8 +25,8 @@ struct SectionView: View {
     }
   }
 
-  private var isSearching: Bool {
-    !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  private var packageFilter: String {
+    query.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private var title: String {
@@ -46,7 +46,7 @@ struct SectionView: View {
         // Search, not packages. The package list has two entry points of its
         // own inside the index card below, and the header is where people
         // reach for search.
-        NovaHeaderButton(symbol: "magnifyingglass") { showsSearch = true }
+        NovaHeaderButton(symbol: "magnifyingglass") { searchRoute = SearchRoute(scope: kind) }
       }
     }
   }
@@ -76,23 +76,18 @@ struct SectionView: View {
           title: title,
           itemCount: model.store.categories(kind: kind).count
         )
-        // Always mounted. This card holds the search field, and it used to sit
-        // inside `if !isSearching` — so the first character typed flipped that
-        // condition, SwiftUI tore the field out of the hierarchy mid-keystroke,
-        // and the keyboard went with it. Search simply could not be used. Only
-        // what is *below* the card swaps now.
+        // Always mounted. This card holds the package filter, and it used to
+        // sit inside `if !isSearching` — so the first character typed flipped
+        // that condition, SwiftUI tore the field out of the hierarchy
+        // mid-keystroke, and the keyboard went with it.
         LiveIndexCard(
           kind: kind,
           query: $query,
           onOpenPackages: { showsPackages = true },
-          onOpenSearch: { showsSearch = true }
+          onOpenSearch: { searchRoute = SearchRoute(scope: kind) }
         )
-        if isSearching {
-          searchResults
-        } else {
-          categoryChips
-          categoryRails
-        }
+        categoryChips
+        categoryRails
       }
       .padding(.bottom, NovaSpacing.x8 * 2)
     }
@@ -101,9 +96,6 @@ struct SectionView: View {
     .ignoresSafeArea(edges: .top)
     .novaSoftTopEdge()
     .toolbar(.hidden, for: .navigationBar)
-    .sheet(isPresented: $showsSearch) {
-      SearchView(scope: kind).environment(model)
-    }
     .sheet(isPresented: $showsPackages) {
       PackagePickerSheet(
         kind: kind,
@@ -116,42 +108,12 @@ struct SectionView: View {
       .environment(model)
     }
     .navigationDestination(item: $route) { BrowseView(route: $0) }
+    .navigationDestination(item: $searchRoute) { SearchView(scope: $0.scope) }
     .task(id: selectedCategory) {
       model.store.loadFirstPageIfNeeded(kind: kind, categoryId: selectedCategory)
       // Whatever the background warm-up is working on, this section is what
       // the customer is looking at — fetch its packages first.
       model.store.prioritizeWarmUp(kind: kind)
-    }
-    .task(id: query) {
-      guard isSearching else { return }
-      // Debounce keystrokes: the store coalesces paging, not typing.
-      try? await Task.sleep(for: .milliseconds(250))
-      guard !Task.isCancelled else { return }
-      await model.store.search(kind: kind, query: query)
-    }
-  }
-
-  @ViewBuilder
-  private var searchResults: some View {
-    switch model.store.searchState {
-    case .loading:
-      ProgressView().tint(Nova.gold).frame(maxWidth: .infinity).padding(.top, NovaSpacing.x8)
-    case .failed(let message):
-      NovaStatusView(
-        symbol: "exclamationmark.triangle",
-        title: model.strings.somethingWentWrong,
-        message: message
-      )
-    case .loaded where model.store.searchResults.isEmpty:
-      NovaStatusView(symbol: "magnifyingglass", title: model.strings.noResults)
-        .padding(.top, NovaSpacing.x8)
-    default:
-      CatalogGrid(
-        items: model.store.searchResults,
-        state: CatalogStore.PageState(hasMore: false, state: .loaded),
-        onSelect: open,
-        onLoadMore: {}
-      )
     }
   }
 
@@ -170,7 +132,25 @@ struct SectionView: View {
   /// you can keep scrolling. The full item list is one tap further, behind
   /// "See all".
   private var orderedCategories: [CatalogCategory] {
-    let all = model.store.categories(kind: kind).filter { ($0.itemCount ?? 1) > 0 }
+    var all = model.store.categories(kind: kind).filter { ($0.itemCount ?? 1) > 0 }
+
+    // The index card's field filters **packages**, not items.
+    //
+    // It used to run a full item search and swap the rails out for a grid of
+    // results, which is a different search from the one the header opens and
+    // confusing for sitting inside a card whose every other control is about
+    // packages. Item search has its own screen, one tap away on the same card.
+    let needle = packageFilter
+    if !needle.isEmpty {
+      all = all.filter {
+        $0.name.localizedCaseInsensitiveContains(needle)
+          || CatalogPresentation.packageDisplayName($0.name).localizedCaseInsensitiveContains(needle)
+      }
+      // A filtered list is the answer in full, not a window rotated around a
+      // selection, so it is not truncated to twelve either.
+      return Array(all.prefix(30))
+    }
+
     guard let selectedCategory,
           let index = all.firstIndex(where: { $0.id == selectedCategory })
     else { return Array(all.prefix(12)) }
@@ -186,10 +166,13 @@ struct SectionView: View {
         NovaStatusView(symbol: "square.grid.2x2", title: model.strings.nothingHere)
           .padding(.top, NovaSpacing.x7)
       }
-      ForEach(categories) { category in
+      ForEach(Array(categories.enumerated()), id: \.element.id) { index, category in
         CategoryRail(
           kind: kind,
           category: category,
+          // The packages immediately below this one, so they are already loading
+          // by the time the reader scrolls onto them.
+          lookahead: categories.dropFirst(index + 1).prefix(3).map(\.id),
           isHighlighted: category.id == selectedCategory,
           onVisible: {
             var state = model.sectionState(for: kind)
@@ -452,7 +435,11 @@ struct PackagePickerSheet: View {
           }
           .padding(.vertical, NovaSpacing.x4)
           .padding(.bottom, NovaSpacing.x8)
+          .frame(maxWidth: .infinity, minHeight: 0, alignment: .top)
+          .novaDismissesKeyboardOnBackgroundTap()
         }
+        // Swiping the list also puts the keyboard away.
+        .scrollDismissesKeyboard(.interactively)
         .task {
           // Come back to where you left off. Opening a package and returning to
           // a catalogue of 575 scrolled back to the top otherwise, which made
@@ -624,6 +611,9 @@ struct CategoryRail: View {
 
   let kind: String
   let category: CatalogCategory
+  /// The packages that follow this one, primed when this rail appears so the
+  /// next screenful is not fetched only once it is being looked at.
+  var lookahead: [String] = []
   var isHighlighted = false
   /// Called when this rail scrolls into view, so the section can remember where
   /// the reader was.
@@ -700,9 +690,14 @@ struct CategoryRail: View {
       // Lazy, and once: a rail wants page one, not another page each time it
       // scrolls back into view.
       model.store.loadFirstPageIfNeeded(kind: kind, categoryId: category.id)
-      // If the warm-up has this package queued behind three hundred others,
-      // move it to the front — it is on screen now.
-      model.store.prioritizeWarmUp(kind: kind, categoryId: category.id)
+      // Read ahead, so the rails below the fold are not still empty when the
+      // reader arrives at them.
+      model.store.prefetchFirstPages(kind: kind, categoryIds: lookahead)
+      // Only the rail on screen re-sorts the warm-up queue. Doing it for the
+      // look-ahead packages too meant four linear scans of a queue that holds
+      // every category the provider has, every time a rail appeared — and on a
+      // fast scroll rails appear in a burst. The look-ahead already has its
+      // page request in flight, which is the part that matters.
     }
     .onAppear { onVisible?() }
     .task(id: items.count) {

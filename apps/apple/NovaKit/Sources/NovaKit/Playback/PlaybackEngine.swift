@@ -26,6 +26,21 @@ public protocol PlaybackEngine: AnyObject {
   func selectAudio(_ id: Int)
   func selectSubtitle(_ id: Int)
 
+  /// Silence, without touching the device volume or the audio session.
+  ///
+  /// Distinct from disabling the audio *track*, which VLCKit offers and this
+  /// app deliberately does not: that one is hard to undo and loses which track
+  /// was playing. See `TrackPickerSheet`.
+  var isMuted: Bool { get set }
+
+  /// Whether pictures are actually reaching the screen.
+  ///
+  /// Not the same question as "is it playing". A decoder can accept a stream
+  /// and then produce nothing: the audio elementary stream decodes, the clock
+  /// advances, no error is raised, and the viewer gets sound over black. This
+  /// is the only way to see that from outside.
+  var hasVideoOutput: Bool { get }
+
   /// Picture in Picture needs an `AVPlayerLayer`, so it exists only on the
   /// AVPlayer engine. Hide the control when this is false rather than showing
   /// a button that does nothing — a VLC-backed MPEG-TS channel cannot do it.
@@ -61,6 +76,9 @@ public enum PlaybackEvent: Sendable, Equatable {
   case tracksChanged
   case ended
   case failed(PlaybackFailure)
+  /// Something worth telling the viewer that is not a failure — the stream is
+  /// still playing. Used when the decoder had to be changed under them.
+  case notice(String)
 }
 
 public struct PlaybackFailure: Sendable, Equatable, LocalizedError {
@@ -131,7 +149,41 @@ public struct PlaybackRequest: Sendable, Hashable {
     guard isLive, url.pathExtension.lowercased() == "ts", let hls = hlsFallback() else {
       return self
     }
-    return hls
+    // HEVC does not survive the rewrite, so do not make it.
+    //
+    // Preferring HLS for live is right in general — AVPlayer brings Picture in
+    // Picture, AirPlay and far better battery than VLCKit. But **HEVC in
+    // MPEG-2 TS is not a combination Apple's HLS implementation supports**; it
+    // wants HEVC in fragmented MP4. Measured on the simulator against three
+    // synthetic streams: 4K H.264 over HLS renders, 1080p HEVC over HLS is
+    // black, 4K HEVC over HLS is black, and that same 4K HEVC played as `.ts`
+    // through VLCKit renders. AVFoundation reports no video track and no error
+    // — it just plays the audio.
+    //
+    // The title is the only signal available before opening anything, and it is
+    // a good one: these providers label the channels themselves, which is what
+    // the quality badge already reads. A channel labelled HEVC or 4K therefore
+    // goes straight to VLCKit and gives up Picture in Picture, which is a
+    // trade against showing nothing at all. A mislabelled one is caught a few
+    // seconds later by `PlaybackController.videoOutputDeadline`.
+    //
+    // Only when there is something to prefer *to*: a build with no VLCKit has
+    // HLS or nothing, and nothing is worse.
+    guard requiresTransportStreamDecoder, PlaybackEngineFactory.isVLCAvailable else { return hls }
+    return self
+  }
+
+  /// True when rewriting this live channel to HLS would lose its video.
+  ///
+  /// The title is the only signal available before anything is opened, and for
+  /// these providers it is a reliable one — they label the channels themselves,
+  /// which is the same text the quality badge reads.
+  public var requiresTransportStreamDecoder: Bool {
+    guard isLive else { return false }
+    switch CatalogPresentation.quality(for: title) {
+    case .hevc, .uhd: return true
+    default: return false
+    }
   }
 
   private func rewritten(pathExtension: String) -> PlaybackRequest {

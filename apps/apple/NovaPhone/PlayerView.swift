@@ -176,6 +176,14 @@ struct PlayerView: View {
 
   private var bottomBar: some View {
     VStack(spacing: NovaSpacing.x3) {
+      // Not a failure — the stream is playing. It says what changed under the
+      // viewer so a sudden drop in smoothness has an explanation.
+      if let notice = model.playback.notice {
+        Label(notice, systemImage: "info.circle")
+          .font(NovaFont.caption)
+          .foregroundStyle(Nova.mist)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
       if !isLive { scrubber }
       actionRow
     }
@@ -243,6 +251,15 @@ struct PlayerView: View {
           model.store.toggleFavorite(item)
         }
       }
+      // Mute, not "disable the audio track" — the selected track stays
+      // selected, and this is one tap to undo. It sits next to the track
+      // controls because that is where people look for sound.
+      actionButton(
+        model.playback.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+        isActive: model.playback.isMuted
+      ) {
+        model.playback.toggleMute()
+      }
       if !model.playback.audioTracks.isEmpty {
         actionButton("waveform") { showsAudioPicker = true }
       }
@@ -291,14 +308,18 @@ struct PlayerView: View {
     }
   }
 
-  private func actionButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+  private func actionButton(
+    _ symbol: String,
+    isActive: Bool = false,
+    action: @escaping () -> Void
+  ) -> some View {
     Button {
       action()
       scheduleChromeHide()
     } label: {
       Image(systemName: symbol)
         .font(.system(size: 15, weight: .semibold))
-        .foregroundStyle(Nova.paper)
+        .foregroundStyle(isActive ? Nova.gold : Nova.paper)
         .frame(width: 42, height: 42)
     }
     .buttonStyle(.plain)

@@ -22,8 +22,15 @@ public final class CatalogStore {
   public private(set) var connection: ConnectionState = .idle
   public private(set) var statusMessage: String?
 
-  public var searchQuery: String = ""
   public private(set) var favoriteIds: Set<String> = []
+
+  /// The favourited items as persisted, newest first. See `favoriteItems`.
+  private var storedFavorites: [CatalogItem] = []
+  /// Bumped on every favourite change.
+  ///
+  /// The count alone is not a key: removing one favourite and adding another
+  /// leaves it unchanged, so a memo keyed on it would serve the old list.
+  private var favoritesVersion = 0
 
   public let library: LocalLibraryStore
   public let session: SessionStore
@@ -57,6 +64,7 @@ public final class CatalogStore {
   private var contentVersion = 0
   private var cachedAllItems: (version: Int, items: [CatalogItem])?
   private var cachedRails: (version: Int, favorites: Int, historyCount: Int, rails: [HomeRail])?
+  private var cachedFavorites: (contentVersion: Int, favoritesVersion: Int, items: [CatalogItem])?
   private var cachedHeroPool: (version: Int, limit: Int, items: [CatalogItem])?
   private var cachedCounts: (version: Int, byKind: [String: (loaded: Int, ready: Int)])?
   /// `"kind:categoryId"` → raw provider category name, so keyword matching does
@@ -142,6 +150,7 @@ public final class CatalogStore {
     self.session = session
     self.personalClient = PersonalIPTVClient(allowCleartext: configuration.allowCleartextProviders)
     self.favoriteIds = library.favoriteIds
+    self.storedFavorites = library.favoriteEntries
     self.backend = try? BackendAPIClient(
       baseURL: configuration.apiURL,
       allowLocalHttp: configuration.allowLocalHttp,
@@ -450,6 +459,10 @@ public final class CatalogStore {
 
   private func invalidateDerived() {
     contentVersion &+= 1
+    // A refined search narrows the previous result set, which was derived from
+    // the catalogue as it stood then. New items mean it can no longer stand in
+    // for a full pass.
+    lastSearch = nil
   }
 
   /// An Xtream connect returns the **category index only** — no items — so Home
@@ -463,18 +476,43 @@ public final class CatalogStore {
   private func primeHome() async {
     guard !isPrefetchSuspended, case .personal = source, let catalog else { return }
 
-    for kind in ["live", "vod", "series"] {
-      let categories = catalog.categories
-        .filter { $0.kind == kind && ($0.itemCount ?? 1) > 0 }
-        .prefix(Self.primedCategoriesPerKind)
+    // Ordered so the first round is one package from each kind: Home wants a
+    // live rail, a movies rail and a series rail before it wants a fourth live
+    // one, and this is the work the customer is watching a spinner for.
+    var rounds: [[PageKey]] = []
+    for index in 0..<Self.primedCategoriesPerKind {
+      var round: [PageKey] = []
+      for kind in ["live", "vod", "series"] {
+        let categories = catalog.categories.filter { $0.kind == kind && ($0.itemCount ?? 1) > 0 }
+        guard index < categories.count else { continue }
+        round.append(PageKey(kind: kind, categoryId: categories[index].id))
+      }
+      rounds.append(round)
+    }
 
-      for category in categories {
-        if Task.isCancelled || isPrefetchSuspended { return }
-        let key = PageKey(kind: kind, categoryId: category.id)
-        // Already populated, from the cache or an earlier load.
-        guard pages[key]?.items.isEmpty ?? true else { continue }
-        pages[key] = PageState(state: .loading)
-        await performPageLoad(key)
+    for round in rounds {
+      if Task.isCancelled || isPrefetchSuspended { return }
+      // Already populated, from the cache or an earlier load.
+      let pending = round.filter { pages[$0]?.items.isEmpty ?? true }
+      guard !pending.isEmpty else { continue }
+      for key in pending { pages[key] = PageState(state: .loading) }
+
+      // A round at a time, not one category at a time.
+      //
+      // This used to be strictly serial on the reasoning that a panel allows
+      // one connection. Measured, that reading is wrong: the limit is on
+      // concurrent *streams*, and four concurrent `player_api.php` calls
+      // finish in 0.8 s against 1.7 s serially (see the third pass in
+      // PROGRESS.md). `ProviderGate` is what actually enforces the limit, and
+      // it narrows itself to one for the rest of the session the moment a
+      // panel answers with a connection-limit status — so three at a time is
+      // safe on a panel that can take it and self-corrects on one that cannot.
+      // Structured, so cancelling `primeTask` — which `setPrefetchSuspended`
+      // does the moment the player opens — takes these with it.
+      await withTaskGroup(of: Void.self) { group in
+        for key in pending {
+          group.addTask { await self.performPageLoad(key) }
+        }
       }
     }
 
@@ -668,14 +706,19 @@ public final class CatalogStore {
 
     pendingPageTasks[key]?.cancel()
     pendingPageTasks[key] = Task { [weak self] in
-      try? await Task.sleep(for: CatalogStore.pageDebounce)
-      guard !Task.isCancelled else { return }
       guard let self else { return }
 
-      // A page this provider was warmed with in an earlier session is already
-      // on disk. Paint it and skip the round trip — the warm-up refreshes it
-      // behind the customer in its own time.
+      // The cache is consulted *before* the debounce, not after.
+      //
+      // A page this provider was warmed with is already on disk, and painting it
+      // costs one small file read. Sleeping first meant every rail below the
+      // fold — the ones the customer scrolls down to — held its skeleton for an
+      // extra 120 ms for no reason at all: the debounce exists to stop a fast
+      // scroll fanning out *provider* requests, and a disk hit is not one.
       if await self.hydrateFromDisk(key) { return }
+
+      try? await Task.sleep(for: CatalogStore.pageDebounce)
+      guard !Task.isCancelled else { return }
 
       await self.beginUserLoad()
       await self.performPageLoad(key)
@@ -775,6 +818,35 @@ public final class CatalogStore {
     loadPage(kind: kind, categoryId: categoryId)
   }
 
+  /// How many packages ahead of the one on screen are primed. Two, because the
+  /// provider gate is four wide and the visible rail must never queue behind
+  /// look-ahead work.
+  private static let lookaheadCategories = 2
+
+  /// Primes the packages just below the one that is on screen.
+  ///
+  /// A rail only asks for its page when it is built, and in a `LazyVStack` that
+  /// is the moment it comes into view — so the customer scrolls to the bottom of
+  /// the screen and *then* waits, which is what "items at the bottom take a
+  /// while" is. Priming a couple ahead means the page has usually landed before
+  /// the rail is looked at.
+  ///
+  /// Cheap by construction: `loadFirstPageIfNeeded` does nothing for a package
+  /// that already has items, a warmed package is a single file read, and the
+  /// provider path goes through the same gate, debounce and suspend rules as
+  /// every other page load.
+  public func prefetchFirstPages(kind: String, categoryIds: [String]) {
+    for categoryId in categoryIds.prefix(Self.lookaheadCategories) {
+      loadFirstPageIfNeeded(kind: kind, categoryId: categoryId)
+    }
+  }
+
+  /// One item by kind and id, from everything the store has seen — pages,
+  /// the catalogue window, and search results.
+  public func item(kind: String, id: String) -> CatalogItem? {
+    itemsByKey["\(kind):\(id)"]
+  }
+
   public func items(kind: String, categoryId: String? = nil) -> [CatalogItem] {
     pages[PageKey(kind: kind, categoryId: categoryId)]?.items ?? []
   }
@@ -784,123 +856,316 @@ public final class CatalogStore {
   }
 
   // MARK: - Search (bridge: searchCatalog)
+  //
+  // Personal mode searches on-device; managed mode calls the backend. Keep that
+  // split — it is a privacy boundary, not an optimisation.
+  //
+  // **Personal search is local-first, and that is the whole point.** Xtream has
+  // no server-side search, so "ask the provider" means `get_live_streams` with
+  // no `category_id`: the entire stream list, tens of thousands of objects and
+  // tens of megabytes, per kind. Searching everything therefore downloaded the
+  // provider's whole catalogue three times over — the exact request the section
+  // screens go out of their way never to make — which is why it took tens of
+  // seconds and then evicted the paging cache on its way out.
+  //
+  // So a query is answered in three stages, each one only reached if the last
+  // came up empty:
+  //
+  //  1. **Memory.** Everything already merged into `pages`. Free, and published
+  //     immediately so results appear while the customer is still typing.
+  //  2. **The warmed cache on disk.** The background warm-up has already fetched
+  //     every category, so this is usually the complete catalogue. A bounded
+  //     file walk, off the main actor, cancelled when the next keystroke lands.
+  //  3. **The provider.** Always, but *behind* the results already on screen.
+  //     Neither local corpus is complete and cannot be made so: the warm-up
+  //     fetches a category's first 300 items and `CatalogCache` stores at most
+  //     that many per page, so the tail of a large package is not on disk. Once
+  //     this lands the answer is the whole catalogue, and because it is a
+  //     complete set, every further character the customer types refines it
+  //     instead of going back to the provider.
 
-  /// Personal mode searches already-loaded items on-device; managed mode calls
-  /// the backend. Keep that split — it is a privacy boundary, not an
-  /// optimisation.
+  /// The last fully resolved query, so extending it does not re-walk the cache.
+  ///
+  /// `isComplete` is the guard that makes refining sound. The on-disk pass stops
+  /// at a match limit, and a truncated result set is not a corpus you can narrow
+  /// — "a" capped at 240 rows says nothing about whether an "abc" exists past
+  /// the cap. A capped answer is therefore never refined from.
+  private var lastSearch: (needle: String, kinds: [String], items: [CatalogItem], isComplete: Bool)?
+
+  /// Match ceiling for one on-disk pass. Well past what anyone scrolls, and it
+  /// bounds the walk.
+  private static let searchMatchLimit = 240
+
+  /// True while the provider pass is still running behind results that are
+  /// already on screen, so the UI can say so instead of looking finished.
+  public private(set) var isSearchRefining = false
+
+  private static let allKinds = ["live", "vod", "series"]
+
   public func search(kind: String, query: String) async {
-    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else {
-      searchResults = []
-      searchState = .idle
-      return
-    }
-    searchState = .loading
-    do {
-      let snapshot: CatalogSnapshot
-      switch source {
-      case .personal(let request):
-        snapshot = try await personalClient.searchCatalog(
-          request, kind: kind, query: trimmed, offset: 0, limit: 200
-        )
-      case .managed(let token):
-        guard let backend else { return }
-        snapshot = try await backend.catalog(
-          playerSessionToken: token, kind: kind, offset: 0, limit: 200, search: trimmed
-        )
-      case .none:
-        return
-      }
-      searchResults = snapshot.items
-      searchState = .loaded
-      for item in snapshot.items { itemsByKey[item.mergeKey] = item }
-    } catch {
-      searchResults = []
-      searchState = .failed(error.localizedDescription)
-      handleAuthFailure(error)
-    }
+    await runSearch(kinds: [kind], query: query)
   }
 
   /// Search across live, movies and series at once — what Home needs, where
   /// there is no single kind in context.
-  ///
-  /// The three run concurrently and the merge is stable (live, then movies,
-  /// then series) so results do not reshuffle between identical searches.
   public func searchAllKinds(query: String) async {
-    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else {
+    await runSearch(kinds: Self.allKinds, query: query)
+  }
+
+  private func runSearch(kinds: [String], query: String) async {
+    let needle = query.novaTrimmed()
+    guard !needle.isEmpty else {
       searchResults = []
       searchState = .idle
+      lastSearch = nil
       return
     }
-    searchState = .loading
 
-    let kinds = ["live", "vod", "series"]
-    let found: [(String, [CatalogItem])]
+    // Managed mode has a real server-side search. Nothing to do locally.
+    guard case .personal = source else {
+      await providerSearch(kinds: kinds, query: needle)
+      return
+    }
+
+    // Typing extends a query that has already been resolved, so the new matches
+    // are a subset of the old ones. Refining in place is what makes every
+    // character after the first feel free.
+    if let previous = lastSearch, previous.isComplete, previous.kinds == kinds,
+       needle.hasPrefix(previous.needle) {
+      let refined = previous.items.filter { $0.matches(needle: needle) }
+      if !refined.isEmpty {
+        publish(searchResults: refined, needle: needle, kinds: kinds, isComplete: true)
+        return
+      }
+    }
+
+    // 1. Memory, published straight away.
+    var found = inMemoryMatches(kinds: kinds, needle: needle)
+    if found.isEmpty {
+      searchState = .loading
+    } else {
+      searchResults = found
+      searchState = .loaded
+    }
+
+    // 2. The warmed catalogue on disk.
+    if let cacheKey {
+      let fromDisk = await cache.search(
+        fingerprint: cacheKey, kinds: kinds, needle: needle, limit: Self.searchMatchLimit
+      )
+      guard !Task.isCancelled else { return }
+      found = Self.mergedByKind(found + fromDisk.items, kinds: kinds)
+    }
+    if !found.isEmpty {
+      // Never `isComplete` here, whatever the disk walk reported: the local
+      // corpus is a prefix of each category — the warm-up fetches 300 items and
+      // the cache stores 300 — so the tail of a large package is simply not in
+      // it. Only the provider pass below can call an answer complete.
+      publish(searchResults: found, needle: needle, kinds: kinds, isComplete: false)
+    }
+
+    // 3. The provider, behind whatever is already on screen.
+    guard !Task.isCancelled else { return }
+    isSearchRefining = true
+    defer { isSearchRefining = false }
+    await providerSearch(kinds: kinds, query: needle, seed: found, showsSpinner: found.isEmpty)
+  }
+
+  /// Matches over everything the store already holds. `pages` is walked in
+  /// sorted key order so identical queries do not reshuffle.
+  private func inMemoryMatches(kinds: [String], needle: String) -> [CatalogItem] {
+    let wanted = Set(kinds)
+    var found: [CatalogItem] = []
+    var seen = Set<String>()
+
+    for item in catalog?.items ?? [] where wanted.contains(item.kind) {
+      guard item.matches(needle: needle), seen.insert(item.mergeKey).inserted else { continue }
+      found.append(item)
+    }
+    let orderedKeys = pages.keys
+      .filter { wanted.contains($0.kind) }
+      .sorted { ($0.kind, $0.categoryId ?? "") < ($1.kind, $1.categoryId ?? "") }
+    for key in orderedKeys {
+      for item in pages[key]?.items ?? [] where item.matches(needle: needle) {
+        guard seen.insert(item.mergeKey).inserted else { continue }
+        found.append(item)
+      }
+    }
+    return Self.mergedByKind(found, kinds: kinds)
+  }
+
+  /// De-duplicates and groups by kind in the order asked for (live, then movies,
+  /// then series), so results do not reshuffle between identical searches.
+  private static func mergedByKind(_ items: [CatalogItem], kinds: [String]) -> [CatalogItem] {
+    var byKind: [String: [CatalogItem]] = [:]
+    var seen = Set<String>()
+    for item in items where seen.insert(item.mergeKey).inserted {
+      byKind[item.kind, default: []].append(item)
+    }
+    return kinds.flatMap { byKind[$0] ?? [] }
+  }
+
+  private func publish(
+    searchResults items: [CatalogItem], needle: String, kinds: [String], isComplete: Bool
+  ) {
+    for item in items { itemsByKey[item.mergeKey] = item }
+    searchResults = items
+    searchState = .loaded
+    lastSearch = (needle, kinds, items, isComplete)
+  }
+
+  /// Asks the provider itself, which is the only complete answer there is.
+  ///
+  /// `seed` is what the local passes already put on screen; results are merged
+  /// into it rather than replacing it, so the list grows instead of flickering.
+  private func providerSearch(
+    kinds: [String],
+    query: String,
+    seed: [CatalogItem] = [],
+    showsSpinner: Bool = true
+  ) async {
+    if showsSpinner { searchState = .loading }
+    // Generous, because this is the pass that is supposed to find everything.
+    let limit = kinds.count == 1 ? 300 : 150
+    let found: [[CatalogItem]]
+
     switch source {
     case .personal(let request):
-      let client = personalClient
-      found = await withTaskGroup(
-        of: (String, [CatalogItem]).self, returning: [(String, [CatalogItem])].self
-      ) { group in
-        for kind in kinds {
-          group.addTask {
-            let snapshot = try? await client.searchCatalog(
-              request, kind: kind, query: trimmed, offset: 0, limit: 60
-            )
-            return (kind, snapshot?.items ?? [])
+      // One kind at a time, deliberately.
+      //
+      // Xtream has no server-side search, so each of these downloads and parses
+      // the provider's whole stream list for that kind — tens of thousands of
+      // objects. Run concurrently, three of them are three multi-megabyte
+      // arrays live at once, and `PersonalIPTVClient`'s listing LRU thrashes so
+      // none of them survives to serve the next keystroke. Sequentially it
+      // holds, and the customer is already reading local results while this
+      // runs.
+      var results = [[CatalogItem]](repeating: [], count: kinds.count)
+      var failure: (any Error)?
+      for (index, kind) in kinds.enumerated() {
+        if Task.isCancelled { return }
+        do {
+          let snapshot = try await personalClient.searchCatalog(
+            request, kind: kind, query: query, offset: 0, limit: limit
+          )
+          results[index] = snapshot.items
+          // Merge and publish as each kind lands, so the list fills in rather
+          // than arriving all at once at the end.
+          let soFar = Self.mergedByKind(seed + results.flatMap { $0 }, kinds: kinds)
+          if !soFar.isEmpty {
+            publish(searchResults: soFar, needle: query, kinds: kinds, isComplete: false)
           }
+        } catch {
+          failure = error
         }
-        var results: [(String, [CatalogItem])] = []
-        for await result in group { results.append(result) }
-        return results
       }
+      // An error is only worth showing when it is the whole answer. A partial
+      // failure across three kinds still has results to render — but the
+      // credential check has to run either way, because that is the path that
+      // forgets a playlist the provider has disabled.
+      // An error is only worth showing when it is the whole answer. A partial
+      // failure across three kinds still has results to render — but the
+      // credential check has to run either way, because that is the path that
+      // forgets a playlist the provider has disabled.
+      if let failure {
+        handleAuthFailure(failure)
+        if connection == .signedOut || (results.allSatisfy(\.isEmpty) && seed.isEmpty) {
+          searchResults = []
+          searchState = .failed(failure.localizedDescription)
+          return
+        }
+      }
+      found = results
     case .managed(let token):
       guard let backend else { return }
-      var results: [(String, [CatalogItem])] = []
+      var results: [[CatalogItem]] = []
+      var failure: (any Error)?
       for kind in kinds {
-        let snapshot = try? await backend.catalog(
-          playerSessionToken: token, kind: kind, offset: 0, limit: 60, search: trimmed
-        )
-        results.append((kind, snapshot?.items ?? []))
+        do {
+          let snapshot = try await backend.catalog(
+            playerSessionToken: token, kind: kind, offset: 0, limit: limit, search: query
+          )
+          results.append(snapshot.items)
+        } catch {
+          failure = error
+          results.append([])
+        }
+      }
+      if let failure {
+        handleAuthFailure(failure)
+        if connection == .signedOut || (results.allSatisfy(\.isEmpty) && seed.isEmpty) {
+          searchResults = []
+          searchState = .failed(failure.localizedDescription)
+          return
+        }
       }
       found = results
     case .none:
+      // Signed out mid-query. Settle on an empty answer rather than leaving the
+      // spinner up for ever.
+      searchResults = []
+      searchState = .loaded
       return
     }
 
-    let byKind = Dictionary(uniqueKeysWithValues: found)
-    var merged: [CatalogItem] = []
-    var seen = Set<String>()
-    for kind in kinds {
-      for item in byKind[kind] ?? [] where !seen.contains(item.mergeKey) {
-        seen.insert(item.mergeKey)
-        merged.append(item)
-      }
-    }
-    for item in merged { itemsByKey[item.mergeKey] = item }
-    searchResults = merged
-    searchState = .loaded
+    guard !Task.isCancelled else { return }
+    // Complete when no kind filled its window: the provider matched everything
+    // it had against the needle, so a longer needle can be answered by
+    // narrowing this set instead of asking again.
+    let isComplete = found.allSatisfy { $0.count < limit }
+    publish(
+      searchResults: Self.mergedByKind(seed + found.flatMap { $0 }, kinds: kinds),
+      needle: query, kinds: kinds, isComplete: isComplete
+    )
   }
 
   // MARK: - Series (bridge: openSeries)
 
+  /// Series detail, keyed by series id.
+  ///
+  /// `get_series_info` is a full round trip to the panel for every episode
+  /// list, and nothing was remembering the answer — so going back to a series
+  /// you looked at a minute ago paid for it again, spinner and all. Bounded,
+  /// in memory only, and dropped on sign-out with everything else.
+  private var seriesCache: [String: SeriesDetail] = [:]
+  private var seriesCacheOrder: [String] = []
+  private static let maxCachedSeries = 40
+
   public func openSeries(id: String) async {
-    currentSeries = nil
+    // Paint what we already have straight away. A refresh still runs behind it,
+    // so a provider that has added episodes since is picked up — it just does
+    // not cost the customer a wait.
+    let cached = seriesCache[id]
+    currentSeries = cached
     do {
+      let detail: SeriesDetail
       switch source {
       case .personal(let request):
-        currentSeries = try await personalClient.seriesDetail(request, seriesId: id)
+        detail = try await personalClient.seriesDetail(request, seriesId: id)
       case .managed(let token):
         guard let backend else { return }
-        currentSeries = try await backend.seriesDetail(seriesId: id, playerSessionToken: token)
+        detail = try await backend.seriesDetail(seriesId: id, playerSessionToken: token)
       case .none:
         return
       }
+      cacheSeries(detail, id: id)
+      currentSeries = detail
     } catch {
+      // A failed refresh behind a cached episode list is not worth throwing the
+      // list away for; the customer keeps what they had.
+      guard cached == nil else { return }
       // `onSeriesLoadFailed`
       statusMessage = error.localizedDescription
       handleAuthFailure(error)
+    }
+  }
+
+  private func cacheSeries(_ detail: SeriesDetail, id: String) {
+    seriesCache[id] = detail
+    if let index = seriesCacheOrder.firstIndex(of: id) { seriesCacheOrder.remove(at: index) }
+    seriesCacheOrder.append(id)
+    while seriesCacheOrder.count > Self.maxCachedSeries {
+      seriesCache.removeValue(forKey: seriesCacheOrder.removeFirst())
     }
   }
 
@@ -926,6 +1191,8 @@ public final class CatalogStore {
   public func toggleFavorite(_ item: CatalogItem) -> Bool {
     let added = library.toggleFavorite(item)
     favoriteIds = library.favoriteIds
+    storedFavorites = library.favoriteEntries
+    favoritesVersion &+= 1
     return added
   }
 
@@ -933,8 +1200,36 @@ public final class CatalogStore {
     favoriteIds.contains(item.mergeKey)
   }
 
+  /// Favourites, newest first.
+  ///
+  /// Each one prefers the catalogue's current copy — it may have gained artwork
+  /// or a fresh stream URL since it was favourited — and falls back to the copy
+  /// stored beside the favourite, which is what keeps the list populated on a
+  /// cold launch. Reading `UserDefaults` and decoding JSON is not something a
+  /// view body should do per frame, so the resolved list is memoised on the same
+  /// counters everything else derived here uses.
   public var favoriteItems: [CatalogItem] {
-    favoriteIds.compactMap { itemsByKey[$0] }
+    if let cachedFavorites,
+       cachedFavorites.contentVersion == contentVersion,
+       cachedFavorites.favoritesVersion == favoritesVersion {
+      return cachedFavorites.items
+    }
+
+    var seen = Set<String>()
+    var resolved: [CatalogItem] = []
+    for stored in storedFavorites where favoriteIds.contains(stored.mergeKey) {
+      guard seen.insert(stored.mergeKey).inserted else { continue }
+      resolved.append(itemsByKey[stored.mergeKey] ?? stored)
+    }
+    // Favourites saved by a build that kept only the id. Sorted so the tail of
+    // the list does not reorder itself between launches.
+    for key in favoriteIds.sorted() where !seen.contains(key) {
+      guard let item = itemsByKey[key] else { continue }
+      resolved.append(item)
+    }
+
+    cachedFavorites = (contentVersion, favoritesVersion, resolved)
+    return resolved
   }
 
   // MARK: - Sign out (bridge: signOut, onSignedOut)
@@ -968,10 +1263,17 @@ public final class CatalogStore {
     cachedRails = nil
     cachedHeroPool = nil
     cachedCounts = nil
+    cachedFavorites = nil
     invalidateDerived()
     searchResults = []
+    searchState = .idle
+    lastSearch = nil
     currentSeries = nil
+    seriesCache = [:]
+    seriesCacheOrder = []
     favoriteIds = []
+    storedFavorites = []
+    favoritesVersion &+= 1
     connection = .signedOut
   }
 
@@ -1084,7 +1386,7 @@ public final class CatalogStore {
     let history = library.watchHistory
     if let cachedRails,
        cachedRails.version == contentVersion,
-       cachedRails.favorites == favoriteIds.count,
+       cachedRails.favorites == favoritesVersion,
        cachedRails.historyCount == history.count {
       return cachedRails.rails
     }
@@ -1156,7 +1458,7 @@ public final class CatalogStore {
     ]
     // `rails` is already taken in this scope by the provider-supplied rails.
     let derived = specs.filter { !$0.items.isEmpty }
-    cachedRails = (contentVersion, favoriteIds.count, history.count, derived)
+    cachedRails = (contentVersion, favoritesVersion, history.count, derived)
     return derived
   }
 

@@ -2,22 +2,36 @@ import NovaDesign
 import NovaKit
 import SwiftUI
 
+/// What the header's search button pushes. A value, so the destination is built
+/// on navigation rather than with the screen that offers it.
+struct SearchRoute: Hashable, Identifiable {
+  /// nil means "everything", which is what Home wants.
+  let scope: String?
+  var id: String { scope ?? "all" }
+}
+
 /// Search, reachable from the header of every screen.
 ///
-/// It is a sheet with its own text field rather than a field embedded in the
-/// page, and that is the whole point. The section screens used to put the field
-/// inside a panel that was itself conditional on `isSearching` — so the first
-/// character typed flipped the condition, SwiftUI tore the field out of the
-/// hierarchy, and the keyboard went with it. A field that lives in a view whose
-/// existence does not depend on what is in it cannot do that.
+/// It has its own text field rather than one embedded in the page, and that is
+/// the whole point. The section screens used to put the field inside a panel
+/// that was itself conditional on `isSearching` — so the first character typed
+/// flipped the condition, SwiftUI tore the field out of the hierarchy, and the
+/// keyboard went with it. A field that lives in a view whose existence does not
+/// depend on what is in it cannot do that.
+///
+/// **Pushed, not presented.** It was a sheet, and playing a result had to
+/// dismiss it first: the player is a `fullScreenCover` owned by `RootView`, and
+/// presenting that while a sheet is up tears the sheet down — verified on the
+/// simulator, the player opened over the sheet and closing it landed back on
+/// Home with the query gone. Pushed onto the section's own navigation stack
+/// there is nothing to conflict with, so the player covers the whole app and
+/// closing it returns to the results, still typed, still scrolled.
 ///
 /// `scope` seeds the kind filter: a section opens on its own kind, Home opens
 /// on everything.
 struct SearchView: View {
   @Environment(NovaAppModel.self) private var model
-  @Environment(\.dismiss) private var dismiss
 
-  /// nil means "everything", which is what Home wants.
   let scope: String?
 
   @State private var query = ""
@@ -31,24 +45,18 @@ struct SearchView: View {
   }
 
   var body: some View {
-    NavigationStack {
-      VStack(spacing: NovaSpacing.x4) {
-        field
-        scopePicker
-        results
-      }
-      .padding(.top, NovaSpacing.x4)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-      .novaGround()
-      .navigationTitle(model.strings.search)
-      .toolbarTitleDisplayMode(.inline)
-      .navigationDestination(item: $route) { BrowseView(route: $0) }
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button(model.strings("تم", "Done")) { dismiss() }
-        }
-      }
+    VStack(spacing: NovaSpacing.x4) {
+      field
+      scopePicker
+      results
     }
+    .padding(.top, NovaSpacing.x4)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .novaDismissesKeyboardOnBackgroundTap()
+    .novaGround()
+    .navigationTitle(model.strings.search)
+    .toolbarTitleDisplayMode(.inline)
+    .navigationDestination(item: $route) { BrowseView(route: $0) }
     .task {
       // The keyboard should already be up: nobody opens search to look at an
       // empty screen.
@@ -171,6 +179,20 @@ struct SearchView: View {
         Spacer(minLength: 0)
       default:
         ScrollView {
+          // The local passes answer immediately and the provider pass fills in
+          // behind them, so results grow while this is up. Saying so is better
+          // than a list that looks finished and then moves.
+          if model.store.isSearchRefining {
+            HStack(spacing: NovaSpacing.x2) {
+              ProgressView().controlSize(.small).tint(Nova.gold)
+              Text(model.strings("ما زلنا نبحث في مكتبتك…", "Still searching your library…"))
+                .font(NovaFont.caption)
+                .foregroundStyle(Nova.mist2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, NovaSpacing.gutter)
+            .padding(.bottom, NovaSpacing.x2)
+          }
           CatalogGrid(
             items: model.store.searchResults,
             state: CatalogStore.PageState(hasMore: false, state: .loaded),
@@ -186,14 +208,17 @@ struct SearchView: View {
     }
   }
 
-  /// A series opens inside the sheet rather than dismissing it — the customer
-  /// is mid-search, and throwing them back to the section they came from to
-  /// look at one result loses the query.
+  /// Nothing here dismisses the sheet.
+  ///
+  /// A series opens inside it, and playing an item leaves it standing — the
+  /// player is a full-screen cover presented over the top, and closing the
+  /// player puts the customer back on their results. Dismissing first threw
+  /// away the query and the whole result list to watch one thing, which meant
+  /// searching again for the next.
   private func open(_ item: CatalogItem) {
     if item.kind == "series" {
       route = BrowseRoute(kind: "series", categoryId: nil, title: item.title, seriesId: item.id)
     } else {
-      dismiss()
       model.play(item)
     }
   }

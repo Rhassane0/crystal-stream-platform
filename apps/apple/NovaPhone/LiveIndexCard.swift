@@ -3,8 +3,14 @@ import NovaKit
 import SwiftUI
 
 /// The index card at the top of a section — the "LIVE TV INDEX" panel from the
-/// +Nova design: what the provider gave us, a search field over the loaded
-/// library, and one button into the full package list.
+/// +Nova design: what the provider gave us, a field that narrows the package
+/// rails below, and one button into the full package list.
+///
+/// The field filters **packages**. It used to run an item search and replace
+/// the rails with a grid of results, which is a second, different search
+/// living inside a card whose every other control is about packages. Item
+/// search is its own screen, reachable from the expand button here and from
+/// every header.
 ///
 /// The counts are deliberately three different numbers, because they answer
 /// three different questions: how many packages the provider exposes, how many
@@ -113,7 +119,7 @@ struct LiveIndexCard: View {
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(Nova.mist2)
       TextField(
-        model.strings("ابحث في القنوات والعناوين", "Search loaded channels and titles"),
+        model.strings("صفِّ الحزم", "Filter packages"),
         text: $query
       )
       .font(NovaFont.body)
@@ -130,8 +136,9 @@ struct LiveIndexCard: View {
         }
         .buttonStyle(.plain)
       } else if let onOpenSearch {
-        // This field searches the section you are in. The button opens search
-        // across everything.
+        // This field narrows the packages below. The button opens the item
+        // search for this section — a different question, and deliberately a
+        // different screen.
         Button(action: onOpenSearch) {
           Image(systemName: "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 12, weight: .semibold))

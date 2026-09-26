@@ -100,6 +100,22 @@ public struct CatalogItem: Codable, Hashable, Sendable, Identifiable {
 
   /// The de-duplication key the web bridge uses when merging catalog pages.
   public var mergeKey: String { "\(kind):\(id)" }
+
+  /// Does this item match a search needle?
+  ///
+  /// One definition, shared by the in-memory pass, the on-disk pass and the
+  /// provider pass, so a result set does not change shape depending on which of
+  /// them produced it.
+  ///
+  /// `range(of:options:)` rather than `lowercased().contains(_:)`: the needle is
+  /// compared in place instead of allocating a lowercased copy of every title,
+  /// which matters because the on-disk pass can run this a quarter of a million
+  /// times for one query.
+  public func matches(needle: String) -> Bool {
+    if title.range(of: needle, options: .caseInsensitive) != nil { return true }
+    guard let description else { return false }
+    return description.range(of: needle, options: .caseInsensitive) != nil
+  }
 }
 
 public struct CatalogRails: Codable, Hashable, Sendable {

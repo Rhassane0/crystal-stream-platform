@@ -15,6 +15,7 @@ public final class LocalLibraryStore: @unchecked Sendable {
 
   private enum Key {
     static let favorites = "nova-favorites"
+    static let favoriteItems = "nova-favorite-items"
     static let progress = "nova-playback-progress"
     static let history = "nova-watch-history"
     static let autoResume = "nova-auto-resume"
@@ -27,6 +28,25 @@ public final class LocalLibraryStore: @unchecked Sendable {
     return Set(defaults.stringArray(forKey: Key.favorites) ?? [])
   }
 
+  /// The favourited items themselves, newest first.
+  ///
+  /// The ids alone were not enough. `CatalogStore.favoriteItems` resolved them
+  /// against the catalogue held in memory, so on a cold launch — before the
+  /// package a favourite came from happens to have been loaded — Favourites was
+  /// an empty screen and the Home rail was missing entirely. Watch history
+  /// already stored the whole item for exactly this reason; favourites now do
+  /// too.
+  ///
+  /// `Key.favorites` stays the record of membership, so a favourite saved by an
+  /// older build still counts even though no item was kept beside it.
+  public var favoriteEntries: [CatalogItem] {
+    lock.lock(); defer { lock.unlock() }
+    guard let data = defaults.data(forKey: Key.favoriteItems),
+          let decoded = try? NovaJSON.decoder.decode([CatalogItem].self, from: data)
+    else { return [] }
+    return decoded
+  }
+
   public func isFavorite(_ item: CatalogItem) -> Bool {
     favoriteIds.contains(item.mergeKey)
   }
@@ -35,16 +55,24 @@ public final class LocalLibraryStore: @unchecked Sendable {
   public func toggleFavorite(_ item: CatalogItem) -> Bool {
     lock.lock(); defer { lock.unlock() }
     var ids = Set(defaults.stringArray(forKey: Key.favorites) ?? [])
+    var entries = (defaults.data(forKey: Key.favoriteItems)
+      .flatMap { try? NovaJSON.decoder.decode([CatalogItem].self, from: $0) }) ?? []
     let key = item.mergeKey
     let added: Bool
     if ids.contains(key) {
       ids.remove(key)
+      entries.removeAll { $0.mergeKey == key }
       added = false
     } else {
       ids.insert(key)
+      entries.removeAll { $0.mergeKey == key }
+      entries.insert(item, at: 0)
       added = true
     }
     defaults.set(Array(ids), forKey: Key.favorites)
+    if let data = try? NovaJSON.encoder.encode(entries) {
+      defaults.set(data, forKey: Key.favoriteItems)
+    }
     return added
   }
 
@@ -137,6 +165,7 @@ public final class LocalLibraryStore: @unchecked Sendable {
   public func clearLibrary() {
     lock.lock(); defer { lock.unlock() }
     defaults.removeObject(forKey: Key.favorites)
+    defaults.removeObject(forKey: Key.favoriteItems)
     defaults.removeObject(forKey: Key.progress)
     defaults.removeObject(forKey: Key.history)
   }

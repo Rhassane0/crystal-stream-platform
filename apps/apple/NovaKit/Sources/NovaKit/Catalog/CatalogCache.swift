@@ -191,6 +191,101 @@ public actor CatalogCache {
     }
   }
 
+  // MARK: - Local search
+
+  /// Searches the warmed page files.
+  ///
+  /// This exists because the alternative was catastrophic. Xtream has no
+  /// server-side search, so the store used to search a kind by asking for
+  /// `get_live_streams` with **no** `category_id` — the provider's entire stream
+  /// list, tens of thousands of objects and tens of megabytes, once per kind.
+  /// That is the same request the section screens go out of their way never to
+  /// make (see the note above `SectionView.categoryRails`), and it is why
+  /// searching took tens of seconds.
+  ///
+  /// The background warm-up has already fetched every category and written it
+  /// here, so the answer is almost always on disk. Reading it is bounded three
+  /// ways: only the kinds asked for, at most `fileBudget` files, and it stops as
+  /// soon as it has `limit` matches. Files are walked newest-first, so a budget
+  /// that runs out still covers what the customer has been browsing.
+  ///
+  /// The walk is cancellable: a superseded query stops instead of finishing a
+  /// scan nobody is waiting for any more.
+  public struct SearchResult: Sendable {
+    public let items: [CatalogItem]
+    /// False when a budget ran out, so the caller knows the answer is a window
+    /// over the matches rather than all of them.
+    public let isComplete: Bool
+  }
+
+  public func search(
+    fingerprint: String,
+    kinds: [String],
+    needle: String,
+    limit: Int = 240,
+    fileBudget: Int = 1_200
+  ) -> SearchResult {
+    guard !needle.isEmpty, !kinds.isEmpty else { return SearchResult(items: [], isComplete: true) }
+    let directory = pagesDirectory(fingerprint)
+    guard let files = try? fileManager.contentsOfDirectory(
+      at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+    ) else { return SearchResult(items: [], isComplete: true) }
+
+    // `pageFile` names every page `<kind>-<hash>.json`, so the kind filter is a
+    // string comparison rather than a decode of every file in the directory.
+    let candidates = files
+      .filter { url in
+        url.pathExtension == "json" && kinds.contains { url.lastPathComponent.hasPrefix("\($0)-") }
+      }
+      .sorted { left, right in
+        let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        let rightDate = (try? right.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        return leftDate > rightDate
+      }
+      .prefix(fileBudget)
+
+    // A budget *per kind*, not one shared between them.
+    //
+    // Shared, a search across everything spends its whole allowance on whichever
+    // kind happens to own the most recently written pages, and the other two
+    // come back thin — so an item could show under "All" and be missing when the
+    // customer narrowed to the one kind it belongs to, or the reverse. Per kind,
+    // narrowing can only ever show more.
+    let perKind = max(1, limit / kinds.count)
+    let wanted = Set(kinds)
+    var matches: [CatalogItem] = []
+    var counts: [String: Int] = [:]
+    var seen = Set<String>()
+    var isComplete = candidates.count == files.count
+
+    for url in candidates {
+      if Task.isCancelled { return SearchResult(items: matches, isComplete: false) }
+      guard let data = try? Data(contentsOf: url),
+            let page = try? NovaJSON.decoder.decode(CachedPage.self, from: data)
+      else { continue }
+      for item in page.items where item.matches(needle: needle) {
+        // The page's kind and the item's kind agree for every provider this
+        // supports, but the grouping downstream keys on the item's own kind —
+        // so filter on the same thing, or a mismatch would show an item under
+        // "All" that its own kind's search drops.
+        guard wanted.contains(item.kind) else { continue }
+        guard counts[item.kind, default: 0] < perKind else {
+          isComplete = false
+          continue
+        }
+        guard seen.insert(item.mergeKey).inserted else { continue }
+        counts[item.kind, default: 0] += 1
+        matches.append(item)
+      }
+      if kinds.allSatisfy({ counts[$0, default: 0] >= perKind }) {
+        return SearchResult(items: matches, isComplete: false)
+      }
+    }
+    return SearchResult(items: matches, isComplete: isComplete)
+  }
+
   /// Oldest-first eviction, so the cache stays bounded without a size walk on
   /// every write.
   private func evictIfNeeded(in directory: URL) {

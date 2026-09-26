@@ -7,7 +7,7 @@ struct HomeView: View {
   @Environment(NovaAppModel.self) private var model
   @State private var heroIndex = 0
   @State private var route: BrowseRoute?
-  @State private var showsSearch = false
+  @State private var searchRoute: SearchRoute?
 
   private let heroTimer = Timer.publish(every: 7, on: .main, in: .common).autoconnect()
 
@@ -19,12 +19,9 @@ struct HomeView: View {
     return ZStack(alignment: .top) {
       scrollBody(rails: rails)
       NovaFloatingHeader {
-        NovaHeaderButton(symbol: "magnifyingglass") { showsSearch = true }
+        // No scope: from Home, search means everything.
+        NovaHeaderButton(symbol: "magnifyingglass") { searchRoute = SearchRoute(scope: nil) }
       }
-    }
-    .sheet(isPresented: $showsSearch) {
-      // No scope: from Home, search means everything.
-      SearchView().environment(model)
     }
   }
 
@@ -67,6 +64,7 @@ struct HomeView: View {
     .navigationDestination(item: $route) { route in
       BrowseView(route: route)
     }
+    .navigationDestination(item: $searchRoute) { SearchView(scope: $0.scope) }
     .onReceive(heroTimer) { _ in
       let pool = model.store.heroPool()
       guard pool.count > 1 else { return }

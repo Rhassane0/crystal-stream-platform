@@ -53,8 +53,18 @@ struct SeriesDetailView: View {
   @State private var season: Int?
 
   private var detail: SeriesDetail? { model.store.currentSeries }
+
+  /// The series' own catalogue entry, which is where the hero and every episode
+  /// thumbnail get their artwork.
+  ///
+  /// This used to scan `allItems`, and missed in two common cases: that list is
+  /// deliberately capped per kind for Home's benefit, and it is built only from
+  /// `catalog.items` and loaded `pages` — so a series opened from a search
+  /// result, or from a package beyond the cap, resolved to nil and the whole
+  /// page rendered with no covers at all. `itemsByKey` is every item the store
+  /// has ever seen, including search results, and the lookup is O(1).
   private var artwork: CatalogItem? {
-    model.store.allItems.first { $0.id == seriesId && $0.kind == "series" }
+    model.store.item(kind: "series", id: seriesId)
   }
 
   var body: some View {

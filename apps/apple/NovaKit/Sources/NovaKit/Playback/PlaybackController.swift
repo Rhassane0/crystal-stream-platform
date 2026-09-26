@@ -20,11 +20,22 @@ public final class PlaybackController {
   public private(set) var audioTracks: [TrackOption] = []
   public private(set) var subtitleTracks: [TrackOption] = []
 
+  /// Sound off, without touching the device volume. Survives the `.ts`/`.m3u8`
+  /// fallbacks, which build a new engine for the same item.
+  public private(set) var isMuted = false
+
+  /// Something the viewer should know that is not a failure — the decoder had
+  /// to be changed, say. Cleared when the next item starts.
+  public private(set) var notice: String?
+
   /// Each fallback is allowed once per item, exactly like `MainActivity.kt`.
   private var hasTriedHLSFallback = false
   private var hasTriedTransportStreamFallback = false
   private var eventTask: Task<Void, Never>?
   private var openDeadline: Task<Void, Never>?
+  private var videoOutputDeadline: Task<Void, Never>?
+  /// One decoder escalation per item, like every other fallback here.
+  private var hasTriedDecoderEscalation = false
 
   /// How long a live stream may sit without producing a frame before the other
   /// variant is tried. Measured against the live panel: 4 of 40 sampled
@@ -32,6 +43,20 @@ public final class PlaybackController {
   /// reverse. Neither extension is universally right, and a hang never raises
   /// an error — so without a deadline those channels simply never start.
   public static let liveOpenDeadline: Duration = .seconds(6)
+
+  /// How long a stream may play with sound but no picture before the other
+  /// decoder is tried.
+  ///
+  /// This is a *different* failure from the one `liveOpenDeadline` catches.
+  /// There the stream never opens; here it opens, plays, advances its clock and
+  /// raises no error — the hardware decoder simply accepted the data and
+  /// produced no pictures. It is common on 4K HEVC, which is exactly what
+  /// "a lot of 4K items show a black screen" is. AVFoundation has no fallback
+  /// of its own for it, so the escalation is to VLCKit, which will at least try
+  /// software decoding.
+  ///
+  /// Generous on purpose: a slow open must not be mistaken for a dead decoder.
+  public static let videoOutputDeadline: Duration = .seconds(7)
 
   public var onProgress: (@MainActor (TimeInterval, TimeInterval) -> Void)?
   public var onEnded: (@MainActor () -> Void)?
@@ -60,6 +85,11 @@ public final class PlaybackController {
   public func start(_ request: PlaybackRequest) {
     hasTriedHLSFallback = false
     hasTriedTransportStreamFallback = false
+    // A new item starts unmuted and with nothing to report. The fallbacks below
+    // are the *same* item, so they deliberately do not reset either.
+    isMuted = false
+    notice = nil
+    hasTriedDecoderEscalation = false
     // Open the variant this build can actually decode; see
     // PlaybackRequest.preferredForAvailableEngines().
     let preferred = request.preferredForAvailableEngines()
@@ -80,6 +110,8 @@ public final class PlaybackController {
 
     let engine = PlaybackEngineFactory.engine(for: request)
     self.engine = engine
+    // Carried across a fallback, which builds a new engine for the same item.
+    engine.isMuted = isMuted
     observe(engine)
     engine.load(request)
     engine.play()
@@ -135,6 +167,11 @@ public final class PlaybackController {
     seek(to: max(0, min(position + delta, duration > 0 ? duration : position + delta)))
   }
 
+  public func toggleMute() {
+    isMuted.toggle()
+    engine?.isMuted = isMuted
+  }
+
   public func selectAudio(_ id: Int) {
     engine?.selectAudio(id)
     refreshTracks()
@@ -167,6 +204,8 @@ public final class PlaybackController {
     eventTask = nil
     openDeadline?.cancel()
     openDeadline = nil
+    videoOutputDeadline?.cancel()
+    videoOutputDeadline = nil
     engine?.stop()
     engine = nil
     isBuffering = false
@@ -197,10 +236,12 @@ public final class PlaybackController {
       self.duration = duration
       refreshTracks()
       state = .playing
+      startVideoOutputDeadlineIfNeeded()
     case .playing:
       isBuffering = false
       state = .playing
       openDeadline?.cancel()
+      startVideoOutputDeadlineIfNeeded()
     case .paused:
       state = .paused
     case .position(let value):
@@ -211,7 +252,10 @@ public final class PlaybackController {
       // Same reasoning for the coarse state: an engine that starts playing
       // without ever emitting `.ready` or `.playing` would otherwise sit in
       // `.loading` forever, and the view shows its loader for that too.
-      if state == .loading { state = .playing }
+      if state == .loading {
+        state = .playing
+        startVideoOutputDeadlineIfNeeded()
+      }
       openDeadline?.cancel()
       onProgress?(value, duration)
     case .tracksChanged:
@@ -221,6 +265,8 @@ public final class PlaybackController {
       state = .idle
     case .failed(let failure):
       handleFailure(failure)
+    case .notice(let message):
+      notice = message
     }
   }
 
@@ -243,6 +289,39 @@ public final class PlaybackController {
       return
     }
     state = .failed(failure)
+  }
+
+  /// Sound but no picture: give the other decoder a turn.
+  ///
+  /// Armed only for the AVPlayer engine. VLCKit watches for the same symptom
+  /// itself and re-opens without hardware decoding, and two watchdogs racing on
+  /// the same stream would have the controller call a reload a failure.
+  private func startVideoOutputDeadlineIfNeeded() {
+    videoOutputDeadline?.cancel()
+    guard engine?.kind == .avPlayer,
+          !hasTriedDecoderEscalation,
+          !hasTriedTransportStreamFallback,
+          PlaybackEngineFactory.isVLCAvailable,
+          request?.transportStreamFallback() != nil
+    else { return }
+
+    videoOutputDeadline = Task { [weak self] in
+      try? await Task.sleep(for: PlaybackController.videoOutputDeadline)
+      guard let self, !Task.isCancelled else { return }
+      guard self.state == .playing, self.engine?.hasVideoOutput == false else { return }
+      self.escalateDecoder()
+    }
+  }
+
+  private func escalateDecoder() {
+    guard !hasTriedDecoderEscalation,
+          !hasTriedTransportStreamFallback,
+          let fallback = request?.transportStreamFallback()
+    else { return }
+    hasTriedDecoderEscalation = true
+    hasTriedTransportStreamFallback = true
+    notice = "This stream needs a different decoder; switching."
+    load(fallback)
   }
 
   private func refreshTracks() {

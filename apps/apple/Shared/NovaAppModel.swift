@@ -48,6 +48,34 @@ public final class NovaAppModel {
     sectionState[kind] ?? SectionState()
   }
 
+  /// What has been typed on the sign-in screen.
+  ///
+  /// This lives here rather than in `ConnectView`'s `@State` for the same reason
+  /// `selectedTab` does: the root is re-keyed on the language to fix the
+  /// mirrored-layout bug, and a re-key throws `@State` away. That did not matter
+  /// while the only language switch was in Settings, behind signing in — but the
+  /// sign-in screen now has one of its own, and without this, using it would
+  /// wipe a half-typed form. Cleared on a successful connect.
+  ///
+  /// `method` is the raw value of `ConnectView.Method`; the enum is phone-only
+  /// and this type is shared with the TV app.
+  public struct ConnectDraft: Sendable, Equatable {
+    public var method = "account"
+    /// The account tab asks for an activation code instead of email + password.
+    public var usesActivationCode = false
+    public var email = ""
+    public var password = ""
+    public var activationCode = ""
+    public var host = ""
+    public var username = ""
+    public var providerPassword = ""
+    public var playlistURL = ""
+
+    public init() {}
+  }
+
+  public var connectDraft = ConnectDraft()
+
   /// Which tab is showing.
   ///
   /// Lives here rather than in `RootView` because the root is re-keyed on the
@@ -197,7 +225,16 @@ public final class NovaAppModel {
 
   public func play(episode: CatalogEpisode, seriesTitle: String) {
     guard let url = URL(string: episode.streamUrl) else { return }
-    nowPlaying = nil
+
+    // Watch history records the **series**, not the episode.
+    //
+    // This path recorded nothing at all, which is why series never appeared in
+    // "Last watched" while films and channels did. The series is the thing
+    // someone wants to get back to — an episode card on Home would have no
+    // artwork of its own and no way back to the season list.
+    let series = store.item(kind: "series", id: episode.seriesId)
+    nowPlaying = series
+    if let series { library.recordWatch(series) }
     store.setPrefetchSuspended(true)
     let resume: TimeInterval = {
       guard library.autoResume,

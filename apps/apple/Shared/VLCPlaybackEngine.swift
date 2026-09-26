@@ -43,6 +43,11 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
   private var lastPublishedSecond = -1
   private var shouldBePlaying = false
   private var startWatchdog: Task<Void, Never>?
+  /// "I can hear it but the picture is black" — see `videoOutputWatchdog`.
+  private var videoWatchdog: Task<Void, Never>?
+  private var hasRetriedWithoutHardwareDecoding = false
+  private var usesSoftwareDecoding = false
+  private var muted = false
 
   public let events: AsyncStream<PlaybackEvent>
 
@@ -55,12 +60,25 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
   }
 
   public func load(_ request: PlaybackRequest) {
+    // A fresh item gets a fresh decoding decision; a reload of the *same* item
+    // by `retryWithSoftwareDecoding` keeps the one it just made.
+    if currentRequest?.url != request.url {
+      hasRetriedWithoutHardwareDecoding = false
+      usesSoftwareDecoding = false
+    }
     currentRequest = request
     hasReportedReady = false
     hasPublishedDuration = false
+    videoWatchdog?.cancel()
     continuation?.yield(.loading)
 
     let media = VLCMedia(url: request.url)
+    if usesSoftwareDecoding {
+      // VideoToolbox accepted the stream and then produced no pictures. Take
+      // the hardware path out of it entirely; software decoding is slower but
+      // it draws.
+      media.addOption(":avcodec-hw=none")
+    }
     // Startup latency, not a playback-ahead target — see PlaybackBuffering.
     let caching = request.isLive
       ? PlaybackBuffering.vlcLiveCachingMilliseconds
@@ -90,8 +108,64 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
 
   public func play() {
     shouldBePlaying = true
+    mediaPlayer.audio?.isMuted = muted
     mediaPlayer.play()
     startWatchdogIfNeeded()
+    videoOutputWatchdog()
+  }
+
+  /// Audio playing over a black screen.
+  ///
+  /// A hardware decoder can accept a stream and then quietly fail to produce
+  /// pictures — most often on this provider's HEVC and on H.264 profiles the
+  /// device does not really implement. VLC reports no error for it: the audio
+  /// elementary stream decodes, the clock advances, and `hasVideoOut` simply
+  /// stays false. Nothing in an error-driven chain ever fires, which is why
+  /// those channels play as sound over black.
+  ///
+  /// So watch for it directly, once per item: if the stream is running and
+  /// still has no video output after a generous grace period, re-open it with
+  /// hardware decoding disabled and keep the viewer's place. A genuinely
+  /// audio-only stream costs one silent reload and then stops being retried.
+  private func videoOutputWatchdog() {
+    videoWatchdog?.cancel()
+    videoWatchdog = Task { [weak self] in
+      // Long enough that a slow open is not mistaken for a dead decoder.
+      try? await Task.sleep(for: .seconds(6))
+      guard let self, !Task.isCancelled, self.shouldBePlaying else { return }
+      guard self.mediaPlayer.isPlaying, !self.mediaPlayer.hasVideoOut else { return }
+
+      if self.hasRetriedWithoutHardwareDecoding {
+        // Software decoding did not help either. Say so — sound over a black
+        // rectangle with no explanation is the worst version of this.
+        self.continuation?.yield(
+          .notice("This stream's video cannot be decoded on this device.")
+        )
+        return
+      }
+      self.retryWithSoftwareDecoding()
+    }
+  }
+
+  private func retryWithSoftwareDecoding() {
+    guard !hasRetriedWithoutHardwareDecoding, let request = currentRequest else { return }
+    hasRetriedWithoutHardwareDecoding = true
+    usesSoftwareDecoding = true
+
+    let resumeAt = TimeInterval(mediaPlayer.time.intValue) / 1000
+    continuation?.yield(.notice("Switching to software decoding for this stream."))
+    var resumed = request
+    if !request.isLive, resumeAt > 1 {
+      resumed = PlaybackRequest(
+        url: request.url,
+        title: request.title,
+        isLive: request.isLive,
+        headers: request.headers,
+        startPosition: resumeAt
+      )
+    }
+    load(resumed)
+    play()
   }
 
   /// The same guard the AVPlayer engine needs, for the same reason: `play()`
@@ -125,6 +199,8 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
     shouldBePlaying = false
     startWatchdog?.cancel()
     startWatchdog = nil
+    videoWatchdog?.cancel()
+    videoWatchdog = nil
     mediaPlayer.stop()
     continuation?.finish()
     continuation = nil
@@ -146,6 +222,8 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
 
   public var isPlaying: Bool { mediaPlayer.isPlaying }
 
+  public var hasVideoOutput: Bool { mediaPlayer.hasVideoOut }
+
   /// PiP needs an `AVPlayerLayer`, which a VLC-rendered surface does not have.
   public var supportsPictureInPicture: Bool { false }
 
@@ -165,6 +243,16 @@ public final class VLCPlaybackEngine: NSObject, PlaybackEngine {
   public func selectSubtitle(_ id: Int) {
     mediaPlayer.currentVideoSubTitleIndex = Int32(id)
     continuation?.yield(.tracksChanged)
+  }
+
+  /// Muting, not disabling the audio track — the selected track stays selected
+  /// and comes back exactly as it was.
+  public var isMuted: Bool {
+    get { mediaPlayer.audio?.isMuted ?? muted }
+    set {
+      muted = newValue
+      mediaPlayer.audio?.isMuted = newValue
+    }
   }
 
   private func tracks(names: [Any], indexes: [Any], current: Int32) -> [TrackOption] {
