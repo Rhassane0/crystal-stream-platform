@@ -1,0 +1,32 @@
+{
+  "testedAt": "2026-09-27T03:11:47.005Z",
+  "environment": "Desktop Chrome, no CPU throttling; focus-to-next-frame is a synthetic keyboard sample",
+  "artworkDeferred": 42,
+  "artworkStarted": 31,
+  "authenticationRequests": 1,
+  "cards": 72,
+  "domNodes": 503,
+  "focusToFrameMedianMs": 16.6,
+  "focusToFrameP95Ms": 17.1,
+  "heapMB": 8,
+  "hlsLibraryLoaded": false,
+  "homeMs": 2056,
+  "images": 73,
+  "longTasks": [],
+  "mode": "full",
+  "uncaughtErrors": 0,
+  "movieColumns": 6,
+  "warmCategory": {
+    "additionalRequests": 0,
+    "ms": 70
+  },
+  "checks": {
+    "boundedCards": true,
+    "singleAuthentication": true,
+    "cleanRuntime": true,
+    "cachedReopen": true,
+    "androidTvMovieColumns": true,
+    "playbackLibraryDeferred": true,
+    "responsiveFocus": true
+  }
+}

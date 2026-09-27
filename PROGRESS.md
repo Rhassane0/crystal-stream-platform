@@ -1,11 +1,14 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-25
+Last reviewed: 2026-09-27 (Tizen checkpoint; iOS passes of 2026-09-25 below; hosted staging unchanged)
 
-Branch: `main` (this checkpoint's phone/TV redesign work lives on
-`new-android-design`, pushed, not merged into `main`)
+Branch: `new-android-design` (Android/TV redesign, Apple clients and the Tizen
+app), pushed, not merged into hosted `main`.
 
 Status: hosted staging prototype; not production-ready or store-published.
+
+**Switching agents:** start with [the Tizen handoff](docs/TIZEN-AGENT-HANDOFF.md).
+The Tizen app is committed on `new-android-design` (`apps/tizen`).
 
 ## Agent handoff rules
 
@@ -25,7 +28,218 @@ past failures below as durable lessons (cause, guard, and regression test), not
 as old status updates that can be mistaken for today's state. Use Git history for
 the full chronological record.
 
-## Latest checkpoint — Apple clients (2026-09-20)
+## Latest checkpoint — missing covers root cause, hero fade (2026-09-27)
+
+- Letters on titles that do have art: `publicItems()` (correctly) stores the
+  saved library without any URL, so after a relaunch My List / history /
+  Continue-watching titles had no `logoUrl`. Fix keeps `publicItems` URL-free
+  (test unchanged) and stores a separate artwork-only map
+  `nova-tv-logos:<scope>`, restored onto saved items in `selectScope`.
+- Security rule for plain storage: every artwork cache (`logos`, `covers`,
+  `art`, `posters`) goes through `storableArt()`, which rejects URLs containing
+  the Xtream username/password or the M3U query. Verified: no localStorage key
+  contains the provider password. Keys are removed on sign-out.
+- Poster repair (Full mode only): movie/series cards with no or failed art look
+  up the details poster (`vodInfo`/`seriesInfo` → `poster`), 2 at a time,
+  remembered per account. Provider data check: 89 of 11,701 movie rows have no
+  list image and almost none have a details poster either, so letters remain
+  correct for those.
+- Hero slides dissolve into the page (long eased bottom gradient, no lower edge
+  or shadow); slides already shown are hidden so only the next one peeks.
+- Verified: 28/28 tests, build; pc-live-check full/lite 7/7 (p95 17.1/17.1 ms,
+  heap 8/5–9 MB); Brave: favourite → reload → My List keeps its poster.
+
+## Previous checkpoint — horizontal hero carousel, no empty covers (2026-09-27)
+
+- Hero is now a horizontal carousel (`heroMarkup`/`heroSlide`/`showSlide`):
+  1480×580 rounded landscape slides, title/meta/actions over the artwork, next
+  slide peeking (scaled 0.94, copy hidden), track moved by a compositor
+  transform. Right past "My List" / Left before "Play" change slide; only the
+  active slide's buttons are focusable. Backdrops upgrade a slide in place
+  (`applyHeroArt`); poster-only slides show the sharp poster with a masked edge.
+  No focus-follow from rails any more (carousel owns the hero).
+- No empty covers on Home: rails and the carousel only take titles with usable
+  artwork (`hasArt`); any image `error` adds its URL to `brokenArt` and Home
+  refreshes in place (debounced) without that title.
+- Until the viewer presses an arrow, a fresh Home hands focus to the hero Play
+  (`homeTouched`), so the first screen opens at the top.
+- M3U placeholder now shows the Xtream get.php form over http.
+- Verified: 28/28 tests, build; pc-live-check full/lite 7/7 (p95 17.1/16.9 ms,
+  heap 9/8 MB); Brave EN/AR screenshots; jump repros still 0 jumps.
+
+## Previous checkpoint — cinematic Home hero (2026-09-27)
+
+- The hero no longer uses the blurred 32×18 canvas wash. Full mode fetches the
+  title's landscape backdrop (`vodInfo(id, false)` / `seriesInfo(id)`, one at a
+  time, background, cached per account in `nova-tv-art:<scope>` including
+  "none", next spotlight title pre-warmed) and shows it sharp at TMDB w1280;
+  otherwise (and always in Light mode) the poster stands sharp on the far side.
+  Images fade into the page at the bottom and toward the copy, fade in on load
+  and get a 16 s push-in (compositor transform; off in Light mode).
+- Verified: 28/28 tests, build; pc-live-check full/lite 7/7 (p95 17.1/16.8 ms,
+  heap 7/6–9 MB); Brave screenshots EN/AR with real backdrops, preview poster.
+
+## Previous checkpoint — Home jump root cause, cover backlog, movie details (2026-09-27)
+
+- Home "jump to top" root cause: with the page scrolled by mouse/wheel, focus
+  stays on the hero; the 7 s spotlight rotation re-focused the hero button and
+  the browser scrolled it into view. Rotation now requires the hero on screen,
+  and every programmatic re-focus uses `focusInPlace` (no scroll). Repro script
+  (wheel to 900 px, wait 20 s) and a 265-press down/right session: no jumps.
+- Cover backlog starts when Home first renders, interleaved vod/series/live
+  (first 16 each, Full mode only). Movies/Series walls opened after 15 s on
+  Home: 13/16 covers present, 16/16 within 3 s (was 4–6/16).
+- Priming calls `page(..., retain=false)` so it never evicts the viewer's
+  categories from the two-entry resident cache (it had broken cached reopen:
+  773 ms + refetch; now 77 ms, 0 requests).
+- New movie details screen (Xtream `get_vod_info`: plot, genre, rating, runtime,
+  director, cast, backdrop), Resume from mm:ss / Start over, remaining-time bar,
+  "More like this" rail; hero Play and Continue-watching play directly
+  (`data-direct`). Back from movie/series details returns to the opening card.
+- Cards show a resume progress bar (`preferences.lengths`, scoped and pruned
+  with `resume`).
+- Verified: typecheck, 28/28 tests, build; pc-live-check full/lite 7/7 (p95
+  16.8/17.0 ms, heap 13/7 MB); Brave: movie details → play → resume → back.
+
+## Previous checkpoint — Tizen loader, Home stability, player rebuild (2026-09-27)
+
+- `ArtworkLoader` (artwork.ts) no longer uses IntersectionObserver: nested
+  scroll containers (page + rails) clipped its margin, so nothing preloaded.
+  It now ranks pending images by distance from the viewport, loads within
+  1 screen (0.5 Light) at 4 (2 Light) concurrent, and re-assigns already
+  loaded URLs instantly on re-render (screen switches no longer re-queue).
+- Home warm-ups call `refreshHome()` (rails only, focus/rail scroll/page scroll
+  kept) instead of a full render; same-view renders restore positions and
+  refocus within the same rail (`captureView`/`railTarget`). Up/Down never
+  enters the sidebar (Android behaviour).
+- Covers: whole wall primed nearest-first at 3 (Light: visible only, 1), plus
+  a post-Home background backlog of the first live/vod/series rows (Full only).
+- Episodes without a still fall back to the series backdrop/poster.
+- Full-screen player rebuilt: thumb, series/episode subline, clock, scrubbable
+  timeline (←/→ 10 s, chained seeks allowed in browser), unmirrored transport,
+  captioned tools (mute, audio/subtitles, Fit/Fill, My List, retry, stop),
+  Next episode, error card. Mute uses `tvaudiocontrol` on TV (new `tv.audio`
+  privilege) and is always released on stop/hide/exit.
+- Verified: typecheck, 28/28 tests, build; pc-live-check full/lite 7/7 (p95
+  17.3/17.5 ms, heap 10/9-10 MB); Brave: every player control exercised,
+  Home browsed during warm-up without focus loss, wall/next-screen preload.
+
+## Previous checkpoint — Tizen covers, series episodes, browser HLS fallback (2026-09-27)
+
+- Package walls prime covers for *visible* tiles (2 in flight, 1 in Light mode,
+  never during playback) like `primePackageCover`; results, including "no
+  artwork", persist in `nova-tv-covers:<scope>` and are cleared on sign-out.
+  Live package covers render as centred logos. First visit to a large VOD wall
+  is download-bound (one provider category was 2.2 MB / 5,640 titles).
+- Series: Xtream `get_series_info` now supplies episode stills, runtime, air
+  date, and series backdrop/genre/rating/cast (`SeriesInfo`). New 16:9 episode
+  cards, provider-prefixed episode titles cleaned, "Continue S E" from history,
+  resume progress bars.
+- Desktop only: when a Chromium build claims native HLS but rejects a stream,
+  the player retries once through HLS.js (AbortError race covered by a test).
+  In Brave, 7 of 10 sampled live packages played; the failures were provider
+  side (PPV "NO EVENT" slots, beIN AFC returning an empty playlist).
+- Clock on sidebar screens, accented home rail titles, one pulsing live dot.
+- Verification: typecheck, 28/28 tests, build; pc-live-check full/lite 7/7
+  (p95 focus 17.3/17.1 ms, heap 8/8 MB). Brave: live, episode playback and
+  resume UI exercised. Samsung hardware still unverified.
+
+## Previous checkpoint — Tizen UI redesign to Android TV parity (2026-09-27)
+
+Local `codex/tizen-tv`: `apps/tizen` view layer (`main.ts` view functions) and
+`public/app.css` rebuilt from the Android TV Compose sources at exactly 2× dp.
+Sign-in now mirrors `TvConnect.kt` (46% brand panel with `assets/banner.png` =
+`nova_tv_banner.png`, chips, language toggle; pill tabs; glass form). Inside:
+expanding sidebar with Android nav icons, focus-following hero with a poster
+"wash" (32×18 canvas upscale instead of CSS blur), Android rails, poster/channel
+cards with tint+monogram fallbacks, package tiles, live split, series detail,
+full-screen player chrome, settings cards, modals. Every `data-action`,
+`data-focus`, id and logic path is unchanged except: initial focus honours
+`data-primary`/skips `data-secondary`, choice pills pass explicit values to
+`language`/`performance`/`reduced`, and an undefined focus key no longer
+matches elements without `data-focus`. No `gap`/grid/logical insets (Chrome 56).
+
+Verification: typecheck, 27/27 tests, build; `pc-live-check` full and lite both
+7/7 against the new test subscription (full: p95 focus 17.2 ms, 502 DOM nodes,
+6 MB heap; lite: 17.4 ms, 286 nodes). Real PC run: M3U sign-in, movie/series/live
+browsing, live HLS playback in split view and full screen, controls auto-hide.
+Home time (1.7 s full) is a different provider/network than earlier samples.
+Not verified on Samsung hardware.
+
+## Previous checkpoint — Tizen performance and real-provider improvements (2026-09-27)
+
+Local `codex/tizen-tv` now reuses sign-in categories, bounds artwork loading to
+two near-screen requests, resizes public TMDB artwork, reuses search indexes,
+allows explicit channel paging during playback, and tolerates cache write failures.
+Series details now match Android TV's backdrop/poster/season/four-column layout,
+with bounded episode and favorites pages, restored saved-item resolution, scoped
+episode IDs, hold-OK favorites, and hiding fullscreen controls. Desktop HLS uses
+native support or lazy HLS.js; Samsung remains on AVPlay. Browser autoplay rejection
+is a paused state, not a codec failure. AVPlay late callbacks cannot overwrite errors.
+
+The new private subscription exposes 99 live, 27 movie and 24 series categories.
+Actual PC playback passed for live HD, a movie, and a series episode; pause,
+seek/resume, fullscreen/preview continuity, cached search and saved favorite
+resolution were exercised. Both native and HLS.js live playback worked; an HLS.js
+sample counted 1,742 frames with one dropped frame. Full/Light benchmark scripts
+record bounded DOM/artwork, one authentication, focus latency and sanitized results.
+All 27 client tests, typecheck and unsigned build pass. Both browser modes pass
+the seven repeatable checks, including six-column movie layout. See
+`docs/tizen-improvements-2026-09-27.md` and `docs/tizen-pc-*-metrics.json`.
+
+No backend deployment, remote migrations, signing, store release or Samsung hardware
+verification was performed. Managed login still needs the previously prepared API
+and schema changes deployed. Subscription credentials remain only in ignored local
+configuration. These are PC observations, not TV performance guarantees.
+
+## Previous checkpoint — Tizen TV local implementation (2026-09-26)
+
+Branch `codex/tizen-tv`, based on `new-android-design` at `79dd6d4`. Added
+`apps/tizen`: packaged TV web client with current Android **TV** tokens/layout,
+AR/EN sidebar/Home/packages/grids/Live split/search/favorites/series/settings,
+managed/direct-provider adapters, single AVPlay controller, secure-session
+adapter, encrypted IndexedDB cache, worker JSON processing, category-first
+loading, deduplicated cached paging and bounded mounted windows. Performance
+Mode retains artwork/layout while reducing animation/window/cache budgets.
+Provider catalog requests are cancelled/paused during playback.
+
+Added local `tizen_tv` device/event validation, explicit optional CORS origins,
+two additive migrations and schema verification. Public staging variables were
+read from the user's external setup note into ignored `.env.local`; Mac setup
+instructions and secret server variables were not used. No deployment or push.
+
+Verification: client typecheck/tests/build; affected API typecheck and 20 tests;
+`pnpm db:verify` verifies 16 migrations and forced RLS. Browser fixture checks
+exercise both languages, artwork, navigation, Live split, series episodes,
+search, favorites and Performance Mode. Exact Android screenshot parity,
+signed WGT/install, actual Samsung codec/network/storage/lifecycle/performance
+results and live managed integration remain unverified. The subsequent real-provider
+PC results are documented in the latest checkpoint above. See `apps/tizen/README.md` for the
+complete remaining boundary, including image decode sizing and large M3U cache.
+
+Rollback: remove the new client and revert local API/CORS changes; neither
+migration has been applied remotely. Older-model support is a provisional target.
+
+## Previous checkpoint — Tizen TV planning (2026-09-26)
+
+Fetched and checked out `origin/new-android-design` at `79dd6d4` in the new
+Windows workspace. Added `docs/tizen-tv-implementation-plan.md`: Android TV
+source-based design parity, packaged Samsung TV web client with AVPlay,
+`tizen_tv` backend compatibility work, phased delivery and functional test gates.
+
+Planning only: no application code, migration, build, deployment or hardware
+test. Checked the existing source/contracts and official Samsung documentation;
+`git diff --check` is the documentation validation. Target TV model/year remains
+to be confirmed; Tizen 6.0 / 2021+ is provisional. Direct provider widget access,
+KeyManager persistence and real-TV playback are the first feasibility gates.
+Current TV source takes precedence over older layout descriptions below.
+
+The user requests the full 2021+ experience plus older-TV Performance Mode,
+with no specific test device available. The plan targets a 2018–2020
+compatibility assessment while retaining design/layout and reducing rendering
+cost. Hardware support remains unverified; 2015–2017 is a separate assessment.
+
+## Previous checkpoint — Apple clients (2026-09-20)
 
 `apps/apple/` now holds native SwiftUI iPhone and Apple TV clients built to
 `docs/ios-tvos-implementation-plan.md`. Branch `new-android-design`, local only,

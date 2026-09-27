@@ -1,0 +1,115 @@
+{
+  "testedAt": "2026-09-26T23:21:22.571Z",
+  "environment": "Windows PC / Node; actual PersonalClient transport",
+  "measurements": [
+    {
+      "operation": "authenticate-and-categories",
+      "ms": 1465,
+      "categories": {
+        "live": 99,
+        "vod": 27,
+        "series": 24
+      }
+    },
+    {
+      "operation": "live-first-category-cold",
+      "ms": 333,
+      "categoryItems": 1,
+      "renderedPageItems": 1,
+      "networkRequests": 1
+    },
+    {
+      "operation": "live-first-category-warm",
+      "ms": 0,
+      "categoryItems": 1,
+      "renderedPageItems": 1,
+      "networkRequests": 0
+    },
+    {
+      "operation": "vod-first-category-cold",
+      "ms": 399,
+      "categoryItems": 437,
+      "renderedPageItems": 72,
+      "networkRequests": 1
+    },
+    {
+      "operation": "vod-first-category-warm",
+      "ms": 0,
+      "categoryItems": 437,
+      "renderedPageItems": 72,
+      "networkRequests": 0
+    },
+    {
+      "operation": "series-first-category-cold",
+      "ms": 399,
+      "categoryItems": 133,
+      "renderedPageItems": 72,
+      "networkRequests": 1
+    },
+    {
+      "operation": "series-first-category-warm",
+      "ms": 0,
+      "categoryItems": 133,
+      "renderedPageItems": 72,
+      "networkRequests": 0
+    },
+    {
+      "operation": "single-live-stream-first-bytes",
+      "ms": 984,
+      "status": 200,
+      "bytesReceived": 773,
+      "contentType": "video/mp2t"
+    }
+  ],
+  "requests": [
+    {
+      "action": "authenticate",
+      "status": 200,
+      "headersMs": 442,
+      "cors": "*"
+    },
+    {
+      "action": "get_live_categories",
+      "status": 200,
+      "headersMs": 328,
+      "cors": "*"
+    },
+    {
+      "action": "get_vod_categories",
+      "status": 200,
+      "headersMs": 301,
+      "cors": "*"
+    },
+    {
+      "action": "get_series_categories",
+      "status": 200,
+      "headersMs": 329,
+      "cors": "*"
+    },
+    {
+      "action": "get_live_streams",
+      "status": 200,
+      "headersMs": 330,
+      "cors": "*"
+    },
+    {
+      "action": "get_vod_streams",
+      "status": 200,
+      "headersMs": 387,
+      "cors": "*"
+    },
+    {
+      "action": "get_series",
+      "status": 200,
+      "headersMs": 298,
+      "cors": "*"
+    },
+    {
+      "action": "get_live_streams",
+      "status": 200,
+      "headersMs": 331,
+      "cors": "*"
+    }
+  ],
+  "result": "catalog-tests-passed"
+}

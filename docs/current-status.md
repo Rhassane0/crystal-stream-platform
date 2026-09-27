@@ -1,8 +1,8 @@
 # +Nova — current project status
 
-Last reviewed: 2026-09-19
+Last reviewed: 2026-09-27 (local Tizen; hosted staging unchanged)
 
-Branch: `main`
+Working branch: `codex/tizen-tv`; hosted staging remains unchanged.
 
 Status: hosted staging prototype; not production-ready or store-published.
 
@@ -14,6 +14,54 @@ durable lessons from past regressions. Update it, and this document when its
 detail changes, in the same change set before declaring meaningful work complete.
 Old implementation states belong in Git history; only reusable cause/guard/test
 lessons belong in the handoff documents.
+
+## Tizen TV real-provider checkpoint (2026-09-27)
+
+The Tizen client has real PC tests with the second user-supplied subscription:
+99 live categories, 27 movie categories and 24 series categories. Native/HLS.js
+live playback, movie and series playback, pause/seek/resume, cached search, saved
+favorite resolution and live preview/fullscreen continuity have been exercised.
+Startup no longer repeats authentication/categories. Artwork loading is bounded
+and public TMDB covers are resized; search indexes are reused and yield while
+processing. Series and favorites have bounded pages, TV-style series details,
+hold-OK favorites and auto-hiding player controls. Explicit channel-page requests
+work during playback, while background catalog work remains paused.
+
+Full/Light browser checks and sanitized timings are in
+`docs/tizen-pc-full-metrics.json`, `docs/tizen-pc-lite-metrics.json`, and
+`docs/tizen-improvements-2026-09-27.md`. No physical-TV result or deployment is
+implied. Managed-account integration, Samsung signing, secure storage on real
+hardware, broad codec/EPG/track/subtitle coverage and long-play soak remain open.
+
+## Tizen TV local implementation checkpoint (2026-09-26)
+
+`codex/tizen-tv` now has a local `apps/tizen` client and additive API/schema
+compatibility changes. The visual reference is current Android TV source,
+not Android phone layout. Catalog loading follows category-first startup,
+cached first paint, encrypted disk reuse, bounded paging/DOM windows and
+cancelled background provider work during playback. Arabic/English fixtures
+and Performance Mode are available in the browser preview.
+
+Client tests/build/typecheck, affected API tests/typecheck and schema checks
+are verified locally. No backend deployment, remote migration, signed WGT,
+Samsung hardware result exists. Real-provider PC testing is recorded above.
+Read [the client README](../apps/tizen/README.md) for
+commands and remaining performance/integration/release work. 2021+ full mode
+and 2018–2020 compatibility are targets, not certified support.
+
+## Previous Tizen TV planning checkpoint (2026-09-26)
+
+The `new-android-design` branch now has a local documentation-only Samsung
+Tizen TV plan in [tizen-tv-implementation-plan.md](tizen-tv-implementation-plan.md),
+based on Android TV source at `79dd6d4`. No Tizen implementation, backend/schema
+change, deployment or hardware verification has been performed. Proposed target:
+Tizen 6.0 / 2021+ pending the user's TV model. First gates are native AVPlay,
+installed-widget provider/API access and secure persistence. Historical Android
+UI descriptions in this document are not the redesign branch's design authority.
+
+The user requests full design on 2021+ TVs and a lighter mode on older models.
+The plan now includes a provisional 2018–2020 compatibility tier with identical
+screen/layout goals and lower rendering costs; all hardware support is unverified.
 
 ## Hosted staging
 

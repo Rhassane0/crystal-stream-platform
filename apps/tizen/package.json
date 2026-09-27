@@ -1,0 +1,19 @@
+{
+  "name": "@iptv/tizen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/preview.mjs",
+    "build": "node tools/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "node --experimental-transform-types --test tests/*.test.ts",
+    "package": "node tools/package-wgt.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "hls.js": "1.7.3",
+    "typescript": "5.9.3"
+  }
+}

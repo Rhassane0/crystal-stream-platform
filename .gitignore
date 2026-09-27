@@ -30,6 +30,8 @@ android-*.png
 *.apk
 *.aab
 *.ipa
+*.wgt
+apps/tizen/tizen-*.png
 
 # Private credential notes. NOVA-MAC-SETUP.md says it should live outside the
 # git tree; while it sits here, make sure `git add -A` cannot commit it.
