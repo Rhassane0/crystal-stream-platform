@@ -5,6 +5,9 @@ export interface CatalogCategory {
   name: string;
   kind: CatalogItemKind;
   itemCount?: number;
+  /** First artwork in the package, so apps can show package covers without
+      loading every package. */
+  coverUrl?: string;
 }
 
 export interface CatalogItem {

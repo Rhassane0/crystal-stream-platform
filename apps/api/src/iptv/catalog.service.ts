@@ -40,6 +40,28 @@ export class CatalogService {
     private readonly config: ConfigService,
   ) {}
 
+  /** The snapshot's categories with a cover each: from the stored catalog
+      when there is one, else from the titles the snapshot carries. A cover
+      lookup failure never fails the Home load. */
+  async withCategoryCovers(
+    session: PlayerSession,
+    snapshot: CatalogSnapshot,
+  ): Promise<CatalogSnapshot['categories']> {
+    const covers = await this.store
+      .getCategoryCovers(session.subscriptionId)
+      .catch(() => new Map<string, string>());
+    for (const item of snapshot.items) {
+      const key = item.kind + ':' + item.categoryId;
+      if (item.categoryId && item.logoUrl && !covers.has(key))
+        covers.set(key, item.logoUrl);
+    }
+    return snapshot.categories.map((category) => {
+      const coverUrl =
+        category.coverUrl ?? covers.get(category.kind + ':' + category.id);
+      return coverUrl ? { ...category, coverUrl } : category;
+    });
+  }
+
   async getCatalog(session: PlayerSession): Promise<CatalogSnapshot> {
     const fresh = await this.cache.getFresh(session.subscriptionId);
     if (fresh) return fresh;
