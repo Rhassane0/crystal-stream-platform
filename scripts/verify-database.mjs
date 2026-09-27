@@ -124,6 +124,21 @@ try {
     );
   }
 
+  const tizenPlatform = await database.query(`
+    select 'tizen_tv'::app_private.device_platform::text as platform
+  `);
+  if (tizenPlatform.rows[0]?.platform !== "tizen_tv") {
+    throw new Error("Tizen device platform migration was not applied");
+  }
+  const platformConstraint = await database.query(`
+    select pg_get_constraintdef(oid) as definition
+    from pg_constraint
+    where conrelid = 'app_private.content_viewing_events'::regclass
+      and conname = 'content_viewing_events_platform_check'
+  `);
+  if (!platformConstraint.rows[0]?.definition.includes("tizen_tv")) {
+    throw new Error("Viewing events do not accept the Tizen platform");
+  }
   const plans = await database.query(
     `select code, duration_days, is_active from app_private.plans`,
   );

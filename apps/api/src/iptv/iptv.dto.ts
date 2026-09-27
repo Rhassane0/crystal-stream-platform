@@ -96,8 +96,8 @@ export class PerformanceSampleDto {
   outcome!: 'success' | 'failure' | 'preparing' | 'stale';
 
   @IsOptional()
-  @IsIn(['android', 'android_tv', 'ios'])
-  platform?: 'android' | 'android_tv' | 'ios';
+  @IsIn(['android', 'android_tv', 'ios', 'tizen_tv'])
+  platform?: 'android' | 'android_tv' | 'ios' | 'tizen_tv';
 }
 
 export class ViewingProgressDto {
@@ -136,6 +136,6 @@ export class ViewingProgressDto {
   @IsBoolean()
   completed = false;
 
-  @IsIn(['android', 'android_tv', 'ios'])
-  platform!: 'android' | 'android_tv' | 'ios';
+  @IsIn(['android', 'android_tv', 'ios', 'tizen_tv'])
+  platform!: 'android' | 'android_tv' | 'ios' | 'tizen_tv';
 }

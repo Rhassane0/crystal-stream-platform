@@ -12,8 +12,8 @@ export class BootstrapDeviceDto {
   @Length(8, 256)
   installationId!: string;
 
-  @IsIn(['ios', 'tvos', 'android', 'android_tv', 'fire_tv'])
-  platform!: 'ios' | 'tvos' | 'android' | 'android_tv' | 'fire_tv';
+  @IsIn(['ios', 'tvos', 'android', 'android_tv', 'fire_tv', 'tizen_tv'])
+  platform!: 'ios' | 'tvos' | 'android' | 'android_tv' | 'fire_tv' | 'tizen_tv';
 
   @IsString()
   @Length(1, 120)
