@@ -214,8 +214,12 @@ export class ManagedClient {
     categoryId?: string,
     offset = 0,
     search?: string,
+    limit = 72,
   ): Promise<Catalog> {
-    const params = new URLSearchParams({ offset: String(offset), limit: "72" });
+    const params = new URLSearchParams({
+      offset: String(offset),
+      limit: String(limit),
+    });
     if (kind) params.set("kind", kind);
     if (categoryId) params.set("categoryId", categoryId);
     if (search) params.set("search", search);
@@ -435,7 +439,9 @@ export class PersonalClient {
             throw new Error("Invalid catalog response");
           if (result.length > 25000)
             throw new Error("Category item limit exceeded");
-          if (!cached)
+          // Cover priming (retain = false) only needs the first poster:
+          // it must not push the viewer's packages out of the disk cache.
+          if (!cached && retain)
             void this.disk
               ?.put(this.scope, "category:" + cacheKey, result)
               .catch(() => {});
@@ -461,32 +467,9 @@ export class PersonalClient {
       this.resident.set(cacheKey, rows);
     }
     if (!Array.isArray(rows)) throw new Error("Invalid catalog response");
-    const items: Item[] = rows.slice(offset, offset + 72).map((row) => {
-      const id = String(row.stream_id ?? row.series_id);
-      return {
-        id,
-        title: String(row.name || "Untitled"),
-        kind,
-        categoryId,
-        streamUrl:
-          kind === "series"
-            ? undefined
-            : this.stream(
-                kind,
-                id,
-                kind === "live"
-                  ? "ts"
-                  : String(row.container_extension || "mp4"),
-              ),
-        browserStreamUrl:
-          kind === "live" && this.liveHls
-            ? this.stream(kind, id, "m3u8")
-            : undefined,
-        logoUrl: safeArtwork(row.stream_icon || row.cover),
-        description: row.plot,
-        year: String(row.year || ""),
-      };
-    });
+    const items: Item[] = rows
+      .slice(offset, offset + 72)
+      .map((row) => this.toItem(kind, categoryId, row));
     return {
       provider: "xtream",
       fetchedAt: new Date().toISOString(),
@@ -495,6 +478,34 @@ export class PersonalClient {
       offset,
       total: rows.length,
       hasMore: offset + 72 < rows.length,
+    };
+  }
+  private toItem(kind: Kind, categoryId: string, row: any): Item {
+    const id = String(row.stream_id ?? row.series_id);
+    return {
+      id,
+      title: String(row.name || "Untitled"),
+      kind,
+      categoryId,
+      streamUrl:
+        kind === "series"
+          ? undefined
+          : this.stream(
+              kind,
+              id,
+              kind === "live"
+                ? "ts"
+                : String(row.container_extension || "mp4"),
+            ),
+      browserStreamUrl:
+        kind === "live" && this.liveHls
+          ? this.stream(kind, id, "m3u8")
+          : undefined,
+      logoUrl: safeArtwork(row.stream_icon || row.cover),
+      description: row.plot,
+      year: String(row.year || ""),
+      added: Number(row.added || row.last_modified) || undefined,
+      rating: Number(row.rating_5based) * 2 || Number(row.rating) || undefined,
     };
   }
   async series(
@@ -547,6 +558,310 @@ export class PersonalClient {
   async seriesInfo(id: string): Promise<SeriesInfo> {
     return (await this.series(id)).info || {};
   }
+  /**
+   * First poster of a movie or series package without downloading the whole
+   * package: the list is read as it streams in and the transfer is stopped
+   * at the first usable artwork (typically within the first 2 KB, versus up
+   * to megabytes for the full list). Resolves "" when the package has no
+   * artwork at all, and undefined when this shortcut cannot decide (not
+   * Xtream, nothing usable in the first 256 KB, or a transport problem), in
+   * which case the caller uses the regular `page()` path.
+   */
+  categoryCover(kind: Kind, categoryId: string): Promise<string | undefined> {
+    if (this.provider.type !== "xtream" || this.playbackActive)
+      return Promise.resolve(undefined);
+    const url = new URL(
+      "player_api.php",
+      httpUrl(this.provider.host).replace(/\/?$/, "/"),
+    );
+    url.searchParams.set("username", this.provider.username);
+    url.searchParams.set("password", this.provider.password);
+    url.searchParams.set(
+      "action",
+      kind === "series" ? "get_series" : "get_" + kind + "_streams",
+    );
+    url.searchParams.set("category_id", categoryId);
+    const field =
+      kind === "series"
+        ? /"cover"\s*:\s*"((?:[^"\\]|\\.)+)"/g
+        : /"stream_icon"\s*:\s*"((?:[^"\\]|\\.)+)"/g;
+    const limit = 256 * 1024;
+    const find = (text: string) => {
+      field.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = field.exec(text))) {
+        try {
+          const value = safeArtwork(JSON.parse('"' + match[1] + '"'));
+          if (value) return value;
+        } catch {
+          /* Malformed escape: keep looking. */
+        }
+      }
+      return undefined;
+    };
+    return this.streamScan(url.href, (text, done) => find(text) || (done ? "" : undefined), limit);
+  }
+  /**
+   * The first `count` titles of a package without downloading all of it:
+   * the list is cut after the `count`-th complete entry (a few KB instead of
+   * up to megabytes). Nothing is cached, so the viewer's own browsing cache is
+   * untouched. Falls back to `page()` for M3U or when the shortcut fails.
+   */
+  async categoryHead(kind: Kind, categoryId: string, count = 12): Promise<Item[]> {
+    if (this.provider.type === "xtream" && !this.playbackActive) {
+      const url = new URL(
+        "player_api.php",
+        httpUrl(this.provider.host).replace(/\/?$/, "/"),
+      );
+      url.searchParams.set("username", this.provider.username);
+      url.searchParams.set("password", this.provider.password);
+      url.searchParams.set(
+        "action",
+        kind === "series" ? "get_series" : "get_" + kind + "_streams",
+      );
+      url.searchParams.set("category_id", categoryId);
+      // Incremental scan state: position, nesting depth, string/escape flags.
+      let index = 0,
+        depth = 0,
+        entries = 0,
+        inString = false,
+        escaped = false;
+      const rows = await this.streamScan<any[]>(
+        url.href,
+        (text, done) => {
+          for (; index < text.length; index++) {
+            const char = text[index];
+            if (inString) {
+              if (escaped) escaped = false;
+              else if (char === "\\") escaped = true;
+              else if (char === '"') inString = false;
+            } else if (char === '"') inString = true;
+            else if (char === "[" || char === "{") depth++;
+            else if (char === "]" || char === "}") {
+              depth--;
+              if (depth === 1 && char === "}" && ++entries >= count) {
+                try {
+                  return JSON.parse(text.slice(0, index + 1) + "]");
+                } catch {
+                  return [];
+                }
+              }
+            }
+          }
+          if (!done) return undefined;
+          try {
+            return JSON.parse(text);
+          } catch {
+            return [];
+          }
+        },
+        512 * 1024,
+      );
+      if (Array.isArray(rows) && rows.length)
+        return rows.slice(0, count).map((row) => this.toItem(kind, categoryId, row));
+    }
+    const page = await this.page(kind, categoryId, 0, false, false);
+    return page.items.slice(0, count);
+  }
+  /**
+   * Streams a JSON array from the provider and hands each top-level entry to
+   * `onRow` as soon as it has arrived (return true to stop early). Text is
+   * dropped once parsed, so memory stays flat whatever the list size.
+   */
+  private streamRows(
+    action: string,
+    onRow: (row: any) => boolean,
+    timeout = 120000,
+  ): Promise<void> {
+    if (this.provider.type !== "xtream")
+      return Promise.reject(new Error("Not an Xtream source"));
+    const url = new URL(
+      "player_api.php",
+      httpUrl(this.provider.host).replace(/\/?$/, "/"),
+    );
+    url.searchParams.set("username", this.provider.username);
+    url.searchParams.set("password", this.provider.password);
+    url.searchParams.set("action", action);
+    let buffer = "",
+      index = 0,
+      depth = 0,
+      start = -1,
+      inString = false,
+      escaped = false,
+      stopped = false;
+    const feed = (chunk: string) => {
+      buffer += chunk;
+      for (; index < buffer.length && !stopped; index++) {
+        const char = buffer[index];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (char === "\\") escaped = true;
+          else if (char === '"') inString = false;
+        } else if (char === '"') inString = true;
+        else if (char === "{") {
+          if (depth === 1) start = index;
+          depth++;
+        } else if (char === "[") depth++;
+        else if (char === "}" || char === "]") {
+          depth--;
+          if (depth === 1 && char === "}" && start >= 0) {
+            try {
+              stopped = onRow(JSON.parse(buffer.slice(start, index + 1)));
+            } catch {
+              /* A malformed entry is skipped. */
+            }
+            start = -1;
+          }
+        }
+      }
+      const keep = start >= 0 ? start : index;
+      buffer = buffer.slice(keep);
+      index -= keep;
+      if (start >= 0) start = 0;
+      return stopped;
+    };
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let stop: () => void = () => {};
+      const cancel = () => finish(new Error("Search cancelled"));
+      this.cancellers.add(cancel);
+      const timer = setTimeout(() => finish(new Error("Search timed out")), timeout);
+      function finish(error?: Error) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        stop();
+        if (error) reject(error);
+        else resolve();
+      }
+      const done = () => {
+        this.cancellers.delete(cancel);
+      };
+      if (typeof fetch !== "undefined" && typeof TextDecoder !== "undefined") {
+        const controller =
+          typeof AbortController !== "undefined" ? new AbortController() : undefined;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+        stop = () => {
+          done();
+          void reader?.cancel().catch(() => {});
+          controller?.abort();
+        };
+        fetch(url.href, { signal: controller?.signal })
+          .then(async (response) => {
+            if (!response.ok || !response.body)
+              return finish(new HttpError(response.status));
+            reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            for (;;) {
+              const { done: end, value } = await reader.read();
+              if (settled) return;
+              if (end) return finish();
+              if (feed(decoder.decode(value, { stream: true }))) return finish();
+            }
+          })
+          .catch((cause) => finish(cause instanceof Error ? cause : new Error("Search failed")));
+      } else if (typeof XMLHttpRequest !== "undefined") {
+        const xhr = new XMLHttpRequest();
+        let read = 0;
+        stop = () => {
+          done();
+          xhr.abort();
+        };
+        const pull = () => {
+          const text = xhr.responseText;
+          const stopEarly = feed(text.slice(read));
+          read = text.length;
+          return stopEarly;
+        };
+        xhr.open("GET", url.href);
+        xhr.onprogress = () => {
+          if (pull()) finish();
+        };
+        xhr.onload = () => {
+          if (xhr.status < 200 || xhr.status >= 300) return finish(new HttpError(xhr.status));
+          pull();
+          finish();
+        };
+        xhr.onerror = () => finish(new Error("Search failed"));
+        xhr.send();
+      } else finish(new Error("Search unavailable"));
+    });
+  }
+  /**
+   * Reads a response as it streams in and stops the transfer as soon as
+   * `scan` returns a value (`done` is true once the whole body is in).
+   * Resolves undefined past `limit` characters, on a transport problem, after
+   * 15 s, or when playback cancels background work.
+   */
+  private streamScan<T>(
+    href: string,
+    scan: (text: string, done: boolean) => T | undefined,
+    limit: number,
+  ): Promise<T | undefined> {
+    return new Promise<T | undefined>((resolve) => {
+      let settled = false;
+      let stop: () => void = () => {};
+      const unregister = (() => {
+        this.cancellers.add(cancel);
+        return () => this.cancellers.delete(cancel);
+      })();
+      const timer = setTimeout(() => finish(undefined), 15000);
+      function finish(value: T | undefined) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        unregister();
+        stop();
+        resolve(value);
+      }
+      function cancel() {
+        finish(undefined);
+      }
+      if (typeof fetch !== "undefined" && typeof TextDecoder !== "undefined") {
+        const controller =
+          typeof AbortController !== "undefined" ? new AbortController() : undefined;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+        stop = () => {
+          void reader?.cancel().catch(() => {});
+          controller?.abort();
+        };
+        fetch(href, { signal: controller?.signal })
+          .then(async (response) => {
+            if (!response.ok || !response.body) return finish(undefined);
+            reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let text = "";
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (settled) return;
+              if (done) return finish(scan(text, true));
+              text += decoder.decode(value, { stream: true });
+              const found = scan(text, false);
+              if (found !== undefined) return finish(found);
+              if (text.length > limit) return finish(undefined);
+            }
+          })
+          .catch(() => finish(undefined));
+      } else if (typeof XMLHttpRequest !== "undefined") {
+        const xhr = new XMLHttpRequest();
+        stop = () => xhr.abort();
+        xhr.open("GET", href);
+        xhr.onprogress = () => {
+          const found = scan(xhr.responseText, false);
+          if (found !== undefined) finish(found);
+          else if (xhr.responseText.length > limit) finish(undefined);
+        };
+        xhr.onload = () =>
+          finish(
+            xhr.status >= 200 && xhr.status < 300
+              ? scan(xhr.responseText, true)
+              : undefined,
+          );
+        xhr.onerror = () => finish(undefined);
+        xhr.send();
+      } else finish(undefined);
+    });
+  }
   /** Movie details (Xtream get_vod_info); M3U playlists have none. */
   async vodInfo(id: string, foreground = true): Promise<SeriesInfo> {
     if (this.provider.type !== "xtream") return {};
@@ -587,17 +902,15 @@ export class PersonalClient {
       if (!current()) return [];
       let pending = this.searchIndexes.get(kind);
       if (!pending) {
-        pending = this.xtream(
+        // The whole list is read as a stream, one entry at a time, keeping
+        // only what search needs: large providers exceed any single-response
+        // size cap (this used to fail on libraries over 12 MB / 25,000 titles).
+        const items: (Item & { extension?: string })[] = [];
+        pending = this.streamRows(
           kind === "series" ? "get_series" : "get_" + kind + "_streams",
-        ).then(async (rows) => {
-          if (!Array.isArray(rows) || rows.length > 25000)
-            throw new Error("Search index limit exceeded");
-          const items: (Item & { extension?: string })[] = [];
-          for (let index = 0; index < rows.length; index++) {
-            if (index % 500 === 0)
-              await new Promise((resolve) => setTimeout(resolve, 0));
-            const row = rows[index],
-              id = String(row.stream_id ?? row.series_id);
+          (row) => {
+            if (items.length >= 200000) return true;
+            const id = String(row.stream_id ?? row.series_id);
             items.push({
               id,
               title: String(row.name || ""),
@@ -607,9 +920,9 @@ export class PersonalClient {
               extension:
                 kind === "live" ? "ts" : row.container_extension || "mp4",
             });
-          }
-          return items;
-        });
+            return false;
+          },
+        ).then(() => items);
         this.searchIndexes.set(kind, pending);
         void pending.catch(() => {
           if (this.searchIndexes.get(kind) === pending)

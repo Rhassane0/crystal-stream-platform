@@ -1,16 +1,16 @@
 {
-  "testedAt": "2026-09-27T03:11:47.005Z",
+  "testedAt": "2026-09-27T22:17:41.027Z",
   "environment": "Desktop Chrome, no CPU throttling; focus-to-next-frame is a synthetic keyboard sample",
   "artworkDeferred": 42,
   "artworkStarted": 31,
   "authenticationRequests": 1,
   "cards": 72,
   "domNodes": 503,
-  "focusToFrameMedianMs": 16.6,
-  "focusToFrameP95Ms": 17.1,
-  "heapMB": 8,
+  "focusToFrameMedianMs": 16.7,
+  "focusToFrameP95Ms": 17,
+  "heapMB": 9,
   "hlsLibraryLoaded": false,
-  "homeMs": 2056,
+  "homeMs": 1890,
   "images": 73,
   "longTasks": [],
   "mode": "full",
@@ -18,7 +18,7 @@
   "movieColumns": 6,
   "warmCategory": {
     "additionalRequests": 0,
-    "ms": 70
+    "ms": 64
   },
   "checks": {
     "boundedCards": true,

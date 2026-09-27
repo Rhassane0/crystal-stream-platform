@@ -111,3 +111,95 @@ test("saved favorite beyond the first page resolves without repeated category do
     globalThis.fetch = original;
   }
 });
+test("package covers stream only the start of a movie list and stop at the first poster", async () => {
+  const original = globalThis.fetch;
+  const encoder = new TextEncoder();
+  let pulled = 0,
+    cancelled = false;
+  const chunks = [
+    '[{"stream_id":1,"name":"No art","stream_icon":""},',
+    '{"stream_id":2,"name":"First","stream_icon":"https:\/\/image.tmdb.org\/t\/p\/w500\/a.jpg"},',
+    '{"stream_id":3,"name":"Later","stream_icon":"https://img.example/b.jpg"}',
+    ...Array.from({ length: 50 }, () => ',{"stream_id":9,"name":"x","stream_icon":"https://img.example/c.jpg"}'),
+    "]",
+  ];
+  const requested: string[] = [];
+  globalThis.fetch = async (input) => {
+    requested.push(String(input));
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (pulled < chunks.length) controller.enqueue(encoder.encode(chunks[pulled++]));
+          else controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+  };
+  try {
+    const client = new PersonalClient(provider);
+    assert.equal(
+      await client.categoryCover("vod", "7"),
+      "https://image.tmdb.org/t/p/w500/a.jpg",
+    );
+    assert.ok(cancelled, "the rest of the list is not downloaded");
+    assert.ok(pulled < chunks.length / 2);
+    assert.match(requested[0], /action=get_vod_streams/);
+    assert.match(requested[0], /category_id=7/);
+    globalThis.fetch = async () => new Response("[]");
+    assert.equal(await client.categoryCover("series", "3"), "", "an empty package has no artwork");
+    globalThis.fetch = async () => new Response("oops", { status: 500 });
+    assert.equal(await client.categoryCover("vod", "1"), undefined, "undecided: use the regular path");
+    globalThis.fetch = async () =>
+      new Response('[{"series_id":5,"name":"S","cover":"https://img.example/s.jpg"}]');
+    assert.equal(await client.categoryCover("series", "4"), "https://img.example/s.jpg");
+    client.setPlaybackActive(true);
+    assert.equal(await client.categoryCover("vod", "2"), undefined, "never runs during playback");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+test("Home warm-ups read only the first titles of a package and stop the transfer", async () => {
+  const original = globalThis.fetch;
+  const encoder = new TextEncoder();
+  let pulled = 0,
+    cancelled = false;
+  const chunks = [
+    '[{"stream_id":1,"name":"A \\"quoted\\" {brace}","stream_icon":"https://img.example/1.jpg","container_extension":"mkv"},',
+    '{"stream_id":2,"name":"B","stream_icon":"https:\/\/img.example\/2.jpg"},{"stream_id":3,"na',
+    'me":"C","stream_icon":""}',
+    ...Array.from({ length: 50 }, () => ',{"stream_id":9,"name":"x","stream_icon":""}'),
+    "]",
+  ];
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (pulled < chunks.length) controller.enqueue(encoder.encode(chunks[pulled++]));
+          else controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    );
+  try {
+    const client = new PersonalClient(provider);
+    const items = await client.categoryHead("vod", "7", 3);
+    assert.deepEqual(
+      items.map((x) => x.title),
+      ['A "quoted" {brace}', "B", "C"],
+    );
+    assert.equal(items[0].categoryId, "7");
+    assert.ok(items[0].streamUrl?.endsWith("/1.mkv"));
+    assert.equal(items[1].logoUrl, "https://img.example/2.jpg");
+    assert.ok(cancelled, "the rest of the list is not downloaded");
+    globalThis.fetch = async () => new Response('[{"series_id":5,"name":"S","cover":"https://img.example/s.jpg"}]');
+    const short = await client.categoryHead("series", "4", 12);
+    assert.deepEqual(short.map((x) => x.id), ["5"], "a short package is read whole");
+  } finally {
+    globalThis.fetch = original;
+  }
+});

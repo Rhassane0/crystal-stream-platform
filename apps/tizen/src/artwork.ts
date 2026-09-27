@@ -62,7 +62,10 @@ export class ArtworkLoader {
     this.root = root;
     for (const [img, done] of this.active)
       if (!img.isConnected) {
+        // Cancelled mid-load (its screen was replaced or parked): queue it
+        // again so it loads if that screen comes back.
         img.removeAttribute("src");
+        if (img.dataset.loading) img.dataset.src = img.dataset.loading;
         done();
       }
     for (const img of Array.from(
@@ -106,9 +109,11 @@ export class ArtworkLoader {
   private start(img: HTMLImageElement) {
     const url = img.dataset.src!;
     delete img.dataset.src;
+    img.dataset.loading = url;
     let timer: ReturnType<typeof setTimeout>;
     const done = () => {
       if (!this.active.delete(img)) return;
+      delete img.dataset.loading;
       clearTimeout(timer);
       img.onload = img.onerror = null;
       this.schedule();

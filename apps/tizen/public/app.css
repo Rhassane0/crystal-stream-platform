@@ -2914,3 +2914,35 @@ input::placeholder {
 .slide.past {
   opacity: 0;
 }
+
+/* Settings: who this TV is signed in as. */
+.account-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 28px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+}
+.account-badge {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  border-radius: 14px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 24px;
+  font-weight: 800;
+  -webkit-margin-end: 22px;
+}
+.account-row strong {
+  display: block;
+  font-size: 26px;
+  color: var(--paper);
+}
+.account-row div span {
+  display: block;
+  margin-top: 4px;
+  font-size: 22px;
+  color: var(--mist);
+}

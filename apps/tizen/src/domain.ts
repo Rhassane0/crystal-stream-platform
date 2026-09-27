@@ -10,12 +10,17 @@ export interface Item {
   logoUrl?: string;
   description?: string;
   year?: string;
+  /** Playlist ranking hints: when it was added (Unix seconds), rating /10. */
+  added?: number;
+  rating?: number;
 }
 export interface Category {
   id: string;
   name: string;
   kind: Kind;
   itemCount?: number;
+  /** Account catalogs: the package's first artwork, chosen by the server. */
+  coverUrl?: string;
 }
 export interface Catalog {
   provider: string;
@@ -71,7 +76,7 @@ export interface AuthSession {
   access_token: string;
   refresh_token: string;
   expires_in: number;
-  user: { id: string };
+  user: { id: string; email?: string };
 }
 export interface PlayerSession {
   accessToken: string;

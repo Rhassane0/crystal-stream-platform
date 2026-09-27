@@ -2,6 +2,7 @@ import { fixtureCatalog } from "./fixtures.ts";
 import {
   itemKey,
   packageName,
+  httpUrl,
   safeArtwork,
   performanceProfile,
   mergeItems,
@@ -129,6 +130,9 @@ let screen: Screen = preview ? "home" : "connect",
   selectedCategory: Category | undefined,
   seriesItem: Item | undefined;
 let seriesInfo: SeriesInfo | undefined;
+/** Titles Home shows (rows and hero). Set by the library load and its
+    warm-ups only, so Home does not change while the viewer browses. */
+let homeItems: Item[] = catalog?.items.slice(0, 300) || [];
 let homeTouched = false;
 let movieItem: Item | undefined,
   movieInfo: SeriesInfo | undefined,
@@ -175,6 +179,11 @@ let hasMore = false,
 const packageWindows = new Map<Screen, number>();
 const primeRequests = new Set<string>();
 let primeSlots = 0;
+/** True while Home loads its playlist rows; the cover backlog waits. */
+let homeWarming = false;
+/** Every cover fetched this session, including ones not written to storage
+    (cleared with the account). */
+const primedCovers = new Map<string, string>();
 let generation = 0,
   sessionEpoch = 0,
   heartbeatTimer: ReturnType<typeof setTimeout> | undefined,
@@ -280,6 +289,7 @@ function persist() {
 }
 function selectScope(next: string) {
   scope = next;
+  primedCovers.clear();
   loadCovers();
   loadHeroArt();
   loadPosterFix();
@@ -653,12 +663,12 @@ function card(item: Item) {
     "</span></button>"
   );
 }
-function rail(label: string, items: Item[], extra = "") {
+function rail(label: string, items: Item[], extra = "", id = label) {
   // Titles without usable artwork never reach a rail (channels keep a logo tile).
   items = items.filter((x) => x.kind === "live" || hasArt(x));
   return items.length
     ? '<section class="rail" data-rail="' +
-        escape(label) +
+        escape(id) +
         '"><h2 class="section-title">' +
         escape(label) +
         '</h2><div class="rail-items">' +
@@ -676,15 +686,89 @@ function home() {
     "</div></div>"
   );
 }
+/** At most two titles per package and five of a kind among the first eight,
+    like the account's server-side rails (content-discovery diversify). */
+function diversify(items: Item[]) {
+  const selected: Item[] = [],
+    deferred: Item[] = [];
+  const perCategory = new Map<string, number>(),
+    perKind = new Map<string, number>();
+  for (const item of items) {
+    const category = item.categoryId || "";
+    const inCategory = perCategory.get(category) || 0,
+      ofKind = perKind.get(item.kind) || 0;
+    if (inCategory >= 2 || (selected.length < 8 && ofKind >= 5)) {
+      deferred.push(item);
+      continue;
+    }
+    selected.push(item);
+    perCategory.set(category, inCategory + 1);
+    perKind.set(item.kind, ofKind + 1);
+  }
+  return selected.concat(deferred);
+}
+/** Xtream / M3U have no server rails: build the account's rows on the device
+    from the titles Home warmed (rating, date added, the viewer's own
+    packages). Deterministic, so a refresh with the same titles is a no-op.
+    Titles used here are removed from `pool`, so Movies/Series below carry
+    the rest. */
+function playlistRails(pool: Item[]) {
+  const used = new Set<Item>();
+  const take = (list: Item[], count = 12) => {
+    const picked = list.filter((x) => !used.has(x) && hasArt(x)).slice(0, count);
+    for (const x of picked) used.add(x);
+    return picked;
+  };
+  const titles = pool.filter((x) => x.kind !== "live");
+  const byRating = titles
+    .slice()
+    .sort((a, b) => (b.rating || 0) - (a.rating || 0) || Number(b.year || 0) - Number(a.year || 0));
+  const trending = take(diversify(byRating));
+  // Packages the viewer watches or saved come first in their picks.
+  const mine = new Set<string>();
+  for (const key of preferences.history.concat(preferences.favorites)) {
+    const item = allItems().find((x) => itemKey(x) === key);
+    if (item?.categoryId) mine.add(item.kind + ":" + item.categoryId);
+  }
+  const recommended = take(
+    diversify(
+      byRating
+        .filter((x) => mine.has(x.kind + ":" + x.categoryId))
+        .concat(byRating.filter((x) => !mine.has(x.kind + ":" + x.categoryId))),
+    ),
+  );
+  const latest = take(
+    titles
+      .slice()
+      .sort((a, b) => (b.added || 0) - (a.added || 0) || Number(b.year || 0) - Number(a.year || 0)),
+  );
+  const watchedLive = preferences.history
+    .map((key) => pool.find((x) => x.kind === "live" && itemKey(x) === key))
+    .filter((x): x is Item => !!x);
+  const popularLive = take(
+    watchedLive.concat(pool.filter((x) => x.kind === "live" && !watchedLive.includes(x))),
+  );
+  for (let i = pool.length - 1; i >= 0; i--) if (used.has(pool[i])) pool.splice(i, 1);
+  return { trending, recommended, latest, popularLive };
+}
+/** Last Home rails markup, so an unchanged background refresh is a no-op. */
+let railsMarkup = "";
 function homeRails() {
+  railsMarkup = homeRailsMarkup();
+  return railsMarkup;
+}
+function homeRailsMarkup() {
+  // Continue watching / My List resolve saved keys against everything known;
+  // the browsing rows use Home's own stable list.
   const items = allItems();
+  const pool = (homeItems.length ? homeItems : items).slice();
   const recent = preferences.history
     .map((key) => items.find((x) => itemKey(x) === key))
     .filter(
       (x): x is Item =>
         !!x && x.kind !== "live" && (preferences.resume[itemKey(x)] || 0) > 0,
     );
-  const rails = catalog?.rails;
+  const rails = catalog?.rails || playlistRails(pool);
   const categories = catalog?.categories || [];
   const body =
     rail(t("متابعة المشاهدة", "Continue watching"), recent).replace(
@@ -704,17 +788,17 @@ function homeRails() {
     ) +
     rail(
       t("أفلام", "Movies"),
-      items.filter((x) => x.kind === "vod"),
+      pool.filter((x) => x.kind === "vod"),
     ) +
     rail(
       t("مسلسلات", "Series"),
-      items.filter((x) => x.kind === "series"),
+      pool.filter((x) => x.kind === "series"),
     ) +
     (rails?.popularLive?.length
       ? ""
       : rail(
           t("قنوات مباشرة", "Live channels"),
-          items.filter((x) => x.kind === "live"),
+          pool.filter((x) => x.kind === "live"),
         ));
   return (
     body +
@@ -761,8 +845,11 @@ function restoreRails(view: ReturnType<typeof captureView>) {
     app.querySelectorAll<HTMLElement>("[data-rail]"),
   )) {
     const list = element.querySelector<HTMLElement>(".rail-items");
-    if (list && view.rails[element.dataset.rail!])
+    if (list && view.rails[element.dataset.rail!]) {
+      list.style.scrollBehavior = "auto";
       list.scrollLeft = view.rails[element.dataset.rail!];
+      list.style.scrollBehavior = "";
+    }
   }
 }
 function railTarget(view: ReturnType<typeof captureView>) {
@@ -783,9 +870,16 @@ function railTarget(view: ReturnType<typeof captureView>) {
 function refreshHome() {
   const rails = app.querySelector<HTMLElement>(".home-rails");
   if (screen !== "home" || fullscreen || seriesItem || movieItem || !rails) return;
+  const previous = railsMarkup;
+  const markup = homeRails();
+  if (markup === previous) {
+    updateHero();
+    schedulePrime();
+    return;
+  }
   const view = captureView();
   const inRails = rails.contains(document.activeElement);
-  rails.innerHTML = homeRails();
+  rails.innerHTML = markup;
   restoreRails(view);
   if (inRails)
     focusInPlace(railTarget(view) || rails.querySelector<HTMLElement>("button"));
@@ -885,7 +979,7 @@ function hasArt(item: Item) {
     !brokenArt.has(artworkUrl(cover, profile().lite, true)!)
   );
 }
-function heroCandidates(items = allItems()) {
+function heroCandidates(items = homeItems.length ? homeItems : allItems()) {
   if (preferences.reduced) return [];
   return items
     .filter((x) => x.kind !== "live" && hasArt(x))
@@ -1399,6 +1493,8 @@ function connect() {
     name +
     '" placeholder="' +
     escape(placeholder) +
+    '" value="' +
+    escape(connectDraft[name] || "") +
     '" autocomplete="off" required></label>';
   const submit =
     connectionTab === "managed"
@@ -1508,6 +1604,41 @@ function settings() {
         : preview
           ? t("معاينة محلية", "Local preview")
           : "";
+  // Who this TV is signed in as. Playlists show only the server name, never
+  // the username, password or full link.
+  const host = (value: string) => {
+    try {
+      return new URL(httpUrl(value)).hostname;
+    } catch {
+      return "";
+    }
+  };
+  const account =
+    saved?.mode === "managed"
+      ? {
+          badge: "+Nova",
+          title: t("حساب ⁦+Nova⁩", "+Nova account"),
+          detail: saved.auth.user?.email || "",
+        }
+      : saved?.mode === "personal"
+        ? {
+            badge: saved.provider.type === "xtream" ? "Xtream" : "M3U",
+            title:
+              saved.provider.type === "xtream"
+                ? t("قائمة Xtream", "Xtream playlist")
+                : t("قائمة M3U", "M3U playlist"),
+            detail: host(saved.provider.type === "xtream" ? saved.provider.host : saved.provider.url),
+          }
+        : undefined;
+  const accountRow = account
+    ? '<div class="account-row"><span class="account-badge"><bdi dir="ltr">' +
+      escape(account.badge) +
+      "</bdi></span><div><strong>" +
+      account.title +
+      "</strong>" +
+      (account.detail ? '<span dir="ltr">' + escape(account.detail) + "</span>" : "") +
+      "</div></div>"
+    : "";
   const guide = (key: string, meaning: string) =>
     '<div class="guide-row"><span class="guide-key">' +
     key +
@@ -1556,7 +1687,8 @@ function settings() {
         "حدّث قائمة الحزم من المزوّد أو سجّل الخروج من هذا التلفاز.",
         "Refresh the package index from your provider, or sign out of this TV.",
       ),
-      '<div class="settings-actions">' +
+      accountRow +
+        '<div class="settings-actions">' +
         button(labelled("refresh", t("تحديث المكتبة", "Refresh library")), "refresh") +
         button(labelled("logout", t("تسجيل الخروج", "Sign out")), "logout") +
         "</div>",
@@ -2111,6 +2243,66 @@ function playbackScreen() {
   );
 }
 let lastViewId = "";
+const parked: {
+  id: string;
+  node: HTMLElement;
+  view: ReturnType<typeof captureView>;
+}[] = [];
+function parkable(id: string) {
+  const [name, category, series, movie, full] = id.split("|");
+  return (
+    !series &&
+    !movie &&
+    full === "false" &&
+    name !== "connect" &&
+    name !== "settings" &&
+    !(name === "live" && category)
+  );
+}
+/** Details or full-screen playback: the screens a parked list returns from. */
+function opensTitle(id: string) {
+  const [, , series, movie, full] = id.split("|");
+  return !!series || !!movie || full === "true";
+}
+/** Going one level deeper: a title from a list, or a package from its wall. */
+function descends(from: string, to: string) {
+  if (opensTitle(to)) return true;
+  const [fromName, fromCategory] = from.split("|");
+  const [toName, toCategory] = to.split("|");
+  return fromName === toName && !fromCategory && !!toCategory;
+}
+/** Bring a restored screen up to date: covers that arrived while it was
+    parked, My List stars and resume bars. */
+function syncCards(root: HTMLElement) {
+  for (const tile of Array.from(root.querySelectorAll<HTMLElement>(".package[data-value]"))) {
+    const img = tile.querySelector<HTMLImageElement>("img");
+    const cover = categoryCovers.get(tile.dataset.value!);
+    if (img && cover && !img.getAttribute("src") && !img.dataset.src && !preferences.reduced)
+      img.dataset.src = artworkUrl(cover, profile().lite)!;
+  }
+  for (const card of Array.from(root.querySelectorAll<HTMLElement>(".card[data-value]"))) {
+    const key = card.dataset.value!;
+    const cover = card.querySelector<HTMLElement>(".cover");
+    if (!cover) continue;
+    const heart = cover.querySelector(".heart");
+    const favorite = preferences.favorites.includes(key);
+    if (favorite && !heart)
+      cover.insertAdjacentHTML("beforeend", '<span class="heart">' + icon("star") + "</span>");
+    if (!favorite && heart) heart.remove();
+    const resume = preferences.resume[key] || 0,
+      length = preferences.lengths[key] || 0;
+    let bar = cover.querySelector<HTMLElement>(".episode-progress i");
+    if (resume && length) {
+      if (!bar) {
+        cover
+          .querySelector(".scrim")
+          ?.insertAdjacentHTML("afterend", '<span class="episode-progress"><i></i></span>');
+        bar = cover.querySelector<HTMLElement>(".episode-progress i");
+      }
+      if (bar) bar.style.width = Math.min(100, (resume / length) * 100).toFixed(1) + "%";
+    } else cover.querySelector(".episode-progress")?.remove();
+  }
+}
 function render() {
   const activeInput =
     document.activeElement instanceof HTMLInputElement
@@ -2121,18 +2313,48 @@ function render() {
   categoryCovers.clear();
   for (const key in savedCovers)
     if (savedCovers[key]) categoryCovers.set(key, savedCovers[key]);
-  for (const item of allItems())
-    if (
-      item.categoryId &&
-      item.logoUrl &&
-      !categoryCovers.has(item.kind + ":" + item.categoryId)
-    )
-      categoryCovers.set(item.kind + ":" + item.categoryId, item.logoUrl);
+  // Covers fetched this session that may not be stored (links carrying
+  // playlist credentials) still count until the app closes.
+  primedCovers.forEach((image, key) => {
+    if (!categoryCovers.has(key)) categoryCovers.set(key, image);
+  });
+  // Account catalogs carry a cover per package (the server picks each
+  // package's first artwork), so walls need no per-package requests.
+  for (const category of catalog?.categories || []) {
+    const cover = category.kind + ":" + category.id;
+    const art = safeArtwork(category.coverUrl);
+    if (art && !categoryCovers.has(cover)) categoryCovers.set(cover, art);
+  }
+  let learned = false;
+  for (const item of allItems()) {
+    const cover = item.kind + ":" + item.categoryId;
+    if (!item.categoryId || !item.logoUrl || categoryCovers.has(cover)) continue;
+    categoryCovers.set(cover, item.logoUrl);
+    if (!savedCovers[cover] && storableArt(item.logoUrl)) {
+      savedCovers[cover] = storableArt(item.logoUrl)!;
+      learned = true;
+    }
+  }
+  if (learned && scope)
+    try {
+      localStorage.setItem("nova-tv-covers:" + scope, JSON.stringify(savedCovers));
+    } catch {}
   const old = (document.activeElement as HTMLElement)?.dataset.focus;
   const key = focusKey || old;
   // Same view re-rendered (favourite toggled, busy flag…): keep positions.
   const viewId = [screen, selectedCategory?.id, seriesItem?.id, movieItem?.id, fullscreen].join("|");
   const view = viewId === lastViewId && !focusKey ? captureView() : undefined;
+  if (lastViewId && parkable(lastViewId) && descends(lastViewId, viewId)) {
+    const leaving = app.querySelector<HTMLElement>(".content");
+    if (leaving)
+      parked.push({ id: lastViewId, node: leaving, view: captureView() });
+  } else if (
+    viewId !== lastViewId &&
+    !opensTitle(viewId) &&
+    !parked.some((entry) => entry.id === viewId)
+  )
+    // Any other destination (another section, Settings, sign-out) drops them.
+    parked.length = 0;
   lastViewId = viewId;
   focusKey = "";
   document.documentElement.lang = preferences.language;
@@ -2172,6 +2394,19 @@ function render() {
               t("معاينة محلية", "Local preview") +
               "</span>"
             : "");
+  // Back to a parked screen: reuse its nodes instead of the fresh markup.
+  let restored: ReturnType<typeof captureView> | undefined;
+  const index = parked.findIndex((entry) => entry.id === viewId);
+  if (index >= 0) {
+    const entry = parked[index];
+    parked.length = index;
+    const fresh = app.querySelector<HTMLElement>(".content");
+    if (fresh) {
+      fresh.replaceWith(entry.node);
+      restored = entry.view;
+      syncCards(entry.node);
+    }
+  }
   images.refresh(app);
   washBackdrop(app);
   app.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
@@ -2191,6 +2426,10 @@ function render() {
   const form = document.getElementById(
     "connect-form",
   ) as HTMLFormElement | null;
+  if (form) form.oninput = (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input.name) connectDraft[input.name] = input.value;
+  };
   if (form)
     form.onsubmit = (event) => {
       event.preventDefault();
@@ -2206,11 +2445,12 @@ function render() {
       if (searchTimer) clearTimeout(searchTimer);
       searchTimer = setTimeout(() => void searchCatalog(), 350);
     };
-  if (view) {
-    restoreRails(view);
+  if (view || restored) {
+    restoreRails((view || restored)!);
     const content = app.querySelector<HTMLElement>(".content");
-    if (content) content.scrollTop = view.top;
+    if (content) content.scrollTop = (view || restored)!.top;
   }
+  if (pointerInSidebar) app.querySelector(".sidebar")?.classList.add("expanded");
   const elements = focusables();
   const target =
     (view ? railTarget(view) : undefined) ||
@@ -2220,7 +2460,16 @@ function render() {
       (x) => !x.closest(".sidebar") && !x.hasAttribute("data-secondary"),
     ) ||
     elements[0];
-  if (view) focusInPlace(target);
+  if (restored) {
+    focusInPlace(
+      railTarget(restored) ||
+        (restored.focus
+          ? elements.find((x) => x.dataset.focus === restored!.focus)
+          : undefined) ||
+        target,
+    );
+    if (screen === "home") setTimeout(refreshHome, 0);
+  } else if (view) focusInPlace(target);
   else target?.focus();
   if (
     target instanceof HTMLInputElement &&
@@ -2658,6 +2907,7 @@ async function loadCatalog(initial?: Catalog) {
       ...result,
       items: mergeItems(retained, result.items.slice(0, 900)),
     };
+    homeItems = result.items.slice(0, 300);
     screen = "home";
     selectedCategory = undefined;
     heroItem = undefined;
@@ -2667,26 +2917,40 @@ async function loadCatalog(initial?: Catalog) {
     render();
     queueWallCovers();
     if (personal && !player.item) {
-      const warm = ["vod", "series", "live"].reduce<Category[]>(
-        (items, kind) =>
-          items.concat(
-            result.categories
-              .filter((x) => x.kind === kind)
-              .slice(0, kind === "live" ? 1 : 2),
-          ),
-        [],
-      );
+      homeWarming = true;
+      // Movies and series packages alternate, with live rows mixed in after
+      // the first few; each warm-up reads only a package's first titles.
+      const lite = profile().lite;
+      const byKind = (kind: Kind, count: number) =>
+        result.categories.filter((x) => x.kind === kind).slice(0, count);
+      const movies = byKind("vod", lite ? 2 : 6),
+        shows = byKind("series", lite ? 2 : 6),
+        channels = byKind("live", lite ? 1 : 2);
+      const warm: Category[] = [];
+      for (let i = 0; i < Math.max(movies.length, shows.length); i++) {
+        if (movies[i]) warm.push(movies[i]);
+        if (shows[i]) warm.push(shows[i]);
+        if (i === 1) warm.push(...channels);
+      }
+      if (movies.length < 2 && shows.length < 2) warm.push(...channels);
       for (const category of warm) {
         if (run !== generation || player.item) break;
         try {
-          const page = await personal.page(category.kind, category.id);
+          const head = await personal.categoryHead(
+            category.kind,
+            category.id,
+            lite || category.kind === "live" ? 12 : 20,
+          );
           if (run !== generation) break;
-          catalog.items = mergeItems(catalog.items, page.items.slice(0, 12));
+          catalog.items = mergeItems(catalog.items, head);
+          homeItems = mergeItems(homeItems, head, 300);
           refreshHome();
         } catch {
           /* A bad package must not block library entry. */
         }
       }
+      homeWarming = false;
+      schedulePrime();
     }
     await cacheCatalog();
   } catch (cause) {
@@ -2698,6 +2962,9 @@ async function loadCatalog(initial?: Catalog) {
     }
   }
 }
+/** What was typed on the sign-in screen, kept in memory only (never stored)
+    so a failed attempt or a tab switch does not wipe it. Cleared on success. */
+let connectDraft: Record<string, string> = {};
 async function signIn(data: FormData) {
   if (busy) return;
   sessionEpoch++;
@@ -2735,6 +3002,7 @@ async function signIn(data: FormData) {
       saved = { mode: "personal", provider: personal.provider };
     }
     await secure.set("nova-session", saved);
+    connectDraft = {};
     localStorage.removeItem("nova-tv-forgotten");
     scheduleSessions();
     busy = false;
@@ -2755,7 +3023,9 @@ function scheduleSessions() {
     let delay = 30000;
     try {
       const result = await managed!.heartbeat(saved.player.accessToken);
-      delay = Math.max(5, result.nextHeartbeatInSeconds) * 1000;
+      // A reply without a usable interval keeps the 30 s default (NaN would
+      // make setTimeout fire immediately, in a loop).
+      delay = Math.max(5, Number(result?.nextHeartbeatInSeconds) || 30) * 1000;
     } catch (cause) {
       if (cause instanceof HttpError && [401, 403].includes(cause.status)) {
         await refreshSession();
@@ -2915,6 +3185,7 @@ async function logout() {
   catalog = undefined;
   savedItems = [];
   scope = "";
+  primedCovers.clear();
   navigationMemory.clear();
   preferences.favorites = [];
   preferences.history = [];
@@ -3094,7 +3365,10 @@ async function action(actionName: string, value: string) {
       if (value && value === preferences.language) break;
       preferences.language = ar() ? "en" : "ar";
       persist();
-      if (preview) catalog = fixtureCatalog(ar());
+      if (preview) {
+        catalog = fixtureCatalog(ar());
+        homeItems = catalog.items;
+      }
       heroItem = undefined;
       heroIndex = 0;
     heroIndex = 0;
@@ -3292,23 +3566,27 @@ function queueWallCovers() {
   // Light mode (older TVs): covers only for the wall on screen.
   if (profile().lite) return;
   // Interleaved (movies, series, live, …) so every wall's first rows fill
-  // early; movie/series packages are the slow, large downloads.
+  // early.
   const lists = (["vod", "series", "live"] as Kind[]).map((kind) =>
     (catalog?.categories || [])
       .filter((x) => x.kind === kind)
-      .slice(0, 16)
       .map((x) => kind + ":" + x.id),
   );
   coverBacklog = [];
-  for (let i = 0; i < 16; i++)
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  for (let i = 0; i < longest; i++)
     for (const list of lists) if (list[i]) coverBacklog.push(list[i]);
   schedulePrime();
 }
 function primeVisible() {
   primeTimer = undefined;
   if (preview || player.item || preferences.reduced || !catalog) return;
+  // Account: a saved "no artwork" is not trusted (older builds read only one
+  // title); it is asked again once per session.
   const known = (key: string) =>
-    key in savedCovers || categoryCovers.has(key) || primeRequests.has(key);
+    (key in savedCovers && (savedCovers[key] !== "" || saved?.mode !== "managed")) ||
+    categoryCovers.has(key) ||
+    primeRequests.has(key);
   const view = canvas.getBoundingClientRect();
   const active = document.activeElement;
   // Tiles on this screen first (focused, then by distance from the viewport),
@@ -3326,20 +3604,59 @@ function primeVisible() {
     .sort((a, b) => a[0] - b[0])
     .map((x) => x[1]);
   coverBacklog = coverBacklog.filter((key) => !known(key));
-  const limit = profile().lite ? 1 : 3;
-  for (const key of keys.concat(coverBacklog)) {
+  const limit = profile().lite ? 1 : saved?.mode === "managed" ? 2 : 3;
+  for (const key of keys) {
     if (primeSlots >= limit) break;
     if (!known(key)) primeCategory(key);
   }
+  // Playlist covers are tiny streamed reads (stopped at the first poster or
+  // logo), so four may run together.
+  // The background queue waits while Home loads its rows from the same
+  // provider, so the two never compete for its connections.
+  for (const key of homeWarming ? [] : coverBacklog) {
+    if (primeSlots >= (profile().lite ? 1 : saved?.mode === "managed" ? 2 : 4)) break;
+    if (!known(key)) primeCategory(key);
+  }
+}
+/** Warm the browser cache with the cover image of the first screen of the
+    Movies and Series walls (16 each), so they paint from cache when opened.
+    A no-cors fetch stores the bytes without decoding them. Full mode only. */
+const warmedCovers = new Set<string>();
+const primeFailures = new Map<string, number>();
+function warmCover(key: string, image: string) {
+  if (profile().lite || preferences.reduced || player.item) return;
+  const [kind, id] = key.split(":");
+  if (kind !== "vod" && kind !== "series") return;
+  const wall = (catalog?.categories || []).filter((x) => x.kind === kind);
+  if (wall.findIndex((x) => x.id === id) >= 16) return;
+  const url = artworkUrl(image, false);
+  if (!url || warmedCovers.has(url) || typeof fetch === "undefined") return;
+  warmedCovers.add(url);
+  fetch(url, { mode: "no-cors", credentials: "omit" }).catch(() => {});
 }
 function primeCategory(key: string) {
   const category = catalog?.categories.find((x) => x.kind + ":" + x.id === key);
-  const task = !category
+  const firstArt = (page: Catalog) =>
+    page.items.map((x) => x.logoUrl).find((x) => safeArtwork(x)) || "";
+  // Playlists: read only the start of the package list (streamed, stopped at
+  // the first poster or logo); an undecided case uses the full-page path.
+  const client = personal;
+  const task: Promise<string> | undefined = !category
     ? undefined
-    : personal
-      ? personal.page(category.kind, category.id, 0, false, false)
+    : client
+      ? client.categoryCover(category.kind, category.id).then((found) =>
+          found !== undefined
+            ? found
+            : client
+                .page(category.kind, category.id, 0, false, false)
+                .then(firstArt),
+        )
       : saved?.mode === "managed"
-        ? managed!.catalog(saved.player.accessToken, category.kind, category.id)
+        ? managed!
+            // A dozen titles: small, and the first one often has no poster.
+            // The API caches this page separately (its key includes the limit).
+            .catalog(saved.player.accessToken, category.kind, category.id, 0, undefined, 12)
+            .then(firstArt)
         : undefined;
   if (!task) return;
   const run = generation,
@@ -3347,13 +3664,13 @@ function primeCategory(key: string) {
   primeRequests.add(key);
   primeSlots++;
   void task
-    .then((page) => {
+    .then((image) => {
       if (owner !== scope || !catalog) return;
-      const image =
-        page.items.map((x) => x.logoUrl).find((x) => safeArtwork(x)) || "";
-      rememberCover(key, image);
+      if (image || saved?.mode !== "managed") rememberCover(key, image);
       if (image) {
+        primedCovers.set(key, image);
         categoryCovers.set(key, image);
+        warmCover(key, image);
         if (!preferences.reduced) {
           for (const tile of Array.from(
             app.querySelectorAll<HTMLElement>(".package"),
@@ -3366,14 +3683,22 @@ function primeCategory(key: string) {
           images.refresh(app);
         }
       }
-      if (run === generation && !player.item) {
-        catalog.items = mergeItems(catalog.items, page.items.slice(0, 12));
-        void cacheCatalog();
-      }
     })
-    .catch(() => {
-      // Cancelled by playback or a refresh: allow a later retry.
-      if (player.item) primeRequests.delete(key);
+    .catch((cause) => {
+      // Cancelled by playback: retry when it stops. A refused sign-in stops
+      // for good; any other failure (a busy provider or server, a timeout) is
+      // retried with a growing pause, never dropped until the next refresh.
+      if (cause instanceof HttpError && [401, 403].includes(cause.status)) return;
+      if (player.item) {
+        primeRequests.delete(key);
+        return;
+      }
+      const tries = (primeFailures.get(key) || 0) + 1;
+      primeFailures.set(key, tries);
+      setTimeout(() => {
+        primeRequests.delete(key);
+        schedulePrime();
+      }, Math.min(tries * 15000, 120000));
     })
     .finally(() => {
       primeSlots--;
@@ -3384,7 +3709,7 @@ app.addEventListener("focusin", (event) => {
   const element = event.target as HTMLElement;
   app
     .querySelector(".sidebar")
-    ?.classList.toggle("expanded", !!element.closest(".sidebar"));
+    ?.classList.toggle("expanded", !!element.closest(".sidebar") || pointerInSidebar);
   if (heroTimer) clearTimeout(heroTimer);
   if (element.dataset.action === "category") schedulePrime();
 });
@@ -3559,6 +3884,21 @@ app.addEventListener(
   },
   true,
 );
+let pointerInSidebar = false;
+function pointerSidebar(inside: boolean) {
+  pointerInSidebar = inside;
+  app
+    .querySelector(".sidebar")
+    ?.classList.toggle(
+      "expanded",
+      inside || !!document.activeElement?.closest(".sidebar"),
+    );
+}
+app.addEventListener("mouseover", (event) => {
+  const inside = !!(event.target as HTMLElement).closest(".sidebar");
+  if (inside !== pointerInSidebar) pointerSidebar(inside);
+});
+app.addEventListener("mouseleave", () => pointerSidebar(false));
 app.addEventListener("mousemove", () => {
   if (fullscreen) showControls();
 });
@@ -3606,6 +3946,7 @@ async function boot() {
     const cache = await disk.get<Catalog>(scope, "home");
     if (cache) {
       catalog = cache;
+      homeItems = cache.items.slice(0, 300);
       screen = "home";
     }
     render();
