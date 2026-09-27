@@ -1,16 +1,22 @@
-# Prompt: fix +Nova account sessions in the iOS app (for Claude on the Mac)
+# Prompt: fix +Nova account sessions in the iPhone app (for Claude on the Mac)
 
 Written 2026-09-27 on Windows, where the Apple targets cannot be built. Paste
-everything below the line into Claude Code on the Mac, from the repository root,
-on branch `new-android-design` after `git pull`.
+everything below the line into Claude Code on the Mac, from the repository root.
+Scope: the **iPhone app (NovaPhone) only**; the Apple TV app is left as it is.
 
 ---
 
-You are working in the `crystal-stream-platform` monorepo on branch
-`new-android-design`. Read `CLAUDE.md`, the top of `PROGRESS.md`,
+You are working in the `crystal-stream-platform` monorepo, iPhone client in
+`apps/apple`. Read `CLAUDE.md`, the top of `PROGRESS.md`,
 `apps/apple/README.md` and `apps/apple/AGENT-NOTES.md` before changing anything.
-This task is **iOS/tvOS client only** (`apps/apple`). Do not change the API,
-the database, Android, Tizen or the website, and do not push to `main`.
+
+**Scope: the iPhone app (NovaPhone) only.** Do not change the Apple TV app
+(NovaTV) behaviour, the API, the database, Android, Tizen or the website, and do
+not push to `main`. The session logic lives in the shared NovaKit package, which
+NovaTV also uses: implement the fix there, but switch the new behaviour on only
+for the iPhone app (an explicit option that NovaPhone enables when it creates the
+store, or `#if os(iOS)`), so NovaTV behaves exactly as before and still builds.
+Line numbers below are approximate; find the code by name.
 
 ## The problem (measured, not guessed)
 
@@ -116,7 +122,7 @@ Reference implementations: Android `MainActivity.kt` (`scheduleHeartbeat`,
   scheduling uses `nextHeartbeatInSeconds`; a 401 triggers exactly one
   reconnect for several concurrent failures; sign-out only after a failed
   reconnect; `APIError` decodes `code` and maps the five codes.
-- NovaPhone and NovaTV both build.
+- NovaPhone builds; NovaTV still compiles (no behaviour change, no need to test it).
 - On a real iPhone (or the simulator) with the staging +Nova test account:
   sign in, leave the app idle on Home for **5 minutes**, then browse: no
   sign-out. Background the app for 3 minutes, return: still signed in. Check
@@ -124,4 +130,6 @@ Reference implementations: Android `MainActivity.kt` (`scheduleHeartbeat`,
   and no burst of simultaneous catalog requests.
 - Update `PROGRESS.md` (short dated checkpoint: what changed, tests, what was
   verified on device) and `apps/apple/AGENT-NOTES.md`, then commit on
-  `new-android-design`.
+  `new-android-design`. GitHub has newer commits on that branch (the Tizen app
+  and this document), so run `git pull --rebase` before pushing and resolve any
+  `PROGRESS.md` conflict by keeping both sides' entries.
