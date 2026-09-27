@@ -1,7 +1,7 @@
 import helmet from '@fastify/helmet';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { corsOrigins } from './config/cors-origins';
+import { corsOptionsFor, corsOrigins } from './config/cors-origins';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import {
@@ -35,9 +35,10 @@ async function bootstrap() {
         done();
       },
     );
+  const websiteOrigins = corsOrigins(process.env);
   app.enableCors({
-    credentials: true,
-    origin: corsOrigins(process.env),
+    delegator: (request, callback) =>
+      callback(null, corsOptionsFor(request.url ?? '', websiteOrigins)),
   });
   app.useGlobalPipes(
     new ValidationPipe({

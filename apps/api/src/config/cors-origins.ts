@@ -22,3 +22,33 @@ export function corsOrigins(environment: NodeJS.ProcessEnv): string[] {
   }
   return [...new Set(origins)];
 }
+
+/**
+ * Endpoints called only by the device apps (phone, TV, Tizen, iOS). They
+ * authenticate exclusively with an `Authorization: Bearer` token (the API
+ * reads no cookies), so any origin may call them: a packaged Tizen widget, an
+ * emulator or a browser preview sends an origin no allowlist can predict
+ * (often `null` or `file://`).
+ */
+const APP_CLIENT_PATHS = [
+  '/v1/mobile/session',
+  '/v1/device-sessions',
+  '/v1/devices/bootstrap',
+  '/v1/device-activations/redeem',
+  '/v1/health',
+];
+
+export function isAppClientPath(url: string): boolean {
+  const path = url.split('?')[0];
+  return APP_CLIENT_PATHS.some(
+    (prefix) => path === prefix || path.startsWith(prefix + '/'),
+  );
+}
+
+/** Per-request CORS: open, credential-free CORS for the device API; the
+    website allowlist with credentials for everything else. */
+export function corsOptionsFor(url: string, websiteOrigins: string[]) {
+  return isAppClientPath(url)
+    ? { origin: '*', credentials: false }
+    : { origin: websiteOrigins, credentials: true };
+}
