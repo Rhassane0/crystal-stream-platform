@@ -1,6 +1,6 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-27 (staging API + Tizen migrations deployed; Tizen checkpoint; iOS passes of 2026-09-25 below)
+Last reviewed: 2026-09-28 (Tizen sign-in parity: covers, Home rows, search; API package covers on main, deploy unverified)
 
 Branch: `new-android-design` (Android/TV redesign, Apple clients and the Tizen
 app), pushed, not merged into hosted `main`.
@@ -28,7 +28,57 @@ past failures below as durable lessons (cause, guard, and regression test), not
 as old status updates that can be mistaken for today's state. Use Git history for
 the full chronological record.
 
-## Latest checkpoint — staging deployment for Tizen accounts; iOS session diagnosis (2026-09-27)
+## Latest checkpoint — same Home, covers and search for every sign-in (2026-09-28)
+
+Commits on `new-android-design`: `f346d31` (API) and `5fdbd8e` (Tizen), pushed
+as Rhassane0. The API change is also on `main` as `25360f8` (same diff, applied
+onto `5000aee`); Vercel deploys `main`, but the deployed revision was **not
+verified** after the push.
+
+- **API — package covers in the Home catalog:** `GET /v1/device-sessions/catalog`
+  (no kind/category) now returns `categories[].coverUrl`, the first artwork of
+  each package (`CatalogStoreService.getCategoryCovers`: one lateral index seek
+  per category on `catalog_items_page_idx`; falls back to the snapshot's titles;
+  a lookup failure never fails the Home load). Why: the Home snapshot holds only
+  150 titles per kind, so apps asked for a page per package to find its cover,
+  and each cold page could make the API fetch the whole package from the
+  provider (bulkhead 2). No migration. Tests: `jest src/iptv` 58 passed, eslint
+  on the touched files. The SQL was not run against a real database.
+- **Tizen — account walls** use `coverUrl` (seeded into `categoryCovers` on
+  every render). Verified with the real API host intercepted in headless Chrome
+  (fake replies, 30 s per package page): all 30 covers at once, no per-package
+  requests. **Not verified against the live API:** the test account
+  is at its device limit ("maximum number of devices"), and each
+  fresh headless profile registers a new device.
+- **Tizen — playlist (Xtream/M3U) Home** builds the account's rows on the device
+  (`playlistRails`: Trending by rating, Top picks from the viewer's packages,
+  New this week by `added`, Most watched live, then Movies/Series with the rest)
+  from `categoryHead` warm-ups (first 20 titles of 6 movie + 6 series packages,
+  12 of 2 live; Lite keeps 2/2/1), read as a stream and cut early.
+- **Tizen — playlist covers:** `categoryCover` streams live lists too (stops at
+  the first logo); the backlog interleaves live/movies/series, waits while Home
+  warms (`homeWarming`), retries failures forever with backoff (except 401/403),
+  and `primedCovers` keeps covers whose links cannot be stored (they carry the
+  playlist credentials, `storableArt`) — they used to vanish on the next render.
+- **Tizen — search** (Xtream) streams each list entry by entry (`streamRows`,
+  120 s timeout, up to 200k entries). The old path used `request()` (12 MB cap)
+  and rejected lists over 25,000 rows, so it failed on large providers.
+- **Tizen — also:** sign-in fields survive a failed attempt (`connectDraft`,
+  memory only); Settings shows the connected account (+Nova email, or only the
+  playlist server hostname); heartbeat keeps 30 s when a reply has no usable
+  `nextHeartbeatInSeconds` (NaN made it loop).
+- **Verified (real Xtream test line, headless 1920×1080 Full):** Home in 3 s with
+  all rows; wall covers 16/16 on screen by 30 s, ~71/72 per wall by 60 s;
+  search "batman" 72 results in 23 s cold (68 MB of lists), then instant; heap
+  36 MB after the search index. `pnpm test` 30/30, typecheck; WGT rebuilt
+  (unsigned). pc-live-check was not re-run for this change.
+- **Open:** confirm the Vercel deploy of `25360f8` and account-mode covers on a
+  real sign-in; the API's own search path (`search=` on the catalog endpoint)
+  was not reviewed; the search index memory (up to ~200k compact entries) is
+  unmeasured on real TV hardware. IPTV test lines expire after one day — check
+  `user_info.auth` before blaming the app.
+
+## Previous checkpoint — staging deployment for Tizen accounts; iOS session diagnosis (2026-09-27)
 
 - **Hosted Supabase (staging):** the two Tizen migrations were applied in the SQL
   editor, in two separate runs (enum value first). Verified by query:
