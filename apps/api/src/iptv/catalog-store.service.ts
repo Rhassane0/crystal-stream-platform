@@ -210,6 +210,38 @@ export class CatalogStoreService {
     };
   }
 
+  /** First artwork of every package in the current snapshot (one index seek
+      per package), keyed by `kind:categoryId`. */
+  async getCategoryCovers(
+    subscriptionId: string,
+  ): Promise<Map<string, string>> {
+    const result = await this.database.query<{
+      kind: string;
+      category_id: string;
+      logo_url: string;
+    }>(
+      `select c.kind, c.category_id, cover.logo_url
+         from app_private.catalog_categories c
+         join app_private.catalog_snapshots s
+           on s.subscription_id = c.subscription_id and s.generation_id = c.generation_id
+         cross join lateral (
+           select i.logo_url from app_private.catalog_items i
+            where i.subscription_id = c.subscription_id and i.generation_id = c.generation_id
+              and i.kind = c.kind and i.category_id = c.category_id
+              and i.logo_url is not null and i.logo_url <> ''
+            order by i.ordinal limit 1
+         ) cover
+        where c.subscription_id = $1`,
+      [subscriptionId],
+    );
+    return new Map(
+      result.rows.map((row) => [
+        row.kind + ':' + row.category_id,
+        row.logo_url,
+      ]),
+    );
+  }
+
   async getRankedItems(
     subscriptionId: string,
     rail: 'trending' | 'latest' | 'recommended' | 'popular_live',
@@ -276,13 +308,17 @@ export class CatalogStoreService {
         where i.subscription_id = $1::uuid
           and $2::uuid is not null
           and i.kind ${rail === 'popular_live' ? "= 'live'" : "in ('vod', 'series')"}
-          ${rail === 'recommended' ? `and exists (
+          ${
+            rail === 'recommended'
+              ? `and exists (
             select 1 from app_private.content_viewing_events personal_history
              where personal_history.subscription_id = $1::uuid
                and personal_history.user_id = $2::uuid
                and personal_history.kind in ('vod', 'series')
                and personal_history.occurred_at >= now() - interval '180 days'
-          )` : ''}
+          )`
+              : ''
+          }
         group by i.subscription_id, i.generation_id, i.kind, i.item_id, i.title, i.category_id,
                  i.logo_url, i.description, i.release_year, i.stream_url_ciphertext, i.stream_url_iv,
                  i.stream_url_auth_tag, i.stream_url_key_version, i.ordinal, d.first_discovered_at

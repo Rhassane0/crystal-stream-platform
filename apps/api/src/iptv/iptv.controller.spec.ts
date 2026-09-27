@@ -22,6 +22,10 @@ describe('IptvController debug preview', () => {
   const catalog = {
     getCatalog: jest.fn(),
     getCatalogPage: jest.fn(),
+    withCategoryCovers: jest.fn(
+      (_session: unknown, snapshot: { categories: unknown[] }) =>
+        Promise.resolve(snapshot.categories),
+    ),
     getSeriesDetail: jest.fn(),
   };
   const xtream = {

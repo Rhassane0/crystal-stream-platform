@@ -32,6 +32,59 @@ describe('CatalogService', () => {
     expect(xtream.fetchCatalog).not.toHaveBeenCalled();
   });
 
+  it('gives every package a cover from the stored catalog, falling back to snapshot titles', async () => {
+    const getCategoryCovers = jest
+      .fn()
+      .mockResolvedValue(
+        new Map([['vod:1', 'https://img.example/stored.jpg']]),
+      );
+    const service = new CatalogService(
+      { query: jest.fn() } as never,
+      { open: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { getCategoryCovers } as never,
+      { run: jest.fn() } as never,
+      { record: jest.fn() } as never,
+      new ConfigService({}),
+    );
+    const session = {
+      accountId: '10000000-0000-4000-8000-000000000001',
+      deviceId: '30000000-0000-4000-8000-000000000001',
+      subscriptionId: '20000000-0000-4000-8000-000000000001',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const snapshot = {
+      provider: 'xtream' as const,
+      fetchedAt: new Date(),
+      categories: [
+        { id: '1', name: 'A', kind: 'vod' as const },
+        { id: '2', name: 'B', kind: 'series' as const },
+        { id: '3', name: 'C', kind: 'live' as const },
+      ],
+      items: [
+        {
+          id: '9',
+          title: 'x',
+          kind: 'series' as const,
+          categoryId: '2',
+          logoUrl: 'https://img.example/item.jpg',
+        },
+      ],
+    };
+    const categories = await service.withCategoryCovers(session, snapshot);
+    expect(categories.map((category) => category.coverUrl)).toEqual([
+      'https://img.example/stored.jpg',
+      'https://img.example/item.jpg',
+      undefined,
+    ]);
+    expect(getCategoryCovers).toHaveBeenCalledWith(session.subscriptionId);
+    getCategoryCovers.mockRejectedValueOnce(new Error('db down'));
+    const fallback = await service.withCategoryCovers(session, snapshot);
+    expect(fallback[1].coverUrl).toBe('https://img.example/item.jpg');
+  });
+
   it('loads a selected managed Xtream category without rebuilding the full catalog', async () => {
     const credential = {
       type: 'xtream' as const,
