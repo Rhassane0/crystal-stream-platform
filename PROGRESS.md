@@ -1,6 +1,6 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-27 (Tizen checkpoint; iOS passes of 2026-09-25 below; hosted staging unchanged)
+Last reviewed: 2026-09-27 (staging API + Tizen migrations deployed; Tizen checkpoint; iOS passes of 2026-09-25 below)
 
 Branch: `new-android-design` (Android/TV redesign, Apple clients and the Tizen
 app), pushed, not merged into hosted `main`.
@@ -28,7 +28,31 @@ past failures below as durable lessons (cause, guard, and regression test), not
 as old status updates that can be mistaken for today's state. Use Git history for
 the full chronological record.
 
-## Latest checkpoint — missing covers root cause, hero fade (2026-09-27)
+## Latest checkpoint — staging deployment for Tizen accounts; iOS session diagnosis (2026-09-27)
+
+- **Hosted Supabase (staging):** the two Tizen migrations were applied in the SQL
+  editor, in two separate runs (enum value first). Verified by query:
+  `app_private.device_platform` = {web,ios,tvos,android,android_tv,fire_tv,tizen_tv};
+  `content_viewing_events_platform_check` allows android, android_tv, ios,
+  tizen_tv. They are the repo's `20260926183915`/`20260926183923` files;
+  whether the hosted migration-history table records them was not checked.
+- **API deployed from `main` at `e747dd9`** ("Accept Tizen TV devices in the API
+  and schema": the same change as `4b095c9` on this branch, cherry-picked onto
+  `main` `cddd35d`; no redesign code on `main`). Before push: API typecheck,
+  125 tests (2 skipped), `pnpm db:verify` over 16 migrations. Vercel reported
+  success for staging-api and staging-web; `/v1/health/live` and
+  `/v1/health/ready` 200; an unauthenticated `tizen_tv` login now gets 401
+  (was 400 because the deployed DTO rejected `tizen_tv`). A signed-in Tizen
+  login against the new deployment is still to be confirmed.
+  Browser-preview testing may additionally need `TIZEN_CORS_ORIGINS`.
+- **iOS +Nova-account kick-outs (diagnosed from Vercel logs, not fixed):** the
+  iOS app never calls its heartbeat or session refresh, so the player session
+  idles out after `PLAYER_SESSION_TTL_SECONDS` (120 s) and the next 401 signs
+  the user out; it also fires ~4 catalog requests at once, and one hit a
+  `pg-pool` connect timeout (500) on the serverless API. The Mac-side work order
+  is `docs/ios-managed-session-fix.md`.
+
+## Previous checkpoint — missing covers root cause, hero fade (2026-09-27)
 
 - Letters on titles that do have art: `publicItems()` (correctly) stores the
   saved library without any URL, so after a relaunch My List / history /

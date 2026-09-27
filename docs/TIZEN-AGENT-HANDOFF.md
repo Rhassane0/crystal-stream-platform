@@ -107,8 +107,8 @@ Cache write failures must not prevent viewing freshly downloaded catalog data.
 
 ## Remaining work and deployment boundary
 
-1. Review/test managed account, device limits, refresh and logout after staging
-   deployment of the local API and schema additions. Nothing was deployed remotely.
+1. Test managed account, device limits, refresh and logout on staging. The API
+   change and both migrations are deployed (2026-09-27, `main` `e747dd9`); see PROGRESS.md.
 2. Validate Samsung widget network access, AVPlay codecs/tracks/subtitles/EPG,
    KeyManager/IndexedDB, remote/IME/lifecycle and long-play soak on real hardware.
 3. Compare deterministic rendered Android TV and Tizen screenshots. Current source
