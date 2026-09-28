@@ -143,6 +143,7 @@ export class AdminController {
         this.database.query<{
           code: string;
           name_en: string;
+          name_ar: string;
           duration_days: number;
           is_active: boolean;
           amount_minor: string | null;
@@ -150,12 +151,14 @@ export class AdminController {
           duration_months: number | null;
           bouquet_id: string | null;
         }>(
-          `select p.code, p.name_en, p.duration_days, p.is_active,
+          `select p.code, p.name_en, p.name_ar, p.duration_days, p.is_active,
                   pp.amount_minor, pp.currency, m.duration_months, m.bouquet_id
              from app_private.plans p
-             left join app_private.plan_prices pp on pp.plan_id = p.id
+             join app_private.plan_prices pp on pp.plan_id = p.id
                   and pp.country_code is null and pp.is_active = true
-             left join app_private.panel_plan_mappings m on m.plan_id = p.id
+             join app_private.panel_plan_mappings m on m.plan_id = p.id
+                  and m.enabled = true
+            where p.is_active = true
             order by p.created_at desc limit 50`,
         ),
         this.database.query<{

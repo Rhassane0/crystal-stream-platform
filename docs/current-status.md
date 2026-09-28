@@ -6,6 +6,12 @@ Working branch: `codex/tizen-tv`; hosted staging has the panel plan migration.
 
 Status: hosted staging prototype; not production-ready or store-published.
 
+The admin page now defaults to Arabic, has an English toggle, and separates
+reseller credits from +Nova active subscriptions, issued panel lines, and
+active monthly offers. One-day staging test plans are excluded from its
+"for sale" list. Neo4K does not provide a credit-to-subscription conversion
+in the owner-supplied API documentation.
+
 The Neo4K admin connection indicator in the first deployment was wrong because
 the live `reseller` endpoint returns one object, not an array. The parser fix
 and clarified credits/subscription counts are in progress on this branch.
