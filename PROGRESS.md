@@ -370,6 +370,15 @@ local change as deployed. Never infer hosted state from a successful local build
 
 ## Known remaining work
 
+- The Stripe sandbox one-day checkout uses a dedicated encrypted inventory
+  pool (`staging_test_provider`, pool version `one_day_v1`). Four user-supplied
+  single-connection accounts were verified active on 2026-09-28 and expire on
+  2026-09-29 around 17:35 UTC. Their URLs exist only in the API's protected
+  Vercel secret; none are committed. Allocation is provider-scoped, atomic,
+  single-use, and begins the one-day +Nova subscription only after Stripe test
+  payment confirmation. Neo4K checkout is disabled while this pool is used, so
+  this test flow cannot consume reseller credit. Replace the pool secret with
+  fresh accounts after expiry before testing again.
 - Physical phone/TV remote, codec, rotation, low-memory, and long-playback QA.
 - A second standards-compliant raw-M3U/XMLTV provider test.
 - Dedicated continuously running catalog-worker hosting and observation before
