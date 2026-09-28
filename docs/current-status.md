@@ -315,3 +315,10 @@ deployed.
 
 Do not accept real payments, distribute unlicensed content, or publish store
 builds until these release gates are complete.
+## Android personal IPTV verification (2026-09-28)
+
+- The Android mobile app was verified in the local Android 15 emulator using a supplied M3U subscription.
+- It receives the complete provider package index and lazily pages package contents for performance. A package count means every package is navigable; it does not mean every item has been downloaded during login.
+- Direct M3U series paths are classified as Series, and initial Xtream package requests are sequential for subscriptions limited to one provider connection.
+- Unknown provider-wide item totals display `—`; the UI no longer presents the cached item count as a full-provider total.
+- A separately supplied Xtream host was unavailable with Cloudflare HTTP 523 during verification.

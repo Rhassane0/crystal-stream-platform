@@ -304,7 +304,7 @@ class PersonalIptvClient(
           if (title.isBlank()) continue
           val kind = when {
             url.encodedPath.lowercase().contains("/movie/") -> "vod"
-            url.encodedPath.lowercase().contains("/series/") -> "vod"
+            url.encodedPath.lowercase().contains("/series/") -> "series"
             else -> "live"
           }
           val idSource = attributes["tvg-id"].orEmpty().ifBlank { url.toString() }

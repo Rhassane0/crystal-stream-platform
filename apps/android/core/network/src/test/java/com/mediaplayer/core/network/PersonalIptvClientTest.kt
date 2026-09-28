@@ -129,6 +129,22 @@ class PersonalIptvClientTest {
   }
 
   @Test
+  fun `keeps M3U series entries in the series catalogue`() {
+    val client = PersonalIptvClient(allowCleartext = true)
+    val items = client.parseM3u(
+      """
+        #EXTM3U
+        #EXTINF:-1 group-title="Drama",Episode one
+        http://provider.example/series/customer/secret/42.mkv
+      """.trimIndent(),
+      "http://provider.example/list.m3u".toHttpUrl(),
+    )
+
+    assertEquals("series", items.single().kind)
+    assertEquals("Drama", items.single().categoryId)
+  }
+
+  @Test
   fun `ignores unsupported playlist schemes and malformed logos`() {
     val client = PersonalIptvClient(allowCleartext = true)
 

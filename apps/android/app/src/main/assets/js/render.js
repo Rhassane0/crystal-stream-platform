@@ -523,9 +523,10 @@ const View = (function () {
   function updateIndexStats(section, kind) {
     const cats = (Bridge.state.catalog ? Bridge.state.catalog.categories : []).filter((c) => c.kind === kind);
     const loaded = Bridge.itemsFor(kind).length;
-    const total = cats.reduce((sum, c) => sum + (c.itemCount || 0), 0) || loaded;
+    const hasProviderTotal = cats.length > 0 && cats.every((c) => Number.isFinite(c.itemCount));
+    const total = hasProviderTotal ? cats.reduce((sum, c) => sum + c.itemCount, 0) : null;
     const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-    const totalEl = $('#' + section + '-stat-total'); if (totalEl) totalEl.textContent = fmt(total);
+    const totalEl = $('#' + section + '-stat-total'); if (totalEl) totalEl.textContent = total == null ? '—' : fmt(total);
     const catEl = $('#' + section + '-stat-categories'); if (catEl) catEl.textContent = fmt(cats.length);
     const loadedEl = $('#' + section + '-stat-loaded'); if (loadedEl) loadedEl.textContent = fmt(loaded);
     const heroItems = $('#' + section + '-hero-items'); if (heroItems) heroItems.textContent = fmt(loaded);

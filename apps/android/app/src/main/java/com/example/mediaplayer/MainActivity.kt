@@ -2329,7 +2329,10 @@ class MainActivity : ComponentActivity() {
     private const val LAST_SESSION_MODE_KEY = "last-session-mode"
     private const val PERSONAL_CATALOG_FRESH_MILLIS = 15 * 60 * 1_000L
     private const val INITIAL_XTREAM_CATEGORIES_PER_KIND = 1
-    private const val INITIAL_XTREAM_PARALLELISM = 3
+    // Many IPTV subscriptions permit one provider connection. Loading the first
+    // Live, Movie, and Series package concurrently can make those panels reject
+    // an otherwise valid login with a non-standard 5xx response.
+    private const val INITIAL_XTREAM_PARALLELISM = 1
   }
 }
 

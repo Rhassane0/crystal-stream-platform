@@ -1668,3 +1668,12 @@ local change as deployed. Never infer hosted state from a successful local build
 The `apps/*/AGENTS.md` and matching `CLAUDE.md` files are active framework-agent
 instructions. The `.codex/skills` and `.agents/skills` Markdown files are tool
 instructions and must not be treated as project status or deleted as stale docs.
+## 2026-09-28 — Android personal-provider catalogue verification
+
+- Reproduced personal-provider login in the Android 15 `NPlayer_Android15` emulator with the supplied Eagle M3U subscription. The app authenticated and rendered the home and catalogue screens.
+- Provider/API and device logs agreed on the complete package indexes: 574 Live, 156 Movie, and 125 Series packages. +Nova retains every package index and loads package contents in 300-item pages instead of downloading the full 52,000+ item library at login.
+- The separate TGR Xtream host returned HTTP 523 for authentication and every catalogue endpoint from this PC; this failure occurs before credential validation and is a provider/origin routing failure.
+- Changed initial Xtream package loading from three concurrent requests to one-at-a-time for single-connection subscriptions.
+- Corrected direct M3U `/series/` entries so they remain in the Series catalogue instead of Movies.
+- Catalogue KPI cards now show an em dash when the provider does not publish totals for every package; the previous fallback incorrectly labelled the currently cached count as the provider's complete total.
+- Verification: `:core:network:testDebugUnitTest` and `:app:assembleDebug` passed; the corrected APK was installed and exercised on Android 15.
