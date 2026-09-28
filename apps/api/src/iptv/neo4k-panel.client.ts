@@ -1,7 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-/** The panel API returns arrays even for operations affecting one line. */
+/** The panel API returns one object for reseller and arrays for bouquets. */
 @Injectable()
 export class Neo4kPanelClient {
   constructor(private readonly config: ConfigService) {}
@@ -128,9 +128,9 @@ export class Neo4kPanelClient {
     } catch {
       throw new ServiceUnavailableException('Panel API returned invalid JSON');
     }
+    const rows = Array.isArray(data) ? data : [data];
     if (
-      !Array.isArray(data) ||
-      !data.every(
+      !rows.every(
         (row) => row !== null && typeof row === 'object' && !Array.isArray(row),
       )
     ) {
@@ -138,6 +138,6 @@ export class Neo4kPanelClient {
         'Panel API returned an unexpected response',
       );
     }
-    return data as Array<Record<string, unknown>>;
+    return rows as Array<Record<string, unknown>>;
   }
 }

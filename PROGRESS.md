@@ -6,6 +6,17 @@ Branch: `main`
 
 Status: hosted staging prototype; not production-ready or store-published.
 
+## Admin panel connection correction (2026-09-28)
+
+The deployed admin overview incorrectly showed Neo4K as unavailable: the live
+`reseller` endpoint returns a single JSON object, but the client accepted only
+arrays. A parser correction and live-shape test are in progress. The overview
+also needs to distinguish reseller credits from sellable subscription stock;
+the documented API has no stock-count or per-line credit-cost endpoint. The
+admin dashboard now displays +Nova's active subscription and panel-created
+line counts, plan prices, bouquet, and credits with explicit labels. No live
+panel create call has been made.
+
 ## Latest checkpoint — Neo4K monthly checkout integration (2026-09-28)
 
 Commit `f52d139` deployed a protected +Nova `/admin` console, plan-to-bouquet

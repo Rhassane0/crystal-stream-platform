@@ -113,7 +113,7 @@ export class AdminController {
 
   @Get('overview')
   async overview() {
-    const [orders, subscriptions, plans, attempts, reseller, bouquets] =
+    const [orders, subscriptions, plans, attempts, totals, reseller, bouquets] =
       await Promise.all([
         this.database.query<{
           id: string;
@@ -145,8 +145,18 @@ export class AdminController {
           name_en: string;
           duration_days: number;
           is_active: boolean;
+          amount_minor: string | null;
+          currency: string | null;
+          duration_months: number | null;
+          bouquet_id: string | null;
         }>(
-          `select code, name_en, duration_days, is_active from app_private.plans order by created_at desc limit 50`,
+          `select p.code, p.name_en, p.duration_days, p.is_active,
+                  pp.amount_minor, pp.currency, m.duration_months, m.bouquet_id
+             from app_private.plans p
+             left join app_private.plan_prices pp on pp.plan_id = p.id
+                  and pp.country_code is null and pp.is_active = true
+             left join app_private.panel_plan_mappings m on m.plan_id = p.id
+            order by p.created_at desc limit 50`,
         ),
         this.database.query<{
           order_id: string;
@@ -156,6 +166,16 @@ export class AdminController {
           `select order_id, status, created_at
              from app_private.panel_provisioning_attempts
             order by created_at desc limit 25`,
+        ),
+        this.database.query<{
+          active_subscriptions: string;
+          completed_panel_lines: string;
+        }>(
+          `select
+             (select count(*) from app_private.subscriptions
+               where status = 'active' and ends_at > now()) as active_subscriptions,
+             (select count(*) from app_private.panel_provisioning_attempts
+               where status = 'completed') as completed_panel_lines`,
         ),
         this.panel.reseller().catch(() => null),
         this.panel.bouquets().catch(() => null),
@@ -168,6 +188,10 @@ export class AdminController {
         bouquets: bouquets ?? [],
       },
       plans: plans.rows,
+      totals: {
+        activeSubscriptions: Number(totals.rows[0]?.active_subscriptions ?? 0),
+        completedPanelLines: Number(totals.rows[0]?.completed_panel_lines ?? 0),
+      },
       provisioning: attempts.rows,
       orders: orders.rows.map((order) => ({
         ...order,

@@ -45,8 +45,16 @@ Read-only check on 2026-09-28 with the owner's API key: `reseller` returned
 cannot be inferred from that field. `bouquet` returned exactly one configured
 package: ID `46576`, name `Sre3`. This is a bouquet, not proof of available
 one-day lines, sale price, included channels, or credit cost. The live API
-returns bouquet IDs as numbers although the PDF example uses strings; the client
-normalizes both. No credential-bearing response was written to disk or Git.
+returns `reseller` as one object and bouquet IDs as numbers, although the PDF
+examples differ; the client normalizes both. No credential-bearing response was
+written to disk or Git.
+
+The API does not expose a count of unsold subscriptions or the credit cost of
+each duration. Neo4K creates a line on demand after a verified payment. The
++Nova admin page therefore shows current credits, configured offers, active
++Nova subscriptions, and lines created through this integration. The owner
+would need to provide a documented stock/line-list or pricing endpoint to
+display an upstream inventory or convert credits to a precise sellable count.
 
 The PDF documents `https://4k.online-cms.ru/api/api.php` with an API key in
 the query string. `reseller` returns credits/enabled status, `bouquet` lists

@@ -34,14 +34,12 @@ describe('Neo4kPanelClient', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: () =>
-          Promise.resolve([
-            {
-              status: 'true',
-              username: 'reseller',
-              credits: 113,
-              enabled: null,
-            },
-          ]),
+          Promise.resolve({
+            status: 'true',
+            username: 'reseller',
+            credits: 113,
+            enabled: null,
+          }),
       })
       .mockResolvedValueOnce({
         ok: true,
