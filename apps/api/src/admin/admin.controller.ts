@@ -123,9 +123,10 @@ export class AdminController {
           amount_minor: string;
           created_at: Date;
           plan_name: string;
+          plan_name_ar: string;
         }>(
           `select o.id, o.status::text, o.customer_email, o.currency, o.amount_minor,
-                o.created_at, p.name_en as plan_name
+                o.created_at, p.name_en as plan_name, p.name_ar as plan_name_ar
            from app_private.orders o join app_private.plans p on p.id = o.plan_id
           order by o.created_at desc limit 25`,
         ),
@@ -135,8 +136,10 @@ export class AdminController {
           user_id: string;
           ends_at: Date;
           plan_name: string;
+          plan_name_ar: string;
         }>(
-          `select s.id, s.status::text, s.user_id, s.ends_at, p.name_en as plan_name
+          `select s.id, s.status::text, s.user_id, s.ends_at,
+                  p.name_en as plan_name, p.name_ar as plan_name_ar
            from app_private.subscriptions s join app_private.plans p on p.id = s.plan_id
           order by s.created_at desc limit 25`,
         ),

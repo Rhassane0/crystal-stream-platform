@@ -2,7 +2,7 @@
 
 Last reviewed: 2026-09-28 (Neo4K integration and hosted migration)
 
-Working branch: `codex/tizen-tv`; hosted staging has the panel plan migration.
+Branch: `new-android-design`; hosted staging deploys the API from `main`.
 
 Status: hosted staging prototype; not production-ready or store-published.
 
@@ -13,10 +13,10 @@ active monthly offers. One-day staging test plans are excluded from its
 in the owner-supplied API documentation.
 
 The Neo4K admin connection indicator in the first deployment was wrong because
-the live `reseller` endpoint returns one object, not an array. The parser fix
-and clarified credits/subscription counts are in progress on this branch.
+the live `reseller` endpoint returns one object, not an array. The parser now
+accepts this response, and the dashboard distinguishes credits from subscription counts.
 
-## Local Neo4K monthly checkout integration (2026-09-28)
+## Neo4K monthly checkout integration (2026-09-28)
 
 The admin site now has a Supabase login and API-enforced allowlist, an overview
 of orders/subscriptions and panel credits/bouquets, and a plan configuration
@@ -25,8 +25,8 @@ verified payment starts at most one automatic Neo4K M3U create request. The
 returned line is vaulted and assigned through existing fulfillment. Uncertain
 outcomes stop for manual reconciliation. The hosted staging migration is applied
 with demo prices 8/18/32/50 SAR for 1/3/6/12 months and bouquet 46576. The
-requested admin account is verified and must be allowlisted in API configuration.
-The checkout remains feature-disabled until hosted configuration is complete;
+requested admin account is verified and allowlisted in hosted API configuration.
+The hosted API enables Stripe test checkout with the server-only panel key;
 no paid-order end-to-end run or live create has occurred. One-day trials
 are still pending a documented API contract. See
 [the panel handoff](neo4k-panel-integration.md).
