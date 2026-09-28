@@ -147,7 +147,7 @@ export class InventoryService {
       let credentialId = alreadyReserved.rows[0]?.id;
       if (!credentialId) {
         const available = await client.query<CredentialRow>(
-          `select id
+          `select c.id
              from app_private.iptv_credentials c
              join app_private.iptv_providers p on p.id = c.provider_id
             where c.status = 'available'
