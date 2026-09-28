@@ -91,6 +91,7 @@ const environmentSchema = z
     TEST_IPTV_HOST: z.url().optional(),
     TEST_IPTV_USERNAME: z.string().min(1).optional(),
     TEST_IPTV_PASSWORD: z.string().min(1).optional(),
+    TEST_IPTV_POOL_URLS_JSON: z.string().optional(),
     NEO4K_PANEL_API_KEY: z.string().min(1).optional(),
     ADMIN_USER_IDS: z.string().default(''),
     ADMIN_EMAILS: z.string().default(''),
@@ -222,18 +223,16 @@ const environmentSchema = z
           message: 'Test checkout requires a Stripe secret key',
         });
       }
-      for (const key of [
-        'TEST_IPTV_HOST',
-        'TEST_IPTV_USERNAME',
-        'TEST_IPTV_PASSWORD',
-      ] as const) {
-        if (!environment[key]) {
-          context.addIssue({
-            code: 'custom',
-            path: [key],
-            message: 'Test checkout requires a temporary IPTV credential',
-          });
-        }
+      const hasLegacyCredential =
+        environment.TEST_IPTV_HOST &&
+        environment.TEST_IPTV_USERNAME &&
+        environment.TEST_IPTV_PASSWORD;
+      if (!environment.TEST_IPTV_POOL_URLS_JSON && !hasLegacyCredential) {
+        context.addIssue({
+          code: 'custom',
+          path: ['TEST_IPTV_POOL_URLS_JSON'],
+          message: 'Test checkout requires temporary IPTV inventory',
+        });
       }
     }
     if (
