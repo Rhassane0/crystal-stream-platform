@@ -521,7 +521,13 @@ class PersonalIptvClient(
     val trace = CallTrace()
     val started = System.nanoTime()
     client.newBuilder().eventListener(trace).build().newCall(request).execute().use { response ->
-      if (!response.isSuccessful) throw IOException("Playlist provider returned HTTP ${response.code}")
+      if (!response.isSuccessful) {
+        // Server-side failures carry their status so apps can explain them
+        // (Cloudflare 52x, overloaded panels). 4xx stays a plain IOException
+        // here: a 401/403 on this path must not sign the playlist out.
+        if (response.code >= 500) throw PlaylistProviderHttpException(response.code)
+        throw IOException("Playlist provider returned HTTP ${response.code}")
+      }
       val bytes = readBounded(response.body, maxBytes)
       return MeasuredBytes(bytes, trace, started)
     }

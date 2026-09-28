@@ -57,6 +57,7 @@ internal fun NovaSidebar(
   selected: TvScreen,
   arabic: Boolean,
   modifier: Modifier = Modifier,
+  onReselect: () -> Unit = {},
   onNavigate: (TvScreen) -> Unit,
 ) {
   var focusedCount by remember { mutableIntStateOf(0) }
@@ -77,6 +78,13 @@ internal fun NovaSidebar(
   val settings = remember(arabic) { NavEntry(TvScreen.SETTINGS, if (arabic) "الإعدادات" else "Settings", Icons.Filled.Settings) }
 
   val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+  // Choosing the section already on screen composes nothing new, so nothing
+  // would take focus and the menu would stay open: hand focus back to the
+  // content (which collapses the menu, as focus leaving always does).
+  val choose: (TvScreen) -> Unit = { target ->
+    onNavigate(target)
+    if (target == selected) onReselect()
+  }
   val solidFraction = (width / (width + 22.dp)).coerceIn(0f, 1f)
   val scrimBrush = if (rtl) {
     Brush.horizontalGradient(0f to Color.Transparent, 1f - solidFraction to scrim, 1f to scrim)
@@ -107,7 +115,7 @@ internal fun NovaSidebar(
             selected = selected == entry.screen,
             expanded = expanded,
             onFocus = { f -> focusedCount += if (f) 1 else -1 },
-            onClick = { onNavigate(entry.screen) },
+            onClick = { choose(entry.screen) },
           )
         }
       }
@@ -117,7 +125,7 @@ internal fun NovaSidebar(
         selected = selected == settings.screen,
         expanded = expanded,
         onFocus = { f -> focusedCount += if (f) 1 else -1 },
-        onClick = { onNavigate(settings.screen) },
+        onClick = { choose(settings.screen) },
       )
     }
   }

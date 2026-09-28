@@ -76,6 +76,7 @@ import com.mediaplayer.core.network.ProviderCredentialInactiveException
 import com.mediaplayer.core.network.M3uResponseMetadata
 import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderTiming
+import com.mediaplayer.core.network.cleartextFallback
 import com.mediaplayer.core.network.optimizePersonalPlaylistRequest
 import com.mediaplayer.core.network.SupabaseAuthClient
 import com.mediaplayer.core.player.MediaPlayerEngine
@@ -1989,6 +1990,14 @@ class MainActivity : ComponentActivity() {
           LOG_TAG,
           "Personal IPTV load failed (${error::class.java.simpleName})",
         )
+        // A pasted https:// link the provider only serves over http (phones
+        // often add the "s" when copying): try once over http; on success
+        // that version is the one remembered.
+        if (!restore) cleartextFallback(request, error)?.let { fallback ->
+          Log.i(LOG_TAG, "Retrying the playlist over http")
+          mainHandler.post { if (generation == sessionGeneration.get()) loadPersonalPlaylist(fallback) }
+          return@execute
+        }
         when {
           isProviderExpired(error) -> {
             sessionStore.clearProvider()
@@ -2072,6 +2081,10 @@ class MainActivity : ComponentActivity() {
       408, 429 -> localized(
         "مزود IPTV يحد من الطلبات مؤقتاً. انتظر قليلاً ثم حاول مرة أخرى.",
         "The IPTV provider is temporarily rate-limiting requests. Wait a moment and try again.",
+      )
+      in 520..530 -> localized(
+        "خادم مزوّد IPTV لا يستجيب من شبكتك الآن (HTTP ${error.statusCode}). المشكلة لدى المزوّد وليست في التطبيق: تأكد أن الرابط يبدأ بـ http:// كما أعطاك المزوّد، أو جرّب شبكة أخرى (بيانات الجوال)، أو تواصل مع مزوّدك.",
+        "Your IPTV provider's server isn't answering from your network right now (HTTP ${error.statusCode}). This is on the provider's side, not the app: check the link starts with http:// as your provider gave it, try another network (mobile data), or contact your provider.",
       )
       in 500..599 -> localized(
         "خادم مزود IPTV غير متاح مؤقتاً. حاول مرة أخرى بعد قليل.",

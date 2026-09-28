@@ -104,6 +104,7 @@ import com.mediaplayer.core.network.ProviderNotModifiedException
 import com.mediaplayer.core.network.ProviderCredentialInactiveException
 import com.mediaplayer.core.network.PlaylistProviderHttpException
 import com.mediaplayer.core.network.ProviderTiming
+import com.mediaplayer.core.network.cleartextFallback
 import com.mediaplayer.core.network.optimizePersonalPlaylistRequest
 import android.util.Log
 import com.mediaplayer.core.player.MediaPlayerEngine
@@ -288,6 +289,10 @@ private fun TvPlayerApp() {
         "Sign-in request failed (${error.statusCode}). Check your account or connection.",
       )
     }
+    is PlaylistProviderHttpException -> if (error.statusCode in 520..530) local(
+      "خادم مزوّد IPTV لا يستجيب من شبكتك الآن (HTTP ${error.statusCode}). المشكلة لدى المزوّد وليست في التطبيق: تأكد أن الرابط يبدأ بـ http:// كما أعطاك المزوّد، أو جرّب شبكة أخرى، أو تواصل مع مزوّدك.",
+      "Your IPTV provider's server isn't answering from your network right now (HTTP ${error.statusCode}). This is on the provider's side, not the app: check the link starts with http:// as your provider gave it, try another network, or contact your provider.",
+    ) else error.message?.take(160) ?: "The provider could not be loaded."
     else -> error.message?.take(160) ?: "The provider could not be loaded."
   }
 
@@ -382,14 +387,14 @@ private fun TvPlayerApp() {
    * a failed refresh only leaves a status line, and the session is dropped
    * solely when the provider reports the credential expired or disabled.
    */
-  fun loadPreview(restore: Boolean = false) {
+  fun loadPreview(restore: Boolean = false, override: IptvPreviewRequest? = null) {
     val saved = if (restore) authStore.loadProvider() else null
-    val request = saved ?: if (previewMode == "xtream") {
+    val request = override ?: saved ?: if (previewMode == "xtream") {
       IptvPreviewRequest("xtream", host = host.trim(), username = username.trim(), password = password)
     } else {
       IptvPreviewRequest("m3u", url = m3uUrl.trim())
     }
-    if (saved == null && ((previewMode == "xtream" && (host.isBlank() || username.isBlank() || password.isBlank())) ||
+    if (saved == null && override == null && ((previewMode == "xtream" && (host.isBlank() || username.isBlank() || password.isBlank())) ||
       (previewMode == "m3u" && m3uUrl.isBlank()))
     ) {
       status = local("أكمل بيانات المزوّد أولاً.", "Complete the provider fields first.")
@@ -399,8 +404,10 @@ private fun TvPlayerApp() {
       loading = true
       status = local("جارٍ فحص المزوّد وتجهيز قائمة الحزم…", "Checking the provider and building its package index…")
       var showingCache = false
+      var attempted: IptvPreviewRequest? = null
       runCatching {
         val optimizedRequest = optimizePersonalPlaylistRequest(request)
+        attempted = optimizedRequest
         val catalog = withContext(Dispatchers.IO) {
           val diskScope = CatalogCache.scopeFor(optimizedRequest)
           val cacheReadStarted = SystemClock.elapsedRealtime()
@@ -452,6 +459,13 @@ private fun TvPlayerApp() {
         screen = TvScreen.HOME
         status = local("${catalog.categories.size} حزمة جاهزة. اختر حزمة لتحميل محتواها.", "${catalog.categories.size} packages ready. Choose one to load its channels.")
       }.onFailure { error ->
+        // A pasted https:// link the provider only serves over http (phones
+        // often add the "s" when copying): try once over http.
+        val fallback = if (!restore && override == null) attempted?.let { cleartextFallback(it, error) } else null
+        if (fallback != null) {
+          loadPreview(override = fallback)
+          return@onFailure
+        }
         when {
           error.isProviderExpired() -> {
             authStore.clearProvider()

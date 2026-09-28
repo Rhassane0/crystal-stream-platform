@@ -203,3 +203,15 @@ test("Home warm-ups read only the first titles of a package and stop the transfe
     globalThis.fetch = original;
   }
 });
+test("a pasted https:// playlist can be retried over http without touching the credentials", async () => {
+  const { cleartextProvider } = await import("../src/domain.ts");
+  assert.deepEqual(
+    cleartextProvider({ type: "m3u", url: " HTTPS://line.example/get.php?username=a&password=b%26c&type=m3u_plus " }),
+    { type: "m3u", url: "http://line.example/get.php?username=a&password=b%26c&type=m3u_plus" },
+  );
+  assert.deepEqual(
+    cleartextProvider({ type: "xtream", host: "https://line.example:8080", username: "u", password: "p" }),
+    { type: "xtream", host: "http://line.example:8080", username: "u", password: "p" },
+  );
+  assert.equal(cleartextProvider({ type: "m3u", url: "http://line.example/list.m3u" }), undefined);
+});

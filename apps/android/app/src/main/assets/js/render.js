@@ -449,7 +449,11 @@ const View = (function () {
   // A full-screen grid for one rail or one provider category. Category
   // browsing pages through Bridge.loadCatalogPage; rail browsing shows the
   // already-computed item list.
-  const browse = { ar: '', en: '', icon: '', items: [], kind: null, categoryId: null, tab: 'home' };
+  const browse = { ar: '', en: '', icon: '', items: [], kind: null, categoryId: null, tab: 'home', shown: 0 };
+  // A list "See all" (e.g. every series on Home) can hold thousands of titles:
+  // it is drawn in steps as the grid scrolls, like provider packages are
+  // paged, so opening it never freezes the screen.
+  const BROWSE_STEP = 60;
 
   // Where the user was in a section before leaving for the browse / package
   // screens; goSection() puts them back there on return.
@@ -458,7 +462,7 @@ const View = (function () {
 
   function openBrowse(spec) {
     rememberScroll();
-    Object.assign(browse, { items: [], kind: null, categoryId: null, tab: 'home' }, spec);
+    Object.assign(browse, { items: [], kind: null, categoryId: null, tab: 'home', shown: BROWSE_STEP }, spec);
     if (browse.categoryId && Bridge.itemsFor(browse.kind, browse.categoryId).length === 0) {
       Bridge.loadCatalogPage(browse.kind, browse.categoryId, 0);
     }
@@ -486,12 +490,13 @@ const View = (function () {
     $('#browse-count').textContent = `${Number(total).toLocaleString('en-US')} ${I18N.t('عنصر', 'items')}`;
 
     // Append only what is new so paging doesn't flash the whole grid.
+    const visible = browse.categoryId ? items : items.slice(0, browse.shown || BROWSE_STEP);
     const rendered = grid.childElementCount;
-    if (rendered > items.length || (rendered && grid.dataset.key !== browseKey())) grid.innerHTML = '';
+    if (rendered > visible.length || (rendered && grid.dataset.key !== browseKey())) grid.innerHTML = '';
     grid.dataset.key = browseKey();
     const start = grid.childElementCount;
     const card = cardFactory(items);
-    items.slice(start).forEach((item) => grid.appendChild(card(item)));
+    visible.slice(start).forEach((item) => grid.appendChild(card(item)));
     const loading = browse.categoryId && Bridge.isCategoryLoading(browse.kind, browse.categoryId);
     if (!items.length) {
       grid.innerHTML = `<div class="empty">${loading ? I18N.t('جارٍ التحميل…', 'Loading…') : I18N.t('لا توجد عناصر هنا بعد.', 'Nothing here yet.')}</div>`;
@@ -503,7 +508,13 @@ const View = (function () {
   function browseKey() { return `${browse.kind || ''}:${browse.categoryId || ''}:${browse.ar}`; }
 
   function maybeLoadMoreBrowse() {
-    if (!browse.categoryId) return;
+    if (!browse.categoryId) {
+      if ((browse.shown || BROWSE_STEP) < browseItems().length) {
+        browse.shown = (browse.shown || BROWSE_STEP) + BROWSE_STEP;
+        renderBrowse();
+      }
+      return;
+    }
     if (!Bridge.categoryHasMore(browse.kind, browse.categoryId)) return;
     Bridge.loadCatalogPage(browse.kind, browse.categoryId, Bridge.itemsFor(browse.kind, browse.categoryId).length);
     $('#browse-more').hidden = false;
@@ -770,7 +781,22 @@ const View = (function () {
 
   /* ---------------------------- series detail ---------------------------- */
 
+  // Where the series page's back button returns: the "See all" list it was
+  // opened from (at the same scroll position), otherwise all series as before.
+  let detailReturn = 'series';
+  function setDetailBack(fromBrowse) {
+    const label = $('#detail-back span');
+    detailReturn = fromBrowse ? 'browse' : 'series';
+    label.dataset.ar = fromBrowse ? 'رجوع إلى ' + browse.ar : 'العودة إلى كل المسلسلات';
+    label.dataset.en = fromBrowse ? 'Back to ' + browse.en : 'Back to all series';
+    label.textContent = I18N.t(label.dataset.ar, label.dataset.en);
+  }
+  function detailBack() { goSection(detailReturn); }
+
   function openSeriesDetail(seriesId) {
+    const fromBrowse = currentSection === 'browse';
+    if (fromBrowse) rememberScroll();
+    setDetailBack(fromBrowse);
     Bridge.openSeries(seriesId);
     goSection('series-detail');
     $('#ep-list').innerHTML = `<div class="empty">${I18N.t('جارٍ تحميل الحلقات…', 'Loading episodes…')}</div>`;
@@ -1030,6 +1056,7 @@ const View = (function () {
     playNextEpisode,
     clearHistory,
     openSeriesDetail,
+    detailBack,
     openPackages,
     openBrowse,
     playItem,

@@ -62,7 +62,7 @@
 
   function wireNav() {
     $$('[data-goto]').forEach((el) => el.addEventListener('click', () => View.goSection(el.dataset.goto)));
-    $('#detail-back').addEventListener('click', () => View.goSection('series'));
+    $('#detail-back').addEventListener('click', () => View.detailBack());
   }
 
   /* -------------------------- package list -------------------------- */

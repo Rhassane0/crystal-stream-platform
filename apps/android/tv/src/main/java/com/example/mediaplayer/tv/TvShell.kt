@@ -2,6 +2,7 @@ package com.example.mediaplayer.tv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -81,93 +84,109 @@ internal fun TvShell(
       else -> activity?.finish()
     }
   }
+  // The content area remembers its last focused item, so focus handed back
+  // from the menu (re-choosing the current section) lands where it was.
+  val contentFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
   Box(Modifier.fillMaxSize().novaGround()) {
-    when {
-      catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          CircularProgressIndicator(color = NovaTv.Gold)
-          Text(status, color = NovaTv.Mist, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+    Box(
+      Modifier.fillMaxSize()
+        .focusRequester(contentFocus)
+        .focusRestorer()
+        .focusGroup(),
+    ) {
+      when {
+        catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = NovaTv.Gold)
+            Text(status, color = NovaTv.Mist, fontSize = 14.sp, modifier = Modifier.padding(top = 14.dp))
+          }
         }
-      }
-      liveSplit -> {
-        val packageName = catalog.categories.firstOrNull { it.kind == "live" && it.id == selectedCategory }?.name ?: "Live TV"
-        LiveSplitScreen(
-          arabic = arabic,
-          packageName = packageName,
-          channels = catalog.items.filter { it.kind == "live" && it.categoryId == selectedCategory },
+        liveSplit -> {
+          val packageName = catalog.categories.firstOrNull { it.kind == "live" && it.id == selectedCategory }?.name ?: "Live TV"
+          LiveSplitScreen(
+            arabic = arabic,
+            packageName = packageName,
+            channels = catalog.items.filter { it.kind == "live" && it.categoryId == selectedCategory },
+            favoriteIds = favoriteIds,
+            selectedItem = playingItem?.takeIf { it.kind == "live" },
+            engine = playerEngine,
+            api = api,
+            playerSessionToken = playerSessionToken,
+            artworkEnabled = artworkEnabled,
+            loading = loadingCategory != null,
+            onBack = { onSelectCategory(null) },
+            onPreview = onPreviewLive,
+            onExpand = onExpandLive,
+            onToggleFavorite = onToggleFavorite,
+            onStop = onStopLive,
+          )
+        }
+        screen == TvScreen.HOME -> HomeScreen(
+          catalog = catalog,
+          coverMap = coverMap,
           favoriteIds = favoriteIds,
-          selectedItem = playingItem?.takeIf { it.kind == "live" },
-          engine = playerEngine,
-          api = api,
-          playerSessionToken = playerSessionToken,
+          recentItems = recentItems,
+          recentCategories = recentCategoryKeys.mapNotNull { key -> catalog.categories.firstOrNull { "${it.kind}:${it.id}" == key } },
           artworkEnabled = artworkEnabled,
-          loading = loadingCategory != null,
-          onBack = { onSelectCategory(null) },
-          onPreview = onPreviewLive,
-          onExpand = onExpandLive,
+          arabic = arabic,
+          onOpen = onPlay,
           onToggleFavorite = onToggleFavorite,
-          onStop = onStopLive,
+          onOpenCategory = onOpenCategory,
+          onPrimePackageCover = onPrimePackageCover,
+          onPrimeHomeCategory = onPrimeHomeCategory,
+        )
+        screen == TvScreen.SEARCH -> SearchScreen(
+          catalog = catalog,
+          coverMap = coverMap,
+          query = searchQuery,
+          providerResults = searchResults,
+          searching = searching,
+          favoriteIds = favoriteIds,
+          artworkEnabled = artworkEnabled,
+          arabic = arabic,
+          onQueryChange = onSearchQueryChange,
+          onOpen = onPlay,
+          onOpenCategory = onOpenCategory,
+          onToggleFavorite = onToggleFavorite,
+          onPrimePackageCover = onPrimePackageCover,
+        )
+        screen == TvScreen.FAVORITES -> FavoritesScreen(
+          items = catalog.items.filter { it.id in favoriteIds }.distinctBy { "${it.kind}:${it.id}" },
+          favoriteIds = favoriteIds,
+          artworkEnabled = artworkEnabled,
+          arabic = arabic,
+          onOpen = onPlay,
+          onToggleFavorite = onToggleFavorite,
+        )
+        screen == TvScreen.SETTINGS -> SettingsScreen(
+          status, arabic, reducedVisuals, lowRamDevice, onLanguageChange, onReducedVisualsChange, onRefresh, onDisconnect,
+        )
+        else -> BrowseScreen(
+          screen = screen,
+          catalog = catalog,
+          coverMap = coverMap,
+          selectedCategory = selectedCategory,
+          loadingCategory = loadingCategory,
+          favoriteIds = favoriteIds,
+          recentCategoryKeys = recentCategoryKeys,
+          artworkEnabled = artworkEnabled,
+          arabic = arabic,
+          onSelectCategory = onSelectCategory,
+          onOpen = onPlay,
+          onToggleFavorite = onToggleFavorite,
+          onPrimePackageCover = onPrimePackageCover,
         )
       }
-      screen == TvScreen.HOME -> HomeScreen(
-        catalog = catalog,
-        coverMap = coverMap,
-        favoriteIds = favoriteIds,
-        recentItems = recentItems,
-        recentCategories = recentCategoryKeys.mapNotNull { key -> catalog.categories.firstOrNull { "${it.kind}:${it.id}" == key } },
-        artworkEnabled = artworkEnabled,
-        arabic = arabic,
-        onOpen = onPlay,
-        onToggleFavorite = onToggleFavorite,
-        onOpenCategory = onOpenCategory,
-        onPrimePackageCover = onPrimePackageCover,
-        onPrimeHomeCategory = onPrimeHomeCategory,
-      )
-      screen == TvScreen.SEARCH -> SearchScreen(
-        catalog = catalog,
-        coverMap = coverMap,
-        query = searchQuery,
-        providerResults = searchResults,
-        searching = searching,
-        favoriteIds = favoriteIds,
-        artworkEnabled = artworkEnabled,
-        arabic = arabic,
-        onQueryChange = onSearchQueryChange,
-        onOpen = onPlay,
-        onOpenCategory = onOpenCategory,
-        onToggleFavorite = onToggleFavorite,
-        onPrimePackageCover = onPrimePackageCover,
-      )
-      screen == TvScreen.FAVORITES -> FavoritesScreen(
-        items = catalog.items.filter { it.id in favoriteIds }.distinctBy { "${it.kind}:${it.id}" },
-        favoriteIds = favoriteIds,
-        artworkEnabled = artworkEnabled,
-        arabic = arabic,
-        onOpen = onPlay,
-        onToggleFavorite = onToggleFavorite,
-      )
-      screen == TvScreen.SETTINGS -> SettingsScreen(
-        status, arabic, reducedVisuals, lowRamDevice, onLanguageChange, onReducedVisualsChange, onRefresh, onDisconnect,
-      )
-      else -> BrowseScreen(
-        screen = screen,
-        catalog = catalog,
-        coverMap = coverMap,
-        selectedCategory = selectedCategory,
-        loadingCategory = loadingCategory,
-        favoriteIds = favoriteIds,
-        recentCategoryKeys = recentCategoryKeys,
-        artworkEnabled = artworkEnabled,
-        arabic = arabic,
-        onSelectCategory = onSelectCategory,
-        onOpen = onPlay,
-        onToggleFavorite = onToggleFavorite,
-        onPrimePackageCover = onPrimePackageCover,
-      )
     }
     // The live split view owns the whole width (Back returns to the package wall).
     if (!liveSplit && (!loading || catalog != null)) {
-      NovaSidebar(selected = screen, arabic = arabic, onNavigate = onNavigate, modifier = Modifier.align(Alignment.CenterStart))
+      NovaSidebar(
+        selected = screen,
+        arabic = arabic,
+        onNavigate = onNavigate,
+        onReselect = { runCatching { contentFocus.requestFocus() } },
+        modifier = Modifier.align(Alignment.CenterStart),
+      )
     }
   }
 }

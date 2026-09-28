@@ -6,6 +6,7 @@ import {
   safeArtwork,
   performanceProfile,
   mergeItems,
+  cleartextProvider,
 } from "./domain.ts";
 import type {
   Item,
@@ -16,6 +17,7 @@ import type {
   Episode,
   Programme,
   SeriesInfo,
+  Provider,
 } from "./domain.ts";
 import {
   ManagedClient,
@@ -363,6 +365,12 @@ function friendly(cause: unknown) {
       return t(
         "تم رفض الاتصال. تحقق من صلاحية الحساب أو المصدر.",
         "Connection rejected. Check account or provider validity.",
+      );
+    // Cloudflare 52x: the provider's own server is not answering.
+    if (cause.status >= 520 && cause.status <= 530)
+      return t(
+        "خادم مزوّد IPTV لا يستجيب من شبكتك الآن (HTTP " + cause.status + "). المشكلة لدى المزوّد وليست في التطبيق: تأكد أن الرابط يبدأ بـ http:// كما أعطاك المزوّد، أو جرّب شبكة أخرى، أو تواصل مع مزوّدك.",
+        "Your IPTV provider's server isn't answering from your network right now (HTTP " + cause.status + "). This is on the provider's side, not the app: check the link starts with http:// as your provider gave it, try another network, or contact your provider.",
       );
   }
   return t(
@@ -2995,11 +3003,25 @@ async function signIn(data: FormData) {
               password: String(data.get("password")),
             }
           : { type: "m3u" as const, url: String(data.get("url")) };
-      const candidate = new PersonalClient(provider);
-      selectScope(await providerScope(candidate.provider));
-      personal = new PersonalClient(candidate.provider, disk, scope);
-      catalog = await personal.catalog();
-      saved = { mode: "personal", provider: personal.provider };
+      const connect = async (source: Provider) => {
+        const candidate = new PersonalClient(source);
+        selectScope(await providerScope(candidate.provider));
+        personal = new PersonalClient(candidate.provider, disk, scope);
+        catalog = await personal.catalog();
+      };
+      try {
+        await connect(provider);
+      } catch (cause) {
+        // A pasted https:// link the provider only serves over http (phones
+        // often add the "s" when copying): try once over http; the working
+        // version is the one saved.
+        const fallback = cleartextProvider(provider);
+        const schemeShaped =
+          !(cause instanceof HttpError) || (cause.status >= 520 && cause.status <= 530);
+        if (!fallback || !schemeShaped) throw cause;
+        await connect(fallback);
+      }
+      saved = { mode: "personal", provider: personal!.provider };
     }
     await secure.set("nova-session", saved);
     connectDraft = {};

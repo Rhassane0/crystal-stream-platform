@@ -1,6 +1,6 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-28 (Tizen sign-in parity: covers, Home rows, search; API package covers on main, deploy unverified)
+Last reviewed: 2026-09-28 (Android mobile/TV navigation and Home polish; shared provider HTTP fallback)
 
 Branch: `new-android-design` (Android/TV redesign, Apple clients and the Tizen
 app), pushed, not merged into hosted `main`.
@@ -28,7 +28,31 @@ past failures below as durable lessons (cause, guard, and regression test), not
 as old status updates that can be mistaken for today's state. Use Git history for
 the full chronological record.
 
-## Latest checkpoint — same Home, covers and search for every sign-in (2026-09-28)
+## Latest checkpoint — Android navigation/Home polish and provider scheme fallback (2026-09-28)
+
+Local changes prepared for `new-android-design` cover three related areas:
+
+- **Android mobile:** the Arabic Home shortcut now says "الأحدث"; large Home
+  "See all" lists mount 60 titles at a time as the user scrolls; a series opened
+  from one of those lists returns to that same list and its remembered position.
+- **Android TV:** Home now uses a six-title sliding hero carousel consistent with
+  the Tizen presentation. The hero rotates every seven seconds while visible and
+  supports D-pad progression. Re-selecting the active sidebar destination hands
+  focus back to remembered content, collapsing the sidebar instead of trapping focus.
+- **Personal IPTV on Android mobile, Android TV and Tizen TV:** when a pasted
+  `https://` provider address fails with a connection/TLS or Cloudflare 52x error,
+  the client retries the same request once over `http://` and remembers the working
+  form. Credentials and the remainder of the URL are unchanged. Ordinary 4xx,
+  503 and read-timeout failures do not trigger the downgrade. Provider 52x errors
+  now explain the likely provider/network issue in Arabic and English.
+
+The fallback has Android core tests and a Tizen unit test. No deployment, remote
+migration or store release is part of this checkpoint. Verification passed Android
+`:core:network:testDebugUnitTest`, `:app:testDebugUnitTest`, `:tv:testDebugUnitTest`,
+`:app:assembleDebug`, `:tv:assembleDebug`, embedded JavaScript syntax checks, and
+Tizen typecheck, 31 tests and unsigned build.
+
+## Previous checkpoint — same Home, covers and search for every sign-in (2026-09-28)
 
 Commits on `new-android-design`: `f346d31` (API) and `5fdbd8e` (Tizen), pushed
 as Rhassane0. The API change is also on `main` as `25360f8` (same diff, applied

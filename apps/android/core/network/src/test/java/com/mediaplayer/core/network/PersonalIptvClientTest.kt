@@ -166,4 +166,31 @@ class PersonalIptvClientTest {
         .validatePersonalUrl("https://user:password@provider.example")
     }
   }
+  @Test
+  fun `retries a pasted https playlist over http only for scheme-shaped failures`() {
+    val m3u = com.mediaplayer.core.model.IptvPreviewRequest(
+      type = "m3u",
+      url = "https://provider.example/playlist.m3u?user=a&pass=b",
+    )
+    assertEquals(
+      "http://provider.example/playlist.m3u?user=a&pass=b",
+      cleartextFallback(m3u, PlaylistProviderHttpException(521))?.url,
+    )
+    val xtream = com.mediaplayer.core.model.IptvPreviewRequest(
+      type = "xtream",
+      host = "HTTPS://provider.example:8080",
+      username = "customer",
+      password = "secret",
+    )
+    val downgraded = cleartextFallback(xtream, java.io.IOException("wrapped", javax.net.ssl.SSLHandshakeException("bad")))
+    assertEquals("http://provider.example:8080", downgraded?.host)
+    assertEquals("customer", downgraded?.username)
+    assertEquals("secret", downgraded?.password)
+    assertNotNull(cleartextFallback(xtream, java.net.ConnectException("refused")))
+    // Credentials rejected, slow servers and http links are left alone.
+    assertNull(cleartextFallback(xtream, PlaylistProviderHttpException(403)))
+    assertNull(cleartextFallback(xtream, PlaylistProviderHttpException(503)))
+    assertNull(cleartextFallback(xtream, java.net.SocketTimeoutException("timeout")))
+    assertNull(cleartextFallback(xtream.copy(host = "http://provider.example"), PlaylistProviderHttpException(521)))
+  }
 }

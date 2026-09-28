@@ -48,9 +48,27 @@ import com.mediaplayer.core.model.CatalogCategory
 import com.mediaplayer.core.model.CatalogSnapshot
 import com.mediaplayer.core.model.CatalogItem
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 
 /**
- * Home: a full-bleed hero that follows whatever card has focus, then rails.
+ * Home: a hero carousel (landscape slides, as on Tizen), then rails.
  * Managed accounts get the backend rails (trending / picks / latest); direct
  * playlists get rails derived from what is loaded (recent, my list, per kind,
  * recently opened packages).
@@ -93,32 +111,19 @@ internal fun HomeScreen(
       .distinctBy { "${it.kind}:${it.id}" }
       .filter { (it.kind == "series" || !it.streamUrl.isNullOrBlank()) && it.logoUrl.isSafeArtworkUrl() }
   }
-  var featured by remember(featuredCandidates.firstOrNull()?.id) {
-    mutableStateOf(featuredCandidates.firstOrNull() ?: (recentItems + movies + series).firstOrNull())
-  }
-  // Focus-follows-hero, debounced so fast D-pad scrubbing doesn't thrash images.
-  var pendingFeatured by remember { mutableStateOf<CatalogItem?>(null) }
-  LaunchedEffect(pendingFeatured) {
-    val next = pendingFeatured ?: return@LaunchedEffect
-    delay(260)
-    featured = next
-  }
-  val focusItem: (CatalogItem) -> Unit = { pendingFeatured = it }
-
-  // Spotlight: up to four titles take turns in the hero while it has focus
-  // (idle on Home = a slow, cinematic rotation; browsing rails = hero follows focus).
-  val spotlight = remember(featuredCandidates) { featuredCandidates.take(4) }
-  var heroFocused by remember { mutableStateOf(false) }
-  LaunchedEffect(spotlight, heroFocused) {
-    if (!heroFocused || spotlight.size < 2) return@LaunchedEffect
+  // Carousel (as on Tizen): up to six titles with artwork slide sideways at
+  // the top of Home, rotating every 7 s while the hero is on screen.
+  val spotlight = remember(featuredCandidates) { featuredCandidates.take(6) }
+  var heroIndex by remember(spotlight) { mutableIntStateOf(0) }
+  val listState = rememberLazyListState()
+  val heroVisible by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+  LaunchedEffect(spotlight, heroVisible) {
+    if (!heroVisible || spotlight.size < 2) return@LaunchedEffect
     while (true) {
       delay(7000)
-      val current = featured
-      val index = spotlight.indexOfFirst { it.id == current?.id && it.kind == current?.kind }
-      featured = spotlight[(index + 1) % spotlight.size]
+      heroIndex = (heroIndex + 1) % spotlight.size
     }
   }
-
 
   val rails = remember(recentItems, trending, recommended, latest, popularLive, myList, movies, series, live, arabic) {
     buildList {
@@ -135,31 +140,36 @@ internal fun HomeScreen(
   }
 
   val playFocus = remember { FocusRequester() }
-  LaunchedEffect(featured?.id == null) {
+  LaunchedEffect(spotlight.isEmpty()) {
     delay(200)
     runCatching { playFocus.requestFocus() }
   }
 
   Box(Modifier.fillMaxSize().background(NovaTv.Ink)) {
-    // Backdrop: sits behind everything so the rails scroll over its fade.
-    HeroBackdrop(featured, artworkEnabled)
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize(),
       verticalArrangement = Arrangement.spacedBy(22.dp),
       contentPadding = PaddingValues(bottom = 48.dp),
     ) {
       item(key = "hero") {
-        HeroCopy(
-          item = featured,
-          favorite = featured?.id?.let { it in favoriteIds } == true,
+        // The TV list pivots focused children to ~30% of the screen, which
+        // would push the hero card under the top edge: keep it at the top.
+        val heroScope = rememberCoroutineScope()
+        Box(Modifier.onFocusChanged { if (it.hasFocus) heroScope.launch { delay(16); listState.scrollToItem(0) } }) {
+        HeroCarousel(
+          slides = spotlight,
+          index = heroIndex.coerceIn(0, (spotlight.size - 1).coerceAtLeast(0)),
+          favoriteIds = favoriteIds,
           arabic = arabic,
           totalPackages = catalog.categories.size,
+          artworkEnabled = artworkEnabled,
           playFocus = playFocus,
-          spotlight = spotlight,
-          onHeroFocus = { heroFocused = it },
+          onIndexChange = { heroIndex = it },
           onOpen = onOpen,
           onToggleFavorite = onToggleFavorite,
         )
+        }
       }
       if (recentCategories.isNotEmpty()) {
         item(key = "recent-packages") {
@@ -174,7 +184,7 @@ internal fun HomeScreen(
         }
       }
       items(rails, key = { it.key }) { rail ->
-        ItemRail(rail.title, rail.items, favoriteIds, artworkEnabled, arabic, onOpen, onToggleFavorite, onFocusItem = focusItem)
+        ItemRail(rail.title, rail.items, favoriteIds, artworkEnabled, arabic, onOpen, onToggleFavorite)
       }
       if (rails.isEmpty() && recentCategories.isEmpty()) {
         item(key = "empty") {
@@ -190,58 +200,64 @@ internal fun HomeScreen(
 
 internal data class Rail(val key: String, val title: String, val items: List<CatalogItem>)
 
-@Composable
-private fun HeroBackdrop(item: CatalogItem?, artworkEnabled: Boolean) {
-  Box(Modifier.fillMaxWidth().height(380.dp)) {
-    // IPTV providers only give portrait posters: an enlarged copy makes a
-    // soft ambient wash here; the crisp poster itself is shown in HeroCopy.
-    Crossfade(targetState = item?.logoUrl, animationSpec = tween(420), label = "hero-art") { url ->
-      Box(Modifier.fillMaxSize()) {
-        if (url != null) {
-          Artwork(url, artworkEnabled, 480, 270, ContentScale.Crop, Modifier.fillMaxSize().blur(18.dp), alpha = .5f)
-        } else {
-          Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF14264A), NovaTv.Ink))))
-        }
-      }
-    }
-    // Dark towards the start edge (where the copy sits) and into the page below.
-    Box(Modifier.fillMaxSize().background(startFade(listOf(NovaTv.Ink, NovaTv.Ink.copy(alpha = .9f), NovaTv.Ink.copy(alpha = .45f), NovaTv.Ink.copy(alpha = .2f)), 0f, 1500f)))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to NovaTv.Ink.copy(alpha = .45f), .5f to NovaTv.Ink.copy(alpha = .15f), 1f to NovaTv.Ink)))
-    // ambient glow accent
-  }
-}
+private val SlideWidth = 700.dp
+private val SlideHeight = 296.dp
+private val SlideGap = 18.dp
+private val SlideTop = 22.dp
+private val PosterWidth = 240.dp
 
+/**
+ * Hero carousel, as on Tizen: landscape slides at the top of Home, the active
+ * one at the content start and the next peeking in, scaled back. The track
+ * moves with one offset animation; the title, details and buttons sit over the
+ * active slide and stay put, so focus is never lost while slides change.
+ * Towards the peeking slide on "My list" moves to the next title.
+ */
 @Composable
-private fun HeroCopy(
-  item: CatalogItem?,
-  favorite: Boolean,
+private fun HeroCarousel(
+  slides: List<CatalogItem>,
+  index: Int,
+  favoriteIds: Set<String>,
   arabic: Boolean,
   totalPackages: Int,
+  artworkEnabled: Boolean,
   playFocus: FocusRequester,
-  spotlight: List<CatalogItem>,
-  onHeroFocus: (Boolean) -> Unit,
+  onIndexChange: (Int) -> Unit,
   onOpen: (CatalogItem) -> Unit,
   onToggleFavorite: (CatalogItem) -> Unit,
 ) {
-  Box(Modifier.fillMaxWidth().height(300.dp)) {
-    // Crisp poster on the far side of the copy (left in RTL, right in LTR).
-    Crossfade(targetState = item?.logoUrl?.takeIf { it.isSafeArtworkUrl() }, animationSpec = tween(420), label = "hero-poster", modifier = Modifier.align(Alignment.BottomEnd)) { poster ->
-      if (poster != null) {
-        Box(
-          Modifier.padding(end = 64.dp, bottom = 10.dp).width(148.dp).height(212.dp)
-            .background(NovaTv.Panel, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp)),
-        ) {
-          Artwork(poster, true, 148, 212, ContentScale.Crop)
-        }
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val shift by animateDpAsState(
+    -((SlideWidth + SlideGap) * index),
+    tween(700, easing = FastOutSlowInEasing),
+    label = "hero-track",
+  )
+  Box(Modifier.fillMaxWidth().height(SlideTop + SlideHeight + 30.dp)) {
+    Row(
+      Modifier
+        .padding(start = NovaTv.ContentStart, top = SlideTop)
+        .wrapContentWidth(Alignment.Start, unbounded = true)
+        .offset(x = shift),
+      horizontalArrangement = Arrangement.spacedBy(SlideGap),
+    ) {
+      if (slides.isEmpty()) {
+        BrandSlide()
+      } else {
+        slides.forEachIndexed { i, item -> HeroSlide(item, active = i == index, artworkEnabled = artworkEnabled) }
       }
     }
     Column(
-      Modifier.align(Alignment.BottomStart).padding(start = NovaTv.ContentStart, bottom = 8.dp).width(500.dp),
+      Modifier
+        .padding(start = NovaTv.ContentStart + 34.dp, top = SlideTop)
+        .width(SlideWidth - PosterWidth - 40.dp)
+        .height(SlideHeight)
+        .padding(bottom = 26.dp),
+      verticalArrangement = Arrangement.Bottom,
     ) {
+      val item = slides.getOrNull(index)
       if (item == null) {
         Eyebrow("+NOVA")
-        Text(if (arabic) "مكتبتك" else "Your library", color = NovaTv.Paper, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        Text(if (arabic) "مكتبتك" else "Your library", color = NovaTv.Paper, fontSize = 36.sp, fontWeight = FontWeight.Black)
         Text(
           if (arabic) "$totalPackages حزمة جاهزة. افتح حزمة لبدء المشاهدة." else "$totalPackages packages ready. Open one to start watching.",
           color = NovaTv.Mist, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
@@ -250,71 +266,117 @@ private fun HeroCopy(
       }
       Crossfade(targetState = item, animationSpec = tween(420), label = "hero-copy") { shown ->
         Column {
-      val quality = remember(shown.title) { qualityTag(shown.title) }
-      Eyebrow(if (arabic) "+NOVA يقدم" else "+NOVA  ·  ${kindLabel(shown.kind, arabic)}")
-      Text(
-        shown.title,
-        color = NovaTv.Paper,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        fontWeight = FontWeight.Black,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 6.dp),
-      )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-        shown.year?.takeIf { it.isNotBlank() }?.let { MetaChip(it) }
-        MetaChip(kindLabel(shown.kind, arabic))
-        if (quality != null) MetaChip(quality, gold = quality == "4K")
-        if (shown.kind == "live") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { LiveDot(); Text(if (arabic) "مباشر الآن" else "Live now", color = NovaTv.Live, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-      }
-      shown.description?.takeIf { it.isNotBlank() }?.let { description ->
-        Text(
-          description.take(200),
-          color = NovaTv.Paper.copy(alpha = .78f),
-          fontSize = 13.sp,
-          lineHeight = 18.sp,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.padding(top = 10.dp),
-        )
-      }
+          val quality = remember(shown.title) { qualityTag(shown.title) }
+          Eyebrow("+NOVA  ·  ${kindLabel(shown.kind, arabic)}")
+          Text(
+            shown.title,
+            color = NovaTv.Paper,
+            fontSize = 32.sp,
+            lineHeight = 36.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            shown.year?.takeIf { it.isNotBlank() }?.let { MetaChip(it) }
+            MetaChip(kindLabel(shown.kind, arabic))
+            if (quality != null) MetaChip(quality, gold = quality == "4K")
+          }
+          shown.description?.takeIf { it.isNotBlank() }?.let { description ->
+            Text(
+              description.take(200),
+              color = NovaTv.Paper.copy(alpha = .8f),
+              fontSize = 13.sp,
+              lineHeight = 18.sp,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(top = 8.dp),
+            )
+          }
         }
       }
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.padding(top = 16.dp).onFocusChanged { onHeroFocus(it.hasFocus) },
-      ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp)) {
         val playable = item.kind == "series" || !item.streamUrl.isNullOrBlank()
         NovaButton(
-          label = when {
-            item.kind == "series" -> if (arabic) "الحلقات" else "Episodes"
-            else -> if (arabic) "تشغيل" else "Play"
-          },
+          label = if (item.kind == "series") (if (arabic) "الحلقات" else "Episodes") else (if (arabic) "تشغيل" else "Play"),
           icon = if (item.kind == "series") Icons.Filled.Info else Icons.Filled.PlayArrow,
           primary = true,
           enabled = playable,
           onClick = { if (playable) onOpen(item) },
           modifier = Modifier.focusRequester(playFocus),
         )
+        val favorite = item.id in favoriteIds
         NovaButton(
           label = if (favorite) (if (arabic) "في قائمتي" else "In my list") else (if (arabic) "قائمتي" else "My list"),
           icon = Icons.Filled.Star,
           onClick = { onToggleFavorite(item) },
+          modifier = Modifier.onPreviewKeyEvent { event ->
+            val towardsNext = if (rtl) Key.DirectionLeft else Key.DirectionRight
+            if (slides.size > 1 && event.type == KeyEventType.KeyDown && event.key == towardsNext) {
+              onIndexChange((index + 1) % slides.size)
+              true
+            } else false
+          },
         )
       }
-      if (spotlight.size > 1) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp, start = 4.dp)) {
-          spotlight.forEach { entry ->
-            val active = entry.id == item.id && entry.kind == item.kind
-            val dotWidth by animateDpAsState(if (active) 22.dp else 6.dp, tween(320), label = "spot-dot")
-            Box(
-              Modifier.width(dotWidth).height(4.dp)
-                .background(if (active) NovaTv.Gold else NovaTv.Paper.copy(alpha = .28f), CircleShape),
-            )
-          }
+    }
+    if (slides.size > 1) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = NovaTv.ContentStart + 4.dp, bottom = 10.dp),
+      ) {
+        slides.indices.forEach { i ->
+          val dotWidth by animateDpAsState(if (i == index) 22.dp else 6.dp, tween(320), label = "spot-dot")
+          Box(
+            Modifier.width(dotWidth).height(4.dp)
+              .background(if (i == index) NovaTv.Gold else NovaTv.Paper.copy(alpha = .28f), CircleShape),
+          )
         }
       }
     }
   }
+}
+
+/** One slide: a soft wash of the poster, the sharp poster on the far side with
+    its inner edge faded, and shading for the title on the near side. IPTV
+    titles only carry portrait posters, so this is Tizen's poster-slide look. */
+@Composable
+private fun HeroSlide(item: CatalogItem, active: Boolean, artworkEnabled: Boolean) {
+  val alpha by animateFloatAsState(if (active) 1f else .5f, tween(700), label = "slide-alpha")
+  val scale by animateFloatAsState(if (active) 1f else .94f, tween(700), label = "slide-scale")
+  // Title shading only where the title is: the peeking slide shows its art.
+  val shade by animateFloatAsState(if (active) 1f else 0f, tween(700), label = "slide-shade")
+  val tint = remember(item.id) { tintFor(item.id) }
+  Box(
+    Modifier
+      .width(SlideWidth)
+      .height(SlideHeight)
+      .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
+      .clip(RoundedCornerShape(18.dp))
+      .background(Brush.linearGradient(tint)),
+  ) {
+    Artwork(item.logoUrl, artworkEnabled, 240, 135, ContentScale.Crop, Modifier.fillMaxSize().blur(22.dp), alpha = .45f)
+    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(PosterWidth)) {
+      Artwork(item.logoUrl, artworkEnabled, 240, 296, ContentScale.Crop, Modifier.fillMaxSize())
+      Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(startToEnd(listOf(NovaTv.Ink.copy(alpha = .9f), NovaTv.Ink.copy(alpha = .3f), Color.Transparent)))))
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = shade }) {
+      Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .5f to NovaTv.Ink.copy(alpha = .25f), 1f to NovaTv.Ink.copy(alpha = .9f))))
+      Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(startToEnd(listOf(NovaTv.Ink.copy(alpha = .88f), NovaTv.Ink.copy(alpha = .5f), Color.Transparent, Color.Transparent)))))
+    }
+  }
+}
+
+/** Shown before any title with artwork is loaded. */
+@Composable
+private fun BrandSlide() {
+  Box(
+    Modifier
+      .width(SlideWidth)
+      .height(SlideHeight)
+      .clip(RoundedCornerShape(18.dp))
+      .background(Brush.linearGradient(listOf(Color(0xFF14264A), NovaTv.Panel))),
+  )
 }

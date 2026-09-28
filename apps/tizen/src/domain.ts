@@ -125,6 +125,19 @@ export function mergeItems(
   for (const item of existing.concat(incoming)) result.set(itemKey(item), item);
   return Array.from(result.values()).slice(-max);
 }
+/** The same provider over plain http:// when it was given as https://, or
+    undefined. Phones often turn a copied http:// playlist link into https://,
+    which most IPTV panels do not serve. */
+export function cleartextProvider(provider: Provider): Provider | undefined {
+  const downgrade = (value: string) =>
+    /^https:\/\//i.test(value.trim()) ? "http://" + value.trim().slice(8) : undefined;
+  if (provider.type === "xtream") {
+    const host = downgrade(provider.host);
+    return host ? { ...provider, host } : undefined;
+  }
+  const url = downgrade(provider.url);
+  return url ? { ...provider, url } : undefined;
+}
 export function optimizeProvider(provider: Provider): Provider {
   if (provider.type !== "m3u") return provider;
   const url = new URL(httpUrl(provider.url));
