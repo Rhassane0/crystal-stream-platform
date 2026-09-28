@@ -10,12 +10,15 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { CredentialVaultService } from '../iptv/credential-vault.service';
 import { XtreamProviderAdapter } from '../iptv/xtream-provider.adapter';
+import { xtreamCredentialFromM3u } from '../iptv/domain/credential';
 import { InventoryService } from '../orders/inventory.service';
 import { PaymentProcessingService } from './payment-processing.service';
 import { PaymentIdempotencyService } from './payment-idempotency.service';
 
 const TEST_AMOUNT_MINOR = 9900;
 const TEST_PLAN_CODE = 'staging_xtream_1_day';
+const TEST_PROVIDER_CODE = 'staging_test_provider';
+const TEST_POOL_VERSION = 'one_day_v1';
 
 interface IdempotentOrderRow {
   id: string;
@@ -172,7 +175,12 @@ export class TestCheckoutService {
       };
     }
 
-    await this.inventory.reserveForCheckout(order.id, 30, 15);
+    await this.inventory.reserveForCheckout(
+      order.id,
+      30,
+      15,
+      TEST_PROVIDER_CODE,
+    );
     const successUrl = new URL(
       this.config.get<string>('TEST_CHECKOUT_SUCCESS_URL')!,
     );
@@ -294,7 +302,47 @@ export class TestCheckoutService {
     }
   }
 
-  private configuredCredential() {
+  private configuredCredentials() {
+    const pool = this.config.get<string>('TEST_IPTV_POOL_URLS_JSON');
+    if (pool) {
+      let values: unknown;
+      try {
+        values = JSON.parse(pool);
+      } catch {
+        throw new ServiceUnavailableException(
+          'Temporary IPTV pool configuration is invalid',
+        );
+      }
+      if (
+        !Array.isArray(values) ||
+        values.length === 0 ||
+        values.length > 100
+      ) {
+        throw new ServiceUnavailableException(
+          'Temporary IPTV pool configuration is invalid',
+        );
+      }
+      return values.map((value) => {
+        if (typeof value !== 'string') {
+          throw new ServiceUnavailableException(
+            'Temporary IPTV pool configuration is invalid',
+          );
+        }
+        try {
+          const credential = xtreamCredentialFromM3u({
+            type: 'm3u',
+            url: value,
+          });
+          if (!credential) throw new Error('not an Xtream URL');
+          return credential;
+        } catch {
+          throw new ServiceUnavailableException(
+            'Temporary IPTV pool configuration is invalid',
+          );
+        }
+      });
+    }
+
     const host = this.config.get<string>('TEST_IPTV_HOST');
     const username = this.config.get<string>('TEST_IPTV_USERNAME');
     const password = this.config.get<string>('TEST_IPTV_PASSWORD');
@@ -303,51 +351,68 @@ export class TestCheckoutService {
         'Temporary IPTV test credentials are not configured',
       );
     }
-    return { type: 'xtream' as const, host, username, password };
+    return [{ type: 'xtream' as const, host, username, password }];
   }
 
   private async ensureAvailableCredential(): Promise<void> {
     const available = await this.database.query<{ exists: boolean }>(
       `select exists(
-         select 1 from app_private.iptv_credentials
-          where status = 'available'
-            and provider_expires_at > now() + interval '15 minutes'
+         select 1 from app_private.iptv_credentials c
+         join app_private.iptv_providers p on p.id = c.provider_id
+          where c.status = 'available'
+            and p.code = $1
+            and c.metadata->>'checkout_pool' = $2
+            and c.provider_expires_at > now() + interval '15 minutes'
        ) as exists`,
+      [TEST_PROVIDER_CODE, TEST_POOL_VERSION],
     );
     if (available.rows[0]?.exists) return;
 
-    const credential = this.configuredCredential();
-    const account = await this.xtream.inspectCredential(credential);
-    if (!account.active || !account.expiresAt) {
+    const credentials = this.configuredCredentials();
+    const inspected = await Promise.all(
+      credentials.map(async (credential) => ({
+        credential,
+        account: await this.xtream.inspectCredential(credential),
+      })),
+    );
+    const usable = inspected.filter(
+      ({ account }) =>
+        account.active &&
+        account.expiresAt &&
+        account.expiresAt.getTime() > Date.now() + 15 * 60 * 1000,
+    );
+    if (usable.length === 0) {
       throw new ServiceUnavailableException(
-        'The temporary IPTV test credential is inactive or has no expiry',
-      );
-    }
-    if (account.expiresAt.getTime() <= Date.now() + 15 * 60 * 1000) {
-      throw new ServiceUnavailableException(
-        'The temporary IPTV test credential expires too soon',
+        'No active temporary IPTV subscriptions are available',
       );
     }
 
-    const sealed = this.vault.seal(credential);
     const stored = await this.database.withTransaction(async (client) => {
       const provider = await client.query<{ id: string }>(
         `insert into app_private.iptv_providers
            (code, name, adapter_type, is_active)
-         values ('staging_test_provider',
+         values ($1,
                  'Authorized staging IPTV test provider', 'xtream', true)
          on conflict (code) do update
            set is_active = true, updated_at = now()
          returning id`,
+        [TEST_PROVIDER_CODE],
       );
-      return client.query<{ id: string }>(
-        `insert into app_private.iptv_credentials
+      const storedIds: string[] = [];
+      for (const { credential, account } of usable) {
+        const sealed = this.vault.seal(credential);
+        const result = await client.query<{ id: string }>(
+          `insert into app_private.iptv_credentials
            (provider_id, source_type, status, credential_fingerprint,
             encrypted_payload_ciphertext, encrypted_payload_iv,
             encrypted_payload_auth_tag, encryption_key_version,
             username_hint, host_hint, provider_expires_at, metadata)
          values ($1, 'xtream', 'available', $2, $3, $4, $5, $6, $7, $8, $9,
-                 '{"staging_test":true,"customer_credentials_disclosed":false}'::jsonb)
+                 jsonb_build_object(
+                   'staging_test', true,
+                   'checkout_pool', $10::text,
+                   'customer_credentials_disclosed', false
+                 ))
          on conflict (credential_fingerprint) do update
            set encrypted_payload_ciphertext = excluded.encrypted_payload_ciphertext,
                encrypted_payload_iv = excluded.encrypted_payload_iv,
@@ -362,22 +427,26 @@ export class TestCheckoutService {
             or (app_private.iptv_credentials.status = 'reserved'
                 and app_private.iptv_credentials.reserved_until <= now())
          returning id`,
-        [
-          provider.rows[0].id,
-          sealed.fingerprint,
-          sealed.ciphertext,
-          sealed.iv,
-          sealed.authTag,
-          sealed.keyVersion,
-          sealed.usernameHint,
-          sealed.hostHint,
-          account.expiresAt,
-        ],
-      );
+          [
+            provider.rows[0].id,
+            sealed.fingerprint,
+            sealed.ciphertext,
+            sealed.iv,
+            sealed.authTag,
+            sealed.keyVersion,
+            sealed.usernameHint,
+            sealed.hostHint,
+            account.expiresAt,
+            TEST_POOL_VERSION,
+          ],
+        );
+        if (result.rows[0]) storedIds.push(result.rows[0].id);
+      }
+      return storedIds;
     });
-    if (!stored.rows[0]) {
+    if (stored.length === 0) {
       throw new ServiceUnavailableException(
-        'The temporary IPTV credential is already assigned',
+        'The temporary IPTV subscriptions are already assigned',
       );
     }
   }

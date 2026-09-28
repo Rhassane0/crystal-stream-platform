@@ -90,6 +90,7 @@ export class InventoryService {
     orderId: string,
     minutes = 15,
     minimumProviderValidityMinutes = 7 * 24 * 60,
+    providerCode?: string,
   ): Promise<string> {
     if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60) {
       throw new ConflictException('Invalid checkout reservation duration');
@@ -147,13 +148,15 @@ export class InventoryService {
       if (!credentialId) {
         const available = await client.query<CredentialRow>(
           `select id
-             from app_private.iptv_credentials
-            where status = 'available'
-              and (provider_expires_at is null or provider_expires_at > now() + make_interval(mins => $1))
-            order by provider_expires_at asc nulls last, created_at asc
+             from app_private.iptv_credentials c
+             join app_private.iptv_providers p on p.id = c.provider_id
+            where c.status = 'available'
+              and ($2::text is null or p.code = $2)
+              and (c.provider_expires_at is null or c.provider_expires_at > now() + make_interval(mins => $1))
+            order by c.provider_expires_at asc nulls last, c.created_at asc
             for update skip locked
             limit 1`,
-          [minimumProviderValidityMinutes],
+          [minimumProviderValidityMinutes, providerCode ?? null],
         );
         credentialId = available.rows[0]?.id;
       }

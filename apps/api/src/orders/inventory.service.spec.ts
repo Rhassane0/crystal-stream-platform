@@ -103,4 +103,32 @@ describe('InventoryService.reserveForCheckout', () => {
     expect(query).not.toHaveBeenCalled();
     expect(withTransaction).not.toHaveBeenCalled();
   });
+
+  it('limits a checkout to its named provider pool', async () => {
+    const client = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce({ rows: [{ id: 'order-1', status: 'pending' }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: 'credential-1' }] })
+        .mockResolvedValue({ rows: [] }),
+    };
+    const database = {
+      query: jest.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+      withTransaction: jest.fn((work) => work(client)),
+    } as unknown as DatabaseService;
+
+    await new InventoryService(database).reserveForCheckout(
+      'order-1',
+      30,
+      15,
+      'staging_test_provider',
+    );
+
+    expect(flat(client.query.mock.calls[2][0])).toContain('p.code = $2');
+    expect(client.query.mock.calls[2][1]).toEqual([
+      15,
+      'staging_test_provider',
+    ]);
+  });
 });
