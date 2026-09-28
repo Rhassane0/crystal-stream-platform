@@ -9,6 +9,7 @@ describe('PaymentsController checkout idempotency', () => {
     {} as never,
     checkout as never,
     new PaymentIdempotencyService(),
+    {} as never,
   );
   const request = {
     authenticatedUser: {

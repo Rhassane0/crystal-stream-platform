@@ -91,6 +91,19 @@ const environmentSchema = z
     TEST_IPTV_HOST: z.url().optional(),
     TEST_IPTV_USERNAME: z.string().min(1).optional(),
     TEST_IPTV_PASSWORD: z.string().min(1).optional(),
+    NEO4K_PANEL_API_KEY: z.string().min(1).optional(),
+    ADMIN_USER_IDS: z.string().default(''),
+    ADMIN_EMAILS: z.string().default(''),
+    PANEL_CHECKOUT_ENABLED: z.enum(['true', 'false']).default('false'),
+    PANEL_CHECKOUT_SUCCESS_URL: z
+      .url()
+      .default('http://localhost:3000/profile'),
+    PANEL_CHECKOUT_CANCEL_URL: z
+      .url()
+      .default('http://localhost:3000/profile?payment=cancelled'),
+    NEO4K_PANEL_API_URL: z
+      .url()
+      .default('https://4k.online-cms.ru/api/api.php'),
     TEST_CHECKOUT_SUCCESS_URL: z
       .url()
       .default('http://localhost:3000/dashboard?payment=success'),
@@ -99,6 +112,31 @@ const environmentSchema = z
       .default('http://localhost:3000/manage-playlist?payment=cancelled'),
   })
   .superRefine((environment, context) => {
+    if (environment.PANEL_CHECKOUT_ENABLED === 'true') {
+      if (
+        environment.PAYMENT_PROVIDER !== 'stripe' ||
+        !environment.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+        !environment.NEO4K_PANEL_API_KEY
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['PANEL_CHECKOUT_ENABLED'],
+          message:
+            'Panel checkout requires Stripe test mode and a server-side panel key',
+        });
+      }
+      if (
+        new URL(environment.PANEL_CHECKOUT_SUCCESS_URL).origin !==
+        new URL(environment.WEB_ORIGIN).origin
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['PANEL_CHECKOUT_SUCCESS_URL'],
+          message:
+            'Panel checkout must return to the configured website origin',
+        });
+      }
+    }
     if (environment.NODE_ENV !== 'production') return;
 
     if (!environment.REDIS_URL) {

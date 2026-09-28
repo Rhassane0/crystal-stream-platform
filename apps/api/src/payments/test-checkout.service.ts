@@ -172,64 +172,65 @@ export class TestCheckoutService {
       };
     }
 
-    try {
-      await this.inventory.reserveForCheckout(order.id, 30, 15);
-      const successUrl = new URL(
-        this.config.get<string>('TEST_CHECKOUT_SUCCESS_URL')!,
-      );
-      successUrl.searchParams.set('payment', 'success');
-      successUrl.searchParams.set('session_id', '{CHECKOUT_SESSION_ID}');
-      const session = await this.stripe.checkout.sessions.create(
-        {
-          mode: 'payment',
-          integration_identifier: this.integrationIdentifier(idempotencyKey),
-          client_reference_id: userId,
-          customer_email: customerEmail,
-          line_items: [
-            {
-              price_data: {
-                currency: 'mad',
-                product_data: {
-                  name: '+Nova one-day staging test',
-                },
-                unit_amount: TEST_AMOUNT_MINOR,
+    await this.inventory.reserveForCheckout(order.id, 30, 15);
+    const successUrl = new URL(
+      this.config.get<string>('TEST_CHECKOUT_SUCCESS_URL')!,
+    );
+    successUrl.searchParams.set('payment', 'success');
+    successUrl.searchParams.set('session_id', '{CHECKOUT_SESSION_ID}');
+    const session = await this.stripe.checkout.sessions.create(
+      {
+        mode: 'payment',
+        integration_identifier: this.integrationIdentifier(idempotencyKey),
+        client_reference_id: userId,
+        customer_email: customerEmail,
+        line_items: [
+          {
+            price_data: {
+              currency: 'mad',
+              product_data: {
+                name: '+Nova one-day staging test',
               },
-              quantity: 1,
+              unit_amount: TEST_AMOUNT_MINOR,
             },
-          ],
-          metadata: { order_id: order.id, user_id: userId },
-          payment_intent_data: { metadata: { order_id: order.id } },
-          success_url: successUrl
-            .toString()
-            .replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'),
-          cancel_url: this.config.get<string>('TEST_CHECKOUT_CANCEL_URL')!,
-        },
-        {
-          idempotencyKey: this.idempotency.providerKey(userId, idempotencyKey),
-        },
+            quantity: 1,
+          },
+        ],
+        metadata: { order_id: order.id, user_id: userId },
+        payment_intent_data: { metadata: { order_id: order.id } },
+        success_url: successUrl
+          .toString()
+          .replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'),
+        cancel_url: this.config.get<string>('TEST_CHECKOUT_CANCEL_URL')!,
+      },
+      {
+        idempotencyKey: this.idempotency.providerKey(userId, idempotencyKey),
+      },
+    );
+    if (!session.url) {
+      throw new ServiceUnavailableException(
+        'Stripe did not return a checkout URL',
       );
-      if (!session.url) {
-        throw new ServiceUnavailableException(
-          'Stripe did not return a checkout URL',
-        );
-      }
-      await this.database.query(
-        `update app_private.orders
+    }
+    await this.database.query(
+      `update app_private.orders
             set provider_checkout_id = $2, provider_checkout_url = $3, updated_at = now()
           where id = $1 and payment_provider = 'stripe'`,
-        [order.id, session.id, session.url],
-      );
-      return { orderId: order.id, checkoutUrl: session.url, replayed: false };
-    } catch (error) {
-      // A network error can happen after Stripe accepted the request. Preserve
-      // the order/reservation so retrying the same key can recover the same
-      // provider session through Stripe's idempotency contract.
-      throw error;
-    }
+      [order.id, session.id, session.url],
+    );
+    return { orderId: order.id, checkoutUrl: session.url, replayed: false };
   }
 
   async confirm(userId: string, sessionId: string) {
-    this.assertEnabled();
+    if (
+      this.config.get<string>('PAYMENT_PROVIDER') !== 'stripe' ||
+      (this.config.get<string>('TEST_CHECKOUT_ENABLED') !== 'true' &&
+        this.config.get<string>('PANEL_CHECKOUT_ENABLED') !== 'true')
+    ) {
+      throw new ServiceUnavailableException(
+        'Stripe checkout confirmation is disabled',
+      );
+    }
     if (!/^cs_(?:test_)?[A-Za-z0-9_]+$/.test(sessionId)) {
       throw new BadRequestException('Invalid Stripe Checkout Session');
     }

@@ -19,6 +19,7 @@ import { ProviderUrlPolicyService } from './provider-url-policy.service';
 import { ProviderBulkheadService } from './provider-bulkhead.service';
 import { CatalogStoreService } from './catalog-store.service';
 import { ContentDiscoveryService } from './content-discovery.service';
+import { Neo4kPanelClient } from './neo4k-panel.client';
 
 @Module({
   imports: [SessionsModule],
@@ -39,6 +40,7 @@ import { ContentDiscoveryService } from './content-discovery.service';
     ProviderBulkheadService,
     CatalogStoreService,
     ContentDiscoveryService,
+    Neo4kPanelClient,
     { provide: XTREAM_FETCHER, useValue: globalThis.fetch },
     { provide: M3U_FETCHER, useValue: globalThis.fetch },
   ],
@@ -50,6 +52,7 @@ import { ContentDiscoveryService } from './content-discovery.service';
     CatalogSyncService,
     CatalogQueueService,
     CatalogSyncRunService,
+    Neo4kPanelClient,
   ],
 })
 export class IptvModule {}

@@ -1,10 +1,35 @@
 # +Nova — current project status
 
-Last reviewed: 2026-09-27 (local Tizen; hosted staging unchanged)
+Last reviewed: 2026-09-28 (Neo4K integration and hosted migration)
 
-Working branch: `codex/tizen-tv`; hosted staging remains unchanged.
+Working branch: `codex/tizen-tv`; hosted staging has the panel plan migration.
 
 Status: hosted staging prototype; not production-ready or store-published.
+
+## Local Neo4K monthly checkout integration (2026-09-28)
+
+The admin site now has a Supabase login and API-enforced allowlist, an overview
+of orders/subscriptions and panel credits/bouquets, and a plan configuration
+form. A new Stripe test checkout can sell configured 1/3/6/12-month offers;
+verified payment starts at most one automatic Neo4K M3U create request. The
+returned line is vaulted and assigned through existing fulfillment. Uncertain
+outcomes stop for manual reconciliation. The hosted staging migration is applied
+with demo prices 8/18/32/50 SAR for 1/3/6/12 months and bouquet 46576. The
+requested admin account is verified and must be allowlisted in API configuration.
+The checkout remains feature-disabled until hosted configuration is complete;
+no paid-order end-to-end run or live create has occurred. One-day trials
+are still pending a documented API contract. See
+[the panel handoff](neo4k-panel-integration.md).
+
+## Owner panel API discovery (2026-09-28)
+
+The owner-supplied Neo 4K Panel API PDF documents reseller and bouquet reads
+and M3U creation for 1, 3, 6, or 12 months. A server-only client and mocked
+contract tests are local on this branch. Read-only live calls returned 113
+reseller credits and one bouquet, `46576` (`Sre3`); `enabled` was null. There is
+no documented one-day panel trial or safe retry contract. No new line has been created. The existing
+Stripe test checkout still assigns a preloaded IPTV credential. Details and
+remaining integration gates are in [neo4k-panel-integration.md](neo4k-panel-integration.md).
 
 This file is the detailed current-state source of truth. Start every task with
 `PROGRESS.md`, then read this file, `docs/architecture.md`, the relevant runbook,

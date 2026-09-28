@@ -8,6 +8,7 @@ import { PaymentProcessingService } from './payment-processing.service';
 import { IptvModule } from '../iptv/iptv.module';
 import { AuthModule } from '../auth/auth.module';
 import { PaymentIdempotencyService } from './payment-idempotency.service';
+import { PanelCheckoutService } from './panel-checkout.service';
 
 @Module({
   imports: [OrdersModule, IptvModule, AuthModule],
@@ -18,6 +19,7 @@ import { PaymentIdempotencyService } from './payment-idempotency.service';
     PaymentWorkerService,
     TestCheckoutService,
     PaymentIdempotencyService,
+    PanelCheckoutService,
   ],
   exports: [PaymentWebhookService],
 })

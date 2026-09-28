@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import type { Language } from "@/components/site-chrome";
 
 function SolarIcon({ name, size = 18 }: { name: string; size?: number }) {
@@ -18,63 +19,20 @@ function SolarIcon({ name, size = 18 }: { name: string; size?: number }) {
   );
 }
 
-const plans = {
-  ar: [
-    {
-      name: "شهر واحد",
-      note: "تجربة مرنة",
-      price: "49",
-      icon: "ticket-sale-linear",
-      features: ["جودة 1080p", "جهاز واحد", "دخول مباشر بعد الدفع"],
-    },
-    {
-      name: "ستة أشهر",
-      note: "أفضل توازن",
-      price: "199",
-      icon: "crown-bold",
-      featured: true,
-      features: ["4K + HDR", "دعم أولوية", "أفضل قيمة شهرية"],
-    },
-    {
-      name: "سنة كاملة",
-      note: "تجربة طويلة",
-      price: "349",
-      icon: "users-group-rounded-linear",
-      features: ["كل مميزات الباقة", "إدارة الجهاز", "دعم الحساب والمشغّل"],
-    },
-  ],
-  en: [
-    {
-      name: "One month",
-      note: "A flexible start",
-      price: "49",
-      icon: "ticket-sale-linear",
-      features: ["1080p quality", "One device", "Direct sign-in after payment"],
-    },
-    {
-      name: "Six months",
-      note: "Best balance",
-      price: "199",
-      icon: "crown-bold",
-      featured: true,
-      features: ["4K + HDR", "Priority support", "Best monthly value"],
-    },
-    {
-      name: "Full year",
-      note: "Long-term access",
-      price: "349",
-      icon: "users-group-rounded-linear",
-      features: [
-        "All package features",
-        "Device management",
-        "Account and player support",
-      ],
-    },
-  ],
-};
+type Offer = { code: string; name: string; amountMinor: number; currency: string; months: number };
+const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
 
 export function MemberPlanTickets({ language }: { language: Language }) {
   const isArabic = language === "ar";
+  const [offers, setOffers] = useState<Offer[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`${apiBaseUrl}/v1/payments/panel-offers`)
+      .then(async (response) => response.ok ? (await response.json()) as Offer[] : [])
+      .then((result) => { if (!cancelled) setOffers(result); })
+      .catch(() => { if (!cancelled) setOffers([]); });
+    return () => { cancelled = true; };
+  }, []);
   return (
     <section className="member-ticket-section" id="tickets">
       <div className="ticket-glow" />
@@ -96,21 +54,21 @@ export function MemberPlanTickets({ language }: { language: Language }) {
         </h2>
         <p>
           {isArabic
-            ? "ثلاث مدد مرنة لاستخدام المشغّل وإدارة أجهزتك من حساب واحد."
-            : "Three flexible periods for using the player and managing your devices from one account."}
+            ? "اختر المدة المناسبة واستخدم حسابك نفسه على أجهزتك."
+            : "Choose a duration and use the same account on your devices."}
         </p>
       </div>
       <div className="ticket-grid">
-        {plans[language].map((plan) => (
+        {offers.map((offer) => (
           <article
-            className={`plan-ticket${plan.featured ? " featured" : ""}`}
-            key={plan.name}
+            className={`plan-ticket${offer.months === 6 ? " featured" : ""}`}
+            key={offer.code}
           >
             <span className="ticket-notch notch-top" />
             <span className="ticket-notch notch-bottom" />
             <div className="ticket-hover-glow" />
             <div className="ticket-shine" />
-            {plan.featured && (
+            {offer.months === 6 && (
               <b className="ticket-popular">
                 {isArabic ? "الأكثر طلباً ✦" : "MOST POPULAR ✦"}
               </b>
@@ -118,13 +76,13 @@ export function MemberPlanTickets({ language }: { language: Language }) {
             <div className="ticket-details">
               <div className="ticket-title">
                 <div>
-                  <h3>{plan.name}</h3>
-                  <p>{plan.note}</p>
+                  <h3>{isArabic ? ({ 1: "شهر واحد", 3: "ثلاثة أشهر", 6: "ستة أشهر", 12: "سنة كاملة" } as Record<number, string>)[offer.months] ?? offer.name : offer.name}</h3>
+                  <p>{offer.months} {isArabic ? "شهر" : offer.months === 1 ? "month" : "months"}</p>
                 </div>
-                <SolarIcon name={plan.icon} size={22} />
+                <SolarIcon name="ticket-sale-linear" size={22} />
               </div>
               <ul>
-                {plan.features.map((feature) => (
+                {(isArabic ? ["جهاز واحد", "الوصول عبر حساب +Nova"] : ["One device", "Access with your +Nova account"]).map((feature) => (
                   <li key={feature}>
                     <SolarIcon name="check-circle-bold" size={15} />
                     {feature}
@@ -134,14 +92,15 @@ export function MemberPlanTickets({ language }: { language: Language }) {
             </div>
             <div className="ticket-price">
               <small>PRICE</small>
-              <strong>{plan.price}</strong>
-              <span>{isArabic ? "ر.س" : "SAR"}</span>
+              <strong>{(offer.amountMinor / 100).toFixed(2)}</strong>
+              <span>{offer.currency}</span>
               <i />
               <Link href="/profile">{isArabic ? "اشترك" : "Select"}</Link>
             </div>
           </article>
         ))}
       </div>
+      {offers.length === 0 && <p className="ticket-security">{isArabic ? "سيتم عرض الباقات هنا عند توفرها." : "Plans will appear here when available."}</p>}
       <p className="ticket-security">
         <SolarIcon name="shield-check-bold" size={15} />
         {isArabic
