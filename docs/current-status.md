@@ -283,6 +283,14 @@ deployed.
 
 ## Verified release state
 
+- The staging API supports a protected one-day test inventory pool. Its four
+  accounts were verified active on 2026-09-28, are encrypted before database
+  storage, and may each be assigned only once after a confirmed Stripe sandbox
+  checkout. Inventory selection is restricted to `staging_test_provider` and
+  never calls Neo4K. The current accounts expire on 2026-09-29 around 17:35 UTC.
+  Their URLs and credentials are intentionally absent from source and docs.
+- `PANEL_CHECKOUT_ENABLED` is false in the staging API while the one-day pool is
+  being tested, preserving the Neo4K reseller balance.
 - Content discovery V2 and the live-viewing migration are applied on hosted
   Supabase. The `content_viewing_events_kind_check` constraint permits
   `live`, `vod`, and `series`; RLS and forced RLS both verify as true.
