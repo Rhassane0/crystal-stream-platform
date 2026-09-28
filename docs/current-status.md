@@ -326,3 +326,6 @@ builds until these release gates are complete.
 
 - A newly activated +Nova subscription may return HTTP 202 while its first catalogue snapshot is prepared. The Android client treats this as progress, retries automatically, and enters the app when the catalogue becomes ready.
 - The login form shows the current loading message with a spinner and disables repeat submissions. A post-authentication connection timeout also retries automatically without discarding the authenticated session.
+## Android Settings account email (2026-09-28)
+
+- Settings displays the signed-in +Nova email in the profile card for managed accounts. The value is sourced locally from the encrypted auth session or its existing access token and is not shown for personal-provider sessions.

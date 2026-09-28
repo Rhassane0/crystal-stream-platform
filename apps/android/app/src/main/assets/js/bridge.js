@@ -267,6 +267,8 @@ const Bridge = (function () {
       callNative('signIn', email.trim(), password, Boolean(rememberMe));
     },
 
+    accountEmail() { return String(callNative('getAccountEmail') || '').trim(); },
+
     loadPersonalXtream(host, username, password) {
       if (!host || !host.trim() || !username || !password) {
         emit('status', { kind: 'playlist', state: 'error', message: 'missing-fields' });

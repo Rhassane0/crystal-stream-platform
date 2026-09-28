@@ -1023,6 +1023,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @JavascriptInterface
+    fun getAccountEmail(): String = activeAuthSession()?.let { session ->
+      session.email ?: accountEmailFromAccessToken(session.accessToken)
+    }.orEmpty()
+
+    @JavascriptInterface
     fun useManagedActivation() {
       personalPlaylistRequest = null
       catalogItems = emptyMap()
@@ -2168,7 +2173,7 @@ class MainActivity : ComponentActivity() {
 
   private fun refreshStoredSession(): StoredAuthSession {
     val stored = activeAuthSession() ?: throw IllegalStateException("No stored session")
-    return auth.refreshSession(stored.refreshToken).toStoredSession().also(::retainAuthSession)
+    return auth.refreshSession(stored.refreshToken).toStoredSession(stored.email).also(::retainAuthSession)
   }
 
   private fun activeAuthSession(): StoredAuthSession? = currentAuthSession ?: sessionStore.load()?.also {
@@ -2180,6 +2185,15 @@ class MainActivity : ComponentActivity() {
     currentAuthSession = session
     if (persistAuthSession) sessionStore.save(session) else sessionStore.clear()
   }
+
+  private fun accountEmailFromAccessToken(accessToken: String): String? = runCatching {
+    val payload = accessToken.split('.').getOrNull(1) ?: return@runCatching null
+    val decoded = android.util.Base64.decode(
+      payload,
+      android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+    ).decodeToString()
+    JSONObject(decoded).optString("email").trim().takeIf(String::isNotEmpty)
+  }.getOrNull()
 
   private fun handleRefreshFailure(
     error: Exception,
@@ -2250,7 +2264,7 @@ class MainActivity : ComponentActivity() {
           throw InactiveSubscriptionException()
         }
         persistAuthSession = rememberMe
-        retainAuthSession(session.toStoredSession())
+        retainAuthSession(session.toStoredSession(email.trim()))
         showSignedInControls(true)
         val generation = sessionGeneration.incrementAndGet()
         try {
@@ -2334,10 +2348,11 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun SupabaseSession.toStoredSession() = StoredAuthSession(
+  private fun SupabaseSession.toStoredSession(email: String? = currentAuthSession?.email) = StoredAuthSession(
     accessToken = accessToken,
     refreshToken = refreshToken,
     expiresAtEpochSeconds = Instant.now().epochSecond + expiresIn,
+    email = email?.trim()?.takeIf(String::isNotEmpty),
   )
 
   companion object {

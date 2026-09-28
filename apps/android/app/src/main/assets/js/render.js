@@ -987,6 +987,10 @@ const View = (function () {
   /* ---------------------------- settings ---------------------------- */
 
   function renderSettings() {
+    const email = Bridge.accountEmail();
+    const emailEl = $('#settings-email');
+    emailEl.hidden = !email;
+    emailEl.textContent = email;
     $('#settings-device').textContent = Bridge.state.deviceIdentity.deviceKey || '—';
     const toggle = $('#toggle-autoresume');
     toggle.classList.toggle('on', Boolean(Bridge.state.playerSettings.autoResume));

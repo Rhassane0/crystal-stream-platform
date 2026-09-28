@@ -16,6 +16,7 @@ data class StoredAuthSession(
   val accessToken: String,
   val refreshToken: String,
   val expiresAtEpochSeconds: Long,
+  val email: String? = null,
 )
 
 class SecureAuthSessionStore(context: Context) {
@@ -26,6 +27,7 @@ class SecureAuthSessionStore(context: Context) {
       .put("access_token", session.accessToken)
       .put("refresh_token", session.refreshToken)
       .put("expires_at", session.expiresAtEpochSeconds)
+      .put("email", session.email)
       .toString()
       .encodeToByteArray()
     val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, getOrCreateKey()) }
@@ -49,6 +51,7 @@ class SecureAuthSessionStore(context: Context) {
         accessToken = payload.getString("access_token"),
         refreshToken = payload.getString("refresh_token"),
         expiresAtEpochSeconds = payload.getLong("expires_at"),
+        email = payload.optString("email").takeIf(String::isNotBlank),
       )
     }.getOrElse {
       clear()
