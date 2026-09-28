@@ -9,6 +9,9 @@ describe('ContentDiscoveryService', () => {
   };
 
   it('builds all rails and falls back to trending for a cold user', async () => {
+    const query = jest.fn().mockResolvedValue({
+      rows: [{ exists: true }],
+    });
     const store = {
       getRankedItems: jest
         .fn()
@@ -18,7 +21,7 @@ describe('ContentDiscoveryService', () => {
         .mockResolvedValueOnce([{ id: 'live-popular' }]),
     };
     const service = new ContentDiscoveryService(
-      {} as never,
+      { query } as never,
       store as never,
       {} as never,
     );
@@ -26,6 +29,30 @@ describe('ContentDiscoveryService', () => {
     expect(rails.recommended).toEqual([{ id: 'popular' }]);
     expect(rails.popularLive).toEqual([{ id: 'live-popular' }]);
     expect(store.getRankedItems).toHaveBeenCalledTimes(4);
+  });
+
+  it('builds cold-account rails from the loaded catalog without ranking queries', async () => {
+    const query = jest.fn().mockResolvedValue({
+      rows: [{ exists: false }],
+    });
+    const store = { getRankedItems: jest.fn() };
+    const service = new ContentDiscoveryService(
+      { query } as never,
+      store as never,
+      {} as never,
+    );
+    const items = [
+      { id: 'live-1', kind: 'live', title: 'Live' },
+      { id: 'movie-1', kind: 'vod', title: 'Movie' },
+      { id: 'series-1', kind: 'series', title: 'Series' },
+    ] as const;
+
+    const rails = await service.getRails(session, items as never);
+
+    expect(rails.popularLive).toEqual([items[0]]);
+    expect(rails.trending).toEqual([items[1], items[2]]);
+    expect(rails.recommended).toEqual(rails.trending);
+    expect(store.getRankedItems).not.toHaveBeenCalled();
   });
 
   it('accepts an idempotent bounded checkpoint and verifies completion ratio', async () => {

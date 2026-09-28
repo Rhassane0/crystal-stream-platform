@@ -14,37 +14,62 @@ export class ContentDiscoveryService {
     private readonly sessions: PlayerSessionStore,
   ) {}
 
-  async getRails(session: PlayerSession): Promise<CatalogRails> {
-    const [trending, latest, recommended, popularLive] = await Promise.all([
-      this.store.getRankedItems(
-        session.subscriptionId,
-        'trending',
-        session.accountId,
-      ),
-      this.store.getRankedItems(
-        session.subscriptionId,
-        'latest',
-        session.accountId,
-      ),
-      this.store.getRankedItems(
-        session.subscriptionId,
-        'recommended',
-        session.accountId,
-      ),
-      this.store.getRankedItems(
-        session.subscriptionId,
-        'popular_live',
-        session.accountId,
-      ),
-    ]);
+  async getRails(
+    session: PlayerSession,
+    catalogItems: CatalogItem[] = [],
+  ): Promise<CatalogRails> {
+    const history = await this.database.query<{ exists: boolean }>(
+      `select exists(
+         select 1 from app_private.content_viewing_events
+          where subscription_id = $1 and user_id = $2
+       ) as exists`,
+      [session.subscriptionId, session.accountId],
+    );
+    if (!history.rows[0]?.exists) return this.coldRails(catalogItems);
+
+    // Keep ranking queries sequential. A serverless instance intentionally has
+    // a small database pool; running four aggregate rankings plus cover lookup
+    // concurrently made queued queries hit the pool connection timeout.
+    const trending = await this.store.getRankedItems(
+      session.subscriptionId,
+      'trending',
+      session.accountId,
+    );
+    const latest = await this.store.getRankedItems(
+      session.subscriptionId,
+      'latest',
+      session.accountId,
+    );
+    const recommended = await this.store.getRankedItems(
+      session.subscriptionId,
+      'recommended',
+      session.accountId,
+    );
+    const popularLive = await this.store.getRankedItems(
+      session.subscriptionId,
+      'popular_live',
+      session.accountId,
+    );
     const diverseTrending = this.diversify(trending);
     return {
       trending: diverseTrending,
       latest,
       recommended:
-        recommended.length > 0
-          ? this.diversify(recommended)
-          : diverseTrending,
+        recommended.length > 0 ? this.diversify(recommended) : diverseTrending,
+      popularLive,
+    };
+  }
+
+  private coldRails(items: CatalogItem[]): CatalogRails {
+    const onDemand = items.filter((item) => item.kind !== 'live').slice(0, 30);
+    const popularLive = items
+      .filter((item) => item.kind === 'live')
+      .slice(0, 30);
+    const trending = this.diversify(onDemand);
+    return {
+      trending,
+      latest: [...onDemand].reverse(),
+      recommended: trending,
       popularLive,
     };
   }
