@@ -55,6 +55,9 @@ each duration. Neo4K creates a line on demand after a verified payment. The
 +Nova subscriptions, and lines created through this integration. The owner
 would need to provide a documented stock/line-list or pricing endpoint to
 display an upstream inventory or convert credits to a precise sellable count.
+The admin "for sale" list is restricted to active priced plans with an enabled
+Neo4K mapping; legacy one-day staging test plans remain in the database but
+are excluded. The admin UI is Arabic by default with an English toggle.
 
 The PDF documents `https://4k.online-cms.ru/api/api.php` with an API key in
 the query string. `reseller` returns credits/enabled status, `bouquet` lists

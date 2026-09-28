@@ -6,6 +6,17 @@ Branch: `main`
 
 Status: hosted staging prototype; not production-ready or store-published.
 
+## Admin dashboard redesign (2026-09-28)
+
+The +Nova admin dashboard now defaults to Arabic with an English
+switch, a clearer credit/active-subscription/issued-line/offer KPI group, and
+focused sales, bouquet, order, subscription, and provisioning sections. The
+"for sale" query now includes only active plans with active Neo4K mappings and
+prices, excluding the unrelated one-day staging tests. The Neo4K API reports
+113 reseller credits but no documented stock count or credit cost per plan;
+do not interpret credits as a count of subscriptions. The first complete
+payment-to-panel create test remains pending.
+
 ## Admin panel connection correction (2026-09-28)
 
 The deployed admin overview incorrectly showed Neo4K as unavailable: the live
