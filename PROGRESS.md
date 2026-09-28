@@ -8,20 +8,22 @@ Status: hosted staging prototype; not production-ready or store-published.
 
 ## Latest checkpoint — Neo4K monthly checkout integration (2026-09-28)
 
-Work in progress adds a protected +Nova `/admin` console, plan-to-bouquet
+Commit `f52d139` deployed a protected +Nova `/admin` console, plan-to-bouquet
 configuration, Stripe **test-mode** monthly checkout, and paid-order Neo4K M3U
 provisioning. A successful panel response is sealed in the credential vault and
 fulfilled into the customer's existing +Nova profile. The new checkout is
-disabled by default (`PANEL_CHECKOUT_ENABLED=false`). Hosted staging migration
+disabled by default in source; hosted API has `PANEL_CHECKOUT_ENABLED=true` with a server-only panel key and Stripe test checkout. Hosted staging migration
 `20260928150017_panel_provisioning.sql` is applied and seeds 8/18/32/50 SAR
 for 1/3/6/12 months on bouquet 46576. The requested admin account is verified;
-its UUID must be allowlisted in the hosted API configuration. No live line has
+its UUID is awaiting the admin access confirmation before being allowlisted in the hosted API configuration. No live line has
 been created or checkout completed. A panel create timeout/ambiguous result is recorded as uncertain
 and not retried automatically. One-day trials remain outside this flow.
 Read [the panel integration handoff](docs/neo4k-panel-integration.md) before
-enabling it. Verification: API/web/admin builds, 155 passing API tests, and
-hosted migration inspection. Full API lint still has unrelated pre-existing test errors;
-no browser end-to-end payment run.
+running a checkout. Verification: API/web/admin builds, 155 passing API tests, hosted
+migration inspection, and production Vercel API/web deployments READY on
+`f52d139`. Live `/v1/payments/panel-offers` returns four seeded SAR offers;
+anonymous `/v1/admin/overview` returns 401. Full API lint still has unrelated
+pre-existing test errors; no browser end-to-end payment run.
 
 ## Latest checkpoint — owner panel API discovery (2026-09-28)
 

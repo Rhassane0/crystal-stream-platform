@@ -16,7 +16,8 @@ returned line is vaulted and assigned through existing fulfillment. Uncertain
 outcomes stop for manual reconciliation. The hosted staging migration is applied
 with demo prices 8/18/32/50 SAR for 1/3/6/12 months and bouquet 46576. The
 requested admin account is verified and must be allowlisted in API configuration.
-The checkout remains feature-disabled until hosted configuration is complete;
+The hosted API enables Stripe test checkout with the server-only panel key;
+admin allowlisting awaits confirmation;
 no paid-order end-to-end run or live create has occurred. One-day trials
 are still pending a documented API contract. See
 [the panel handoff](neo4k-panel-integration.md).

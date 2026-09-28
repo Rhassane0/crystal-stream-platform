@@ -28,13 +28,12 @@ read-only live panel calls have been made; no line was created.
 
 Migration `20260928150017_panel_provisioning.sql` was applied to hosted staging on 2026-09-28.
 It seeded active 1/3/6/12-month offers at 8/18/32/50 SAR, all mapped to bouquet 46576.
-The requested admin account is a verified existing Supabase user; its UUID must be set in the API-only `ADMIN_USER_IDS` environment variable.
-Configure the API-only `NEO4K_PANEL_API_KEY`, Stripe test
-keys and webhook, and `PANEL_CHECKOUT_SUCCESS_URL` / cancel URL for the hosted
-website. The customer site `/admin` uses its existing `NEXT_PUBLIC_SUPABASE_URL`,
+The requested admin account is a verified existing Supabase user; its UUID awaits authorization to be set in the API-only `ADMIN_USER_IDS` environment variable.
+The API-only `NEO4K_PANEL_API_KEY`, Stripe test keys and webhook, checkout
+return URLs, and `PANEL_CHECKOUT_ENABLED=true` are configured on hosted Vercel.
+The customer site `/admin` uses its existing `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_API_URL` with the same
-staging project. The seeded prices are demo values pending owner approval. Set
-`PANEL_CHECKOUT_ENABLED=true`. The first checkout will consume real panel
+staging project. The seeded prices are demo values pending owner approval. The first checkout will consume real panel
 credits even though the card payment is a Stripe test transaction. Use one
 agreed demo account/order, inspect its created line and expiry in Neo4K, then
 verify the +Nova profile and a signed-in player. No live create or end-to-end payment test has
