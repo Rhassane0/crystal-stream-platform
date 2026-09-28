@@ -125,7 +125,9 @@ describe('InventoryService.reserveForCheckout', () => {
       'staging_test_provider',
     );
 
-    expect(flat(client.query.mock.calls[2][0])).toContain('p.code = $2');
+    const allocationSql = flat(client.query.mock.calls[2][0]);
+    expect(allocationSql).toContain('select c.id');
+    expect(allocationSql).toContain('p.code = $2');
     expect(client.query.mock.calls[2][1]).toEqual([
       15,
       'staging_test_provider',
