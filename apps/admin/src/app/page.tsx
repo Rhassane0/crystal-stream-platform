@@ -31,6 +31,7 @@ type Overview = {
     amount_minor: number;
     created_at: string;
     plan_name: string;
+    plan_name_ar: string;
   }[];
   subscriptions: {
     id: string;
@@ -38,6 +39,7 @@ type Overview = {
     user_id: string;
     ends_at: string;
     plan_name: string;
+    plan_name_ar: string;
   }[];
   provisioning: { order_id: string; status: string; created_at: string }[];
 };
@@ -95,6 +97,8 @@ const messages = {
     package: "الباقة",
     recentOrders: "آخر الطلبات",
     recentSubscriptions: "آخر الاشتراكات",
+    historyHint:
+      "يتضمن السجل اختبارات اليوم الواحد السابقة، لكنها ليست معروضة للبيع.",
     provisioning: "إنشاء الاشتراكات في Neo4K",
     provisioningHint:
       "الحالات غير المؤكدة تتطلب مراجعة في Neo4K قبل إعادة المحاولة.",
@@ -136,6 +140,8 @@ const messages = {
     completed: "مكتمل",
     uncertain: "غير مؤكد",
     requested: "قيد الإنشاء",
+    cancelled: "ملغى",
+    expired: "منتهي",
   },
   en: {
     console: "Admin console",
@@ -179,6 +185,8 @@ const messages = {
     package: "Bouquet",
     recentOrders: "Recent orders",
     recentSubscriptions: "Recent subscriptions",
+    historyHint:
+      "History includes earlier one-day tests; they are not for sale.",
     provisioning: "Neo4K provisioning",
     provisioningHint:
       "Uncertain results need checking in Neo4K before another attempt.",
@@ -220,6 +228,8 @@ const messages = {
     completed: "Completed",
     uncertain: "Uncertain",
     requested: "Creating",
+    cancelled: "Cancelled",
+    expired: "Expired",
   },
 } as const;
 
@@ -581,6 +591,7 @@ export default function AdminPage() {
                     <div>
                       <span className="eyebrow">{copy.status}</span>
                       <h2>{copy.recentOrders}</h2>
+                      <p>{copy.historyHint}</p>
                     </div>
                     <span className="count-chip">{overview.orders.length}</span>
                   </div>
@@ -600,7 +611,11 @@ export default function AdminPage() {
                           {overview.orders.map((order) => (
                             <tr key={order.id}>
                               <td dir="ltr">{order.customer_email}</td>
-                              <td>{order.plan_name}</td>
+                              <td>
+                                {language === "ar"
+                                  ? order.plan_name_ar || order.plan_name
+                                  : order.plan_name}
+                              </td>
                               <td dir="ltr">
                                 {price(order.amount_minor, order.currency)}
                               </td>
@@ -648,7 +663,12 @@ export default function AdminPage() {
                               <td>
                                 <code dir="ltr">{subscription.user_id}</code>
                               </td>
-                              <td>{subscription.plan_name}</td>
+                              <td>
+                                {language === "ar"
+                                  ? subscription.plan_name_ar ||
+                                    subscription.plan_name
+                                  : subscription.plan_name}
+                              </td>
                               <td>
                                 <span className="status-badge">
                                   {statusText(subscription.status)}
