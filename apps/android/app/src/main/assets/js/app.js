@@ -22,7 +22,7 @@
   }
 
   function resetLoginForm() {
-    $('#login-error').classList.remove('show');
+    $('#login-error').classList.remove('show', 'loading');
     $('#login-submit').disabled = false;
   }
 
@@ -230,8 +230,11 @@
       const submit = $('#login-submit');
       if (payload.state === 'loading') {
         submit.disabled = true;
-        errorEl.classList.remove('show');
+        errorEl.classList.add('show', 'loading');
+        errorEl.querySelector('span').textContent = payload.message
+          || I18N.t('جارٍ تجهيز مكتبتك…', 'Preparing your library…');
       } else if (payload.state === 'error') {
+        errorEl.classList.remove('loading');
         if (!$('#screen-app').classList.contains('active')) { clearTimeout(splashTimer); showScreen('login'); }
         if (payload.message !== 'missing-fields' && $('#screen-app').classList.contains('active')) Notify.onPlaylistError(payload.message);
         submit.disabled = false;
@@ -241,7 +244,7 @@
         errorEl.classList.add('show');
       } else {
         submit.disabled = false;
-        errorEl.classList.remove('show');
+        errorEl.classList.remove('show', 'loading');
       }
     });
   }

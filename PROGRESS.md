@@ -1677,3 +1677,8 @@ instructions and must not be treated as project status or deleted as stale docs.
 - Corrected direct M3U `/series/` entries so they remain in the Series catalogue instead of Movies.
 - Catalogue KPI cards now show an em dash when the provider does not publish totals for every package; the previous fallback incorrectly labelled the currently cached count as the provider's complete total.
 - Verification: `:core:network:testDebugUnitTest` and `:app:assembleDebug` passed; the corrected APK was installed and exercised on Android 15.
+## 2026-09-28 — First +Nova login preparation UX
+
+- Production logs confirmed the first managed login succeeded immediately, then returned catalogue-preparing `202` responses for about ten seconds before the first `200`. This is expected for a newly assigned subscription.
+- Android now keeps a visible Arabic/English loading card and spinner on the login screen for sign-in, session connection, and first catalogue preparation. The sign-in button stays disabled so users do not need to submit twice.
+- A transient network timeout after successful account authentication now preserves the signed-in session and retries managed-session creation automatically instead of presenting a terminal login failure.

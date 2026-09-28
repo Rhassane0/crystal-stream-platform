@@ -159,6 +159,9 @@ html[dir="rtl"] .login-brand-text h1{ text-align:right; }
 .login-error{ display:none; align-items:flex-start; gap:var(--sp-2); margin-top:var(--sp-4); padding:var(--sp-3); border-radius:var(--r-sm); background:rgba(229,72,77,.10); border:1px solid rgba(229,72,77,.35); color:#F7B4B6; font-size:12.5px; line-height:1.5; }
 .login-error.show{ display:flex; }
 .login-error .icon{ margin-top:1px; color:var(--alert); flex:none; }
+.login-error.loading{ background:rgba(242,193,78,.10); border-color:rgba(242,193,78,.35); color:var(--text); }
+.login-error.loading .icon{ display:none; }
+.login-error.loading::before{ content:""; width:16px; height:16px; margin-top:1px; flex:none; border-radius:50%; border:2px solid rgba(242,193,78,.25); border-top-color:var(--gold); animation:spin .8s linear infinite; }
 .login-cta{ margin-top:auto; padding-top:var(--sp-6); }
 .btn-primary{
   width:100%; min-height:54px; border-radius:var(--r-md);

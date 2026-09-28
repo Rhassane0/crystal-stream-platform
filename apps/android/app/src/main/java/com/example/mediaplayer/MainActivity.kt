@@ -2188,8 +2188,15 @@ class MainActivity : ComponentActivity() {
     generation: Int,
   ) {
     if (error is IOException && error !is ApiException) {
-      showActivationState("offline")
-      showSignInError("Could not reach +Nova. Check your connection and try again.")
+      showActivationState("active")
+      showPlaylistLoadState(
+        "loading",
+        localized(
+          "تم تسجيل دخولك. الاتصال يستغرق وقتاً أطول من المعتاد وسنواصل المحاولة تلقائياً…",
+          "You're signed in. Connecting is taking longer than usual; we'll keep trying automatically…",
+        ),
+      )
+      schedulePollForCurrentSession(generation, virtualMac, deviceKey, 3_000)
       return
     }
     sessionStore.clear()
@@ -2246,7 +2253,21 @@ class MainActivity : ComponentActivity() {
         retainAuthSession(session.toStoredSession())
         showSignedInControls(true)
         val generation = sessionGeneration.incrementAndGet()
-        openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
+        try {
+          openManagedSession(session.accessToken, generation, virtualMac, deviceKey)
+        } catch (error: IOException) {
+          if (error is ApiException) throw error
+          Log.w(LOG_TAG, "Initial managed session connection is slow; retrying", error)
+          showActivationState("active")
+          showPlaylistLoadState(
+            "loading",
+            localized(
+              "تم تسجيل دخولك. جارٍ تجهيز الاتصال والمكتبة، لا حاجة للضغط مرة أخرى…",
+              "You're signed in. Preparing your connection and library—no need to tap again…",
+            ),
+          )
+          schedulePollForCurrentSession(generation, virtualMac, deviceKey, 3_000)
+        }
       } catch (error: Exception) {
         val apiError = generateSequence<Throwable>(error) { it.cause }.filterIsInstance<ApiException>().firstOrNull()
         Log.w(LOG_TAG, "Account sign-in failed: ${error::class.java.simpleName} status=${apiError?.statusCode} code=${apiError?.errorCode}")

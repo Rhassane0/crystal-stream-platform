@@ -322,3 +322,7 @@ builds until these release gates are complete.
 - Direct M3U series paths are classified as Series, and initial Xtream package requests are sequential for subscriptions limited to one provider connection.
 - Unknown provider-wide item totals display `—`; the UI no longer presents the cached item count as a full-provider total.
 - A separately supplied Xtream host was unavailable with Cloudflare HTTP 523 during verification.
+## First managed-account login (2026-09-28)
+
+- A newly activated +Nova subscription may return HTTP 202 while its first catalogue snapshot is prepared. The Android client treats this as progress, retries automatically, and enters the app when the catalogue becomes ready.
+- The login form shows the current loading message with a spinner and disables repeat submissions. A post-authentication connection timeout also retries automatically without discarding the authenticated session.
