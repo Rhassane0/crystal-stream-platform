@@ -272,10 +272,14 @@ export class IptvController {
     let catalog: CatalogSnapshot;
     try {
       catalog = await this.catalog.getCatalog(request.playerSession!);
-      const [rails, categories] = await Promise.all([
-        this.discovery.getRails(request.playerSession!),
-        this.catalog.withCategoryCovers(request.playerSession!, catalog),
-      ]);
+      const rails = await this.discovery.getRails(
+        request.playerSession!,
+        catalog.items,
+      );
+      const categories = await this.catalog.withCategoryCovers(
+        request.playerSession!,
+        catalog,
+      );
       catalog = { ...catalog, rails, categories };
       await this.performance.record(
         'home_load',
