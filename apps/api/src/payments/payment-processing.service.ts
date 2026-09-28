@@ -5,12 +5,14 @@ import {
   FulfillmentService,
 } from '../orders/fulfillment.service';
 import { VerifiedPaymentEvent } from './payment-webhook.service';
+import { PanelProvisioningService } from '../orders/panel-provisioning.service';
 
 @Injectable()
 export class PaymentProcessingService {
   constructor(
     private readonly database: DatabaseService,
     private readonly fulfillment: FulfillmentService,
+    private readonly panelProvisioning: PanelProvisioningService,
   ) {}
 
   async process(
@@ -65,6 +67,7 @@ export class PaymentProcessingService {
         );
       }
     });
+    await this.panelProvisioning.provisionPaidOrder(payment.orderId);
     return this.fulfillment.fulfillPaidOrder(payment.orderId);
   }
 }

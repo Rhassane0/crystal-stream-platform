@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Headers,
   HttpCode,
   Post,
@@ -16,6 +17,7 @@ import { CustomerAuthGuard } from '../auth/customer-auth.guard';
 import type { AuthenticatedRequest } from '../auth/customer-auth.guard';
 import { PaymentProcessingService } from './payment-processing.service';
 import { PaymentIdempotencyService } from './payment-idempotency.service';
+import { PanelCheckoutService } from './panel-checkout.service';
 
 @Controller('payments')
 export class PaymentsController {
@@ -24,7 +26,28 @@ export class PaymentsController {
     private readonly processing: PaymentProcessingService,
     private readonly checkout: TestCheckoutService,
     private readonly idempotency: PaymentIdempotencyService,
+    private readonly panelCheckout: PanelCheckoutService,
   ) {}
+
+  @Get('panel-offers')
+  panelOffers() {
+    return this.panelCheckout.offers();
+  }
+
+  @Post('panel-checkout')
+  @UseGuards(CustomerAuthGuard)
+  createPanelCheckout(
+    @Req() request: AuthenticatedRequest,
+    @Body('planCode') planCode: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.panelCheckout.create(
+      request.authenticatedUser!.id,
+      request.authenticatedUser!.email,
+      planCode,
+      this.idempotency.normalizeKey(idempotencyKey),
+    );
+  }
 
   @Post('test-checkout')
   @UseGuards(CustomerAuthGuard)

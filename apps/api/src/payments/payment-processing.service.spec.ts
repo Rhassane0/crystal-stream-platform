@@ -41,9 +41,11 @@ describe('PaymentProcessingService', () => {
         redemptionCode: 'redacted-from-controller',
       }),
     };
+    const panelProvisioning = { provisionPaidOrder: jest.fn() };
     const service = new PaymentProcessingService(
       database as never,
       fulfillment as never,
+      panelProvisioning as never,
     );
 
     await expect(service.process(payment, 'customer-1')).resolves.toEqual(
@@ -54,6 +56,9 @@ describe('PaymentProcessingService', () => {
       [payment.orderId, payment.paymentId, 'MAD', 9900],
     );
     expect(fulfillment.fulfillPaidOrder).toHaveBeenCalledWith(payment.orderId);
+    expect(panelProvisioning.provisionPaidOrder).toHaveBeenCalledWith(
+      payment.orderId,
+    );
   });
 
   it('rejects confirmation from a different customer', async () => {
@@ -76,6 +81,7 @@ describe('PaymentProcessingService', () => {
           operation(client),
       } as never,
       { fulfillPaidOrder: jest.fn() } as never,
+      { provisionPaidOrder: jest.fn() } as never,
     );
 
     await expect(service.process(payment, 'customer-2')).rejects.toThrow(

@@ -62,6 +62,14 @@ type Dashboard = {
   }>;
 };
 
+type PanelOffer = {
+  code: string;
+  name: string;
+  amountMinor: number;
+  currency: string;
+  months: number;
+};
+
 function formatDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
     new Date(value),
@@ -85,12 +93,22 @@ export default function DashboardPage() {
   >("loading");
   const [message, setMessage] = useState("Loading your account…");
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [panelOffers, setPanelOffers] = useState<PanelOffer[]>([]);
   const [switchingDeviceId, setSwitchingDeviceId] = useState<string | null>(
     null,
   );
   const isArabic = language === "ar";
   const locale = isArabic ? "ar-MA" : "en";
   const nameFor = (ar: string, en: string) => (isArabic ? ar : en);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`${apiBaseUrl}/v1/payments/panel-offers`)
+      .then(async (response) => response.ok ? (await response.json()) as PanelOffer[] : [])
+      .then((offers) => { if (!cancelled) setPanelOffers(offers); })
+      .catch(() => { if (!cancelled) setPanelOffers([]); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -263,6 +281,30 @@ export default function DashboardPage() {
       setMessage(
         error instanceof Error ? error.message : "Unable to create checkout",
       );
+      setIsStartingCheckout(false);
+    }
+  }
+
+  async function startPanelCheckout(planCode: string) {
+    if (isStartingCheckout) return;
+    setIsStartingCheckout(true);
+    setMessage(isArabic ? "جارٍ إنشاء صفحة الدفع التجريبي…" : "Creating test checkout…");
+    try {
+      const { data } = await createSupabaseBrowserClient().auth.getSession();
+      if (!data.session) throw new Error(isArabic ? "سجّل الدخول أولاً." : "Sign in first.");
+      const storageKey = `nova:panel-checkout:${planCode}`;
+      const key = window.sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
+      window.sessionStorage.setItem(storageKey, key);
+      const response = await fetch(`${apiBaseUrl}/v1/payments/panel-checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session.access_token}`, "Idempotency-Key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ planCode }),
+      });
+      const result = (await response.json()) as { checkoutUrl?: string; message?: string };
+      if (!response.ok || !result.checkoutUrl) throw new Error(result.message ?? "Unable to create checkout");
+      window.location.assign(result.checkoutUrl);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Unable to create checkout");
       setIsStartingCheckout(false);
     }
   }
@@ -550,6 +592,20 @@ export default function DashboardPage() {
                     </article>
                   )}
               </div>
+              {activeSubscriptions.length === 0 && panelOffers.length > 0 && (
+                <div className="dashboard-grid">
+                  {panelOffers.map((offer) => (
+                    <article className="dashboard-card empty-subscription" key={offer.code}>
+                      <span className="status">{isArabic ? "باقة متاحة" : "Available plan"}</span>
+                      <h3>{offer.name}</h3>
+                      <p>{offer.months} {isArabic ? "شهر" : offer.months === 1 ? "month" : "months"} · {new Intl.NumberFormat(locale, { style: "currency", currency: offer.currency }).format(offer.amountMinor / 100)}</p>
+                      <button className="gold-button" onClick={() => void startPanelCheckout(offer.code)} disabled={isStartingCheckout}>
+                        {isArabic ? "المتابعة إلى الدفع التجريبي" : "Continue to test checkout"}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className="activation-feature">

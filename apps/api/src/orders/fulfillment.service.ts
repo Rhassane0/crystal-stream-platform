@@ -13,6 +13,7 @@ interface PaidOrderRow {
   plan_id: string;
   status: string;
   duration_days: number;
+  duration_months: number;
   customer_email: string;
   customer_phone: string | null;
 }
@@ -98,8 +99,15 @@ export class FulfillmentService {
          ) values (
            $1, $2, $3, $4, 'active', now(),
            least(
-             now() + make_interval(days => $5),
-             coalesce($6::timestamptz, now() + make_interval(days => $5))
+             case when $7::integer > 0
+               then now() + make_interval(months => $7::integer)
+               else now() + make_interval(days => $5)
+             end,
+             coalesce($6::timestamptz,
+               case when $7::integer > 0
+                 then now() + make_interval(months => $7::integer)
+                 else now() + make_interval(days => $5)
+               end)
            )
          )
          returning id, starts_at, ends_at`,
@@ -110,6 +118,7 @@ export class FulfillmentService {
           credential.id,
           order.duration_days,
           credential.provider_expires_at,
+          order.duration_months,
         ],
       );
       const subscription = subscriptionResult.rows[0];
@@ -173,7 +182,8 @@ export class FulfillmentService {
               o.status,
               o.customer_email,
               o.customer_phone,
-              p.duration_days
+              coalesce((o.plan_snapshot->>'durationDays')::integer, p.duration_days) as duration_days,
+              coalesce((o.plan_snapshot->>'months')::integer, 0) as duration_months
          from app_private.orders o
          join app_private.plans p on p.id = o.plan_id
         where o.id = $1

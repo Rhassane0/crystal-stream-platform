@@ -1,10 +1,40 @@
 # +Nova progress and agent handoff
 
-Last reviewed: 2026-09-13
+Last reviewed: 2026-09-28
 
 Branch: `main`
 
 Status: hosted staging prototype; not production-ready or store-published.
+
+## Latest checkpoint — Neo4K monthly checkout integration (2026-09-28)
+
+Work in progress adds a protected +Nova `/admin` console, plan-to-bouquet
+configuration, Stripe **test-mode** monthly checkout, and paid-order Neo4K M3U
+provisioning. A successful panel response is sealed in the credential vault and
+fulfilled into the customer's existing +Nova profile. The new checkout is
+disabled by default (`PANEL_CHECKOUT_ENABLED=false`). Hosted staging migration
+`20260928150017_panel_provisioning.sql` is applied and seeds 8/18/32/50 SAR
+for 1/3/6/12 months on bouquet 46576. The requested admin account is verified;
+its UUID must be allowlisted in the hosted API configuration. No live line has
+been created or checkout completed. A panel create timeout/ambiguous result is recorded as uncertain
+and not retried automatically. One-day trials remain outside this flow.
+Read [the panel integration handoff](docs/neo4k-panel-integration.md) before
+enabling it. Verification: API/web/admin builds, 155 passing API tests, and
+hosted migration inspection. Full API lint still has unrelated pre-existing test errors;
+no browser end-to-end payment run.
+
+## Latest checkpoint — owner panel API discovery (2026-09-28)
+
+The owner-supplied Neo 4K API PDF documents reseller/bouquet reads and M3U
+creation with 1/3/6/12-month durations. It has no documented one-day trial,
+sandbox, idempotency, or webhook. Read-only live calls with the owner's key
+returned 113 reseller credits and one bouquet, `46576` (`Sre3`); the enabled
+field was null. The server-only client now accepts the live numeric ID shape.
+No panel line has been created. See [panel integration](docs/neo4k-panel-integration.md).
+The current Stripe test checkout still uses preloaded one-day credentials.
+
+**Switching agents:** start with [the Tizen handoff](docs/TIZEN-AGENT-HANDOFF.md).
+The Tizen app is committed on `new-android-design` (`apps/tizen`).
 
 ## Agent handoff rules
 
