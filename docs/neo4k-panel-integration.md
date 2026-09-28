@@ -28,7 +28,7 @@ read-only live panel calls have been made; no line was created.
 
 Migration `20260928150017_panel_provisioning.sql` was applied to hosted staging on 2026-09-28.
 It seeded active 1/3/6/12-month offers at 8/18/32/50 SAR, all mapped to bouquet 46576.
-The requested admin account is a verified existing Supabase user; its UUID awaits authorization to be set in the API-only `ADMIN_USER_IDS` environment variable.
+The requested admin account is a verified existing Supabase user; its UUID is set in the API-only `ADMIN_USER_IDS` environment variable.
 The API-only `NEO4K_PANEL_API_KEY`, Stripe test keys and webhook, checkout
 return URLs, and `PANEL_CHECKOUT_ENABLED=true` are configured on hosted Vercel.
 The customer site `/admin` uses its existing `NEXT_PUBLIC_SUPABASE_URL`,
