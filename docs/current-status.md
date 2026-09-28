@@ -6,6 +6,10 @@ Working branch: `codex/tizen-tv`; hosted staging has the panel plan migration.
 
 Status: hosted staging prototype; not production-ready or store-published.
 
+The Neo4K admin connection indicator in the first deployment was wrong because
+the live `reseller` endpoint returns one object, not an array. The parser fix
+and clarified credits/subscription counts are in progress on this branch.
+
 ## Local Neo4K monthly checkout integration (2026-09-28)
 
 The admin site now has a Supabase login and API-enforced allowlist, an overview
